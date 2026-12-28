@@ -17,15 +17,17 @@ def cli(exe, op, **args):
     if r.returncode:
         raise ValueError((r.stderr or r.stdout).decode('utf8','replace')[:600])
     result=json.loads(r.stdout)
-    if result.get('version')!='1.5.12':
-        raise ValueError('Use the matching QQ Daddy 1.5.12 CLI')
+    if result.get('version')!='1.5.15':
+        raise ValueError('Use the matching QQ Daddy 1.5.15 CLI')
     return result
 
 
-def prepare(exe,source,output,bus,rate,encoding,realtime,live):
+def prepare(exe,source,output,bus,rate,encoding,realtime,live,required_last_insert=None):
     src=str(source.resolve(strict=True))
     summary=cli(exe,'summary',source=src)
     kw=dict(state='saved')
+    if required_last_insert:
+        kw['required_last_insert']=required_last_insert
     if live is not None:
         kw=dict(state='live',left_seconds=live[0],right_seconds=live[1])
     r=cli(exe,'mixdown.preflight',source=src,source_sha256=summary['source_sha256'],
@@ -83,6 +85,7 @@ def main():
     p.add_argument('receipt',type=Path,help='New JSON file for verification')
     p.add_argument('--bus',required=True)
     p.add_argument('--rate',type=int,required=True)
+    p.add_argument('--required-last-insert',help='Exact name of the last active insert saved on the output bus')
     p.add_argument('--encoding',choices=['PCM_16','PCM_24','FLOAT','MP3_320'],required=True)
     p.add_argument('--live-seconds',nargs=2,type=float,metavar=('LEFT','RIGHT'))
     p.add_argument('--realtime',action='store_true')
@@ -95,7 +98,7 @@ def main():
     if a.command=='plan':
         if a.receipt.suffix.lower()!='.json':
             raise ValueError('Choose a fresh .json receipt path')
-        result=prepare(exe,a.source,a.output,a.bus,a.rate,a.encoding,a.realtime,a.live_seconds)
+        result=prepare(exe,a.source,a.output,a.bus,a.rate,a.encoding,a.realtime,a.live_seconds,a.required_last_insert)
         with a.receipt.open('x',encoding='utf8') as f:
             json.dump(result,f,ensure_ascii=False,indent=2)
     elif a.command=='check':

@@ -54,6 +54,7 @@ page.mOnDeactivate = function(d,m) {
         writeState=null; bankChanged(); state.track=''; state.plugin=''; state.vendor=''
         if (pending) {var lost=pending; pending=null; send(d,lost.id,{error:'Mapping deactivated before readback'})}
     }
+    if (mixdown) { mixdown.armed=null; mixdown.ticket=null; mixdown.clock={}; mixdown.seq++ }
     state.mapping=null; state.epoch++; generation++; active=false; inflight=null; pending=null; effectPending=null
 }
 channel.mOnTitleChange = function(d, m, title) {
@@ -253,7 +254,7 @@ function info(s) {
     return r
 }
 function meta() {
-    return {bridge:2,object_write:true,display_write:true,selected_id:active && state.mapping ? channel.getRuntimeID(state.mapping) : null,app:appName,version:appVersion,active:active,
+    return {bridge:2,mixdown_dialog_v1:!!mixdown,mixdown_single_v1:!!(mixdown && mixdown.perform),object_write:true,display_write:true,selected_id:active && state.mapping ? channel.getRuntimeID(state.mapping) : null,app:appName,version:appVersion,active:active,
         insert_slots:effects.length,plugin_manager:!!(direct && direct.mPluginManager && direct.mPluginManager.trySetSlotPlugin),capacity:mix.length,session:session,generation:generation,selected:state.track,
         direct:!!direct && !directError, detail:directError, revision:revision}
 }
@@ -294,6 +295,7 @@ function checkWrite(q,s) {
 function mixerRequest(d,q) {
     if (q.action==='hello') {send(d,q.id,meta()); return}
     checkHost()
+    if (q.action==='mixdownProbe' || q.action==='mixdownDialog' || q.action==='mixdownSingle') {mixdownRequest(d,q); return}
     if (q.action==='pluginvalue') {send(d,q.id,setPluginValue(q));return}
     if (q.action==='select') {
         var strip=getStrip(q.index)
@@ -515,4 +517,105 @@ function setPluginValue(q) {
         throw Error('Parameter is being edited')
     if (Math.abs(v-q.value)>0.000001) direct.setParameterProcessValue(m,obj,tag,q.value)
     return {requested:q.value,object_id:obj,tag:tag}
+}
+
+
+// Only the two fixed Cubase commands. A normal dialog request can never submit.
+// The client must independently verify the single-output dialog and current file
+// identity. Output strips never shift the existing 64 mixer indices.
+function observeOutput(bank,holder) {
+    var ch=bank.makeMixerBankChannel(), row={title:'',channel:ch}
+    ch.mOnTitleChange=function(d,m,name) {
+        if (row.title!==(name || '')) {row.title=name || '';holder.seq++}
+    }
+    holder.outputs.push(row)
+}
+function outputList() {
+    var r=[]
+    for (var i=0;mixdown.outputs && i<mixdown.outputs.length;++i) {
+        var row=mixdown.outputs[i]
+        if (row.title) r.push({name:row.title,slot:i})
+    }
+    return r
+}
+var mixdown = null
+function setupMixdown() {
+    if (!runtimeIds || config.host!=='Cubase' || appName!=='Cubase' || !/^14\./.test(appVersion) ||
+        typeof page.makeCommandBinding!=='function') return
+    var display=page.mHostAccess.mTransport.mTimeDisplay
+    if (!display || !display.mPrimary || !display.mSecondary || !transport.mRecord) return
+    var holder={ticket:null, clock:{}, seq:0}
+    function clock(obj,k) {
+        obj.mOnChange=function(d,m,t,f) {
+            holder.clock[k]=[String(t),String(f)]
+            holder.seq++
+        }
+    }
+    clock(display.mPrimary.mCycleLocatorLeft,'left')
+    clock(display.mPrimary.mCycleLocatorRight,'right')
+    clock(display.mSecondary.mCycleLocatorLeft,'left2')
+    clock(display.mSecondary.mCycleLocatorRight,'right2')
+    holder.record=bindValue('mixdown record status',transport.mRecord)
+    holder.open=driver.mSurface.makeCustomValueVariable('QQ Daddy Single Mixdown Dialog')
+    var binding=page.makeCommandBinding(holder.open,'File','Export Audio Mixdown')
+    if (binding && typeof binding.filterByValue==='function') binding.filterByValue(1)
+    mixdown=holder
+    try {
+        var bank=page.mHostAccess.mMixConsole.makeMixerBankZone('QQ Daddy Output Check')
+        if (!bank.includeOutputChannels) return
+        holder.outputs=[]
+        bank.includeOutputChannels().setFollowVisibility(false)
+        for (var i=0;i<8;++i) observeOutput(bank,holder)
+        var cmd=driver.mSurface.makeCustomValueVariable('QQ Daddy Checked Single Export')
+        var b=page.makeCommandBinding(cmd,'Audio Export','Perform Audio Export')
+        if (b && typeof b.filterByValue==='function') b.filterByValue(1)
+        if (b) {holder.perform=cmd;holder.binding=b}
+    } catch (err) {holder.perform=null}
+}
+try {setupMixdown()} catch(mixInitError) {mixdown=null}
+function mixdownRequest(d,q) {
+    if (!mixdown || config.host!=='Cubase' || q.session!==session ||
+        q.generation!==generation || !/^[0-9a-f]{24}$/.test(q.id)) throw Error('No matching Cubase 14 mixdown bridge')
+    var v=transportStrip.values, now=new Date().getTime()
+    if (inflight || pending || effectPending || v.play.value!==0 || v.stop.value!==1 ||
+        mixdown.record.value!==0) throw Error('Require verified stopped transport and no pending edits')
+    var guard=[generation,state.epoch,mixdown.seq,v.play.rev,v.stop.rev,mixdown.record.rev].join('/')
+    if (q.action==='mixdownProbe') {
+        mixdown.ticket={nonce:q.id,guard:guard,at:now}
+        send(d,q.id,{session:session,generation:generation,guard:guard,nonce:q.id,
+            clock:mixdown.clock,stopped:true,outputs:outputList(),single:!!mixdown.perform})
+        return
+    }
+    var ticket=mixdown.ticket
+    mixdown.ticket=null
+    if (!ticket || q.nonce!==ticket.nonce || q.guard!==guard ||
+        guard!==ticket.guard || now-ticket.at<0 || now-ticket.at>4000)
+        throw Error('Expired mixdown check or changed project, transport or locators')
+    var prev=mixdown.armed
+    mixdown.armed=null
+    if (q.action==='mixdownSingle') {
+        if (!prev || !mixdown.perform || prev.guard!==guard || q.dialog!==prev.dialog ||
+            q.plan!==prev.plan || q.bus!==prev.bus || now<prev.at || now-prev.at>120000 ||
+            typeof q.review!=='string' || !/^[a-f0-9]{64}$/.test(q.review))
+            throw Error('No matching single export dialog')
+        if (mixdown.binding.canPerform && !mixdown.binding.canPerform(state.mapping))
+            throw Error('Export is not available in the current context')
+        // Consume the dialog before triggering. A timeout never arms another export.
+        mixdown.perform.setProcessValue(d,1)
+        mixdown.perform.setProcessValue(d,0)
+        send(d,q.id,{session:session,requested:'single_export',dialog:prev.dialog,export_confirmed:false})
+        return
+    }
+    if (q.action!=='mixdownDialog') throw Error('Unknown mixdown operation')
+    if (q.single===true) {
+        var outs=outputList(), found=0
+        for (var n=0;n<outs.length;n++) if (outs[n].name===q.bus) found++
+        if (!mixdown.perform || found!==1 || !q.bus || typeof q.plan!=='string' ||
+            !/^[a-f0-9]{64}$/.test(q.plan)) throw Error('Single export output not identified')
+        mixdown.armed={at:now,dialog:q.id,plan:q.plan,bus:q.bus,guard:guard}
+    }
+    mixdown.open.setProcessValue(d,1)
+    mixdown.open.setProcessValue(d,0)
+    send(d,q.id,{session:session,requested:'export_dialog',single_dialog:q.single===true?q.id:null,
+        export_confirmed:false})
 }

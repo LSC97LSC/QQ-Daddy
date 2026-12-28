@@ -194,8 +194,8 @@ class MixdownTest(unittest.TestCase):
         req=dict(jsonrpc='2.0',id=1,method='tools/list')
         for cat,has in [(mcp_hosts.catalog(),True),(daw_mcp.response('Cubase',req)['result']['tools'],True),
                         (daw_mcp.response('Nuendo',req)['result']['tools'],False)]:
-            self.assertEqual(len([x for x in cat if x['name'].startswith('cubase_mixdown_')]),5 if has else 0)
-        self.assertEqual(len(mcp_hosts.catalog()),69)
+            self.assertEqual(len([x for x in cat if x['name'].startswith('cubase_mixdown_')]),6 if has else 0)
+        self.assertEqual(len(mcp_hosts.catalog()),70)
 
 
 if __name__=='__main__':

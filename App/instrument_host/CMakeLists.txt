@@ -16,6 +16,11 @@ target_compile_features(QQDaddyInstrument PRIVATE cxx_std_17)
 target_include_directories(QQDaddyInstrument PRIVATE "${VST3_SDK_DIR}")
 target_link_libraries(QQDaddyInstrument PRIVATE sdk_hosting sdk_common base pluginterfaces)
 if(WIN32)
+    add_executable(QQDaddyMixdownGuard mixdown_guard.cpp)
+    target_compile_features(QQDaddyMixdownGuard PRIVATE cxx_std_17)
+    target_compile_options(QQDaddyMixdownGuard PRIVATE /utf-8)
+    target_compile_definitions(QQDaddyMixdownGuard PRIVATE UNICODE _UNICODE)
+    target_link_libraries(QQDaddyMixdownGuard PRIVATE user32 gdi32 windowsapp)
     target_sources(QQDaddyInstrument PRIVATE "${hosting}/module_win32.cpp")
     # Dedicated opt-in observer. Zero editor code in the normal render worker.
     add_executable(QQDaddyDisplay main.cpp "${hosting}/module_win32.cpp"

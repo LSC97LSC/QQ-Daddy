@@ -1,5 +1,5 @@
 loadAPI(16)
-host.defineController("Qing Audio", "QQ Daddy MCP", "1.5.12", "b94fd251-21f6-487c-8d00-174cc526d36c", "Qing Audio")
+host.defineController("Qing Audio", "QQ Daddy MCP", "1.5.15", "b94fd251-21f6-487c-8d00-174cc526d36c", "Qing Audio")
 host.defineMidiPorts(1,1)
 var app="Bitwig Studio", bank, serial, last={}, project, recording
 function reset() { serial=String(Date.now())+"-"+Math.floor(Math.random()*10000000); last={} }

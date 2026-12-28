@@ -119,6 +119,72 @@ def eligible(plan,snapshot):
     return None
 
 
+def isolated_reason(plan,snap):
+    """Extra guards for a newly launched clone. Never infer a name from a search."""
+    if snap.get('pid')!=plan['isolated_pid']:
+        return 'isolated_pid_mismatch'
+    if snap.get('document_modified') is True or '*' in snap.get('owner',''):
+        return 'project_modified'
+    rows=snap['controls']
+    def label(x):
+        return x['text'].strip().casefold()
+    def norm(s):
+        return ''.join(s.lower().split())
+    def exact(s):
+        return os.path.normcase(s.strip())
+    # A queue's disclosure button may be present even when collapsed. Do not
+    # accept an Add/Update/Start Queue control, even a disabled or translated one.
+    allowed={'export queue','导出队列'}
+    for row in rows:
+        text=label(row)
+        if ('queue' in text or '队列' in text) and (text not in allowed or row['selected']):
+            return 'queue_not_confirmed_closed'
+    single=[r for r in rows if r['kind']=='ControlType.Button' and
+            label(r) in ('export audio','导出音频') and r.get('enabled')]
+    if len(single)!=1:
+        return 'single_export_button_missing'
+    selected=[row['text'] for row in rows if row['selected'] and row['text'] in plan['output_names']]
+    if selected!=[plan['bus']]:
+        return 'ambiguous_selected_bus'
+    if any(row['selected'] and label(row) in ('cycle markers','循环标记','multiple','多个','多重',
+           'split channels','分离通道','mono downmix','单声道缩混','normalize','标准化','归一化')
+           for row in rows):
+        return 'conflicting_export_settings'
+    path=Path(plan['output'])
+    values=[row['value'].strip() for row in rows if row['kind'] in
+            ('ControlType.Edit','ControlType.ComboBox') and row['value']]
+    # An old path, a second format or another action must not be hidden by
+    # a matching text elsewhere in the dialog.
+    if any(Path(v).is_absolute() and exact(v) not in (exact(str(path)),exact(str(path.parent)))
+           for v in values):
+        return 'conflicting_output_path'
+    incompatible={'split','splitchannels','monodownmix','mono','normalize','归一化','单声道缩混',
+                  'createaudiotrack','importintoproject','pool','导入工程','添加到工程',
+                  'cyclemarkers','循环标记','multiple','多个','多重','aiff','flac','ogg'}
+    if plan['encoding']=='MP3_320':
+        incompatible.update(('wav','wave','wavefile','wave文件'))
+    else:
+        incompatible.update(('mp3','mpeg1layer3','mpeg-1layer3','mpeg1layeriii','mpeg-1layeriii'))
+        for enc,modes in [('PCM_16',('16bit','16-bit','16位')),('PCM_24',('24bit','24-bit','24位')),
+                          ('FLOAT',('32bitfloat','32-bitfloat','32位浮点'))]:
+            if enc!=plan['encoding']:incompatible.update(modes)
+    import re
+    for raw in values+[row['text'] for row in rows if row['selected']]:
+        v=norm(raw)
+        if v in incompatible:return 'conflicting_export_settings'
+        rate=re.fullmatch(r'(44\.1|48|88\.2|96|176\.4|192)khz|(44100|48000|88200|96000|176400|192000)(?:hz)?',v)
+        if rate and round(float(rate[1])*1000 if rate[1] else int(rate[2]))!=plan['sample_rate']:
+            return 'conflicting_sample_rate'
+    # Require preview of the exact final filename, in addition to the directory
+    # and base name checked by eligible(). Do not assume a naming scheme.
+    visible={exact(v) for row in rows for v in (row['text'],row['value']) if v}
+    if not ({exact(str(path)),exact(path.name)} & visible):
+        return 'exact_file_preview_missing'
+    if not any(r.get('enabled') and r['selected'] and r['text']==plan['bus'] for r in rows):
+        return 'bus_unconfirmed'
+    return None
+
+
 def inspect_or_invoke(plan,expected=None):
     import queue
     import threading
@@ -167,6 +233,8 @@ def inspect_or_invoke(plan,expected=None):
             if snap.get('owner') in (Path(plan['source']).name,Path(plan['source']).stem):
                 snap['owner']='Cubase - '+snap['owner']
         reason=eligible(plan,snap)
+        if not reason and 'isolated_pid' in plan:
+            reason=isolated_reason(plan,snap)
         if reason:
             return dict(result,reason=reason)
         token=dict(available=True,pid=snap['pid'],window=snap['window'],
@@ -178,6 +246,10 @@ def inspect_or_invoke(plan,expected=None):
         result=dict(invocation='unknown',reason='check_host_do_not_repeat')
         from mcp_mixdown import check_plan
         check_plan(plan)
+        if 'isolated_pid' in plan:
+            from cubase_instance import instances
+            if instances()!={plan['isolated_pid']}:
+                return dict(result,reason='host_changed',invocation='none')
         p.stdin.write(b'invoke-once\n')
         p.stdin.flush()
         p.wait(timeout=8)

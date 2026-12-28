@@ -6,6 +6,9 @@ import sys
 def main():
     sys.path.insert(0, str(Path(__file__).resolve().parent / 'prism'))
     args = sys.argv[1:]
+    if args[:1] and args[0] in ('--mixdown-queue-status','--mixdown-restore-queue','--mixdown-wait-view'):
+        from mixdown_view import command
+        return command(args)
     if args == ['--daw-mcp']:
         from mcp_hosts import serve
         return serve()

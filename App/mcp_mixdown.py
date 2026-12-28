@@ -1,4 +1,4 @@
-"""Cubase native mixdown handoff. No DAW polling, synthetic mix or output writes."""
+"""Offline checks, operator handoff, and opt-in isolated Cubase export."""
 import hashlib
 import json
 import math
@@ -12,7 +12,7 @@ import time
 from mcp_projects import PATH, TEXT, tool
 
 START = ('For Cubase Stereo Out or full mixdown use cubase_mixdown_preflight. '
-         'Native export requires the foreground Cubase dialog. Never start a queue. '
+         'For an idle, dedicated Cubase 14 only, see cubase_mixdown_native. A window can appear. Never start a queue. '
          'A preview, an operator report and a verified file are distinct. ')
 RATE = dict(type='integer', enum=[44100,48000,88200,96000,176400,192000])
 SECS = dict(type='number',minimum=0,maximum=864000)
@@ -21,17 +21,44 @@ JOB = dict(type='string',pattern='^[a-f0-9]{32}$')
 ENC = dict(type='string',enum=['PCM_16','PCM_24','FLOAT','MP3_320'])
 SPEC = dict(source=PATH,source_sha256=HASH,output=PATH,bus=TEXT,
             state=dict(type='string',enum=['saved','live']),sample_rate=RATE,encoding=ENC,
-            left_seconds=SECS,right_seconds=SECS,realtime=dict(type='boolean'))
+            left_seconds=SECS,right_seconds=SECS,required_last_insert=TEXT,realtime=dict(type='boolean'))
 REQUIRED = ['source','source_sha256','output','bus','state','sample_rate','encoding','realtime']
 CONFIRM = ('project_and_state','single_output','locator_seconds','format_and_path',
            'queue_collapsed','export_audio_only','no_after_action','unique_name','realtime_mode')
 CHECKLIST = dict(type='object',properties={k:dict(type='boolean',enum=[True]) for k in CONFIRM},
                  required=list(CONFIRM),additionalProperties=False)
+SINGLE_CONFIRM=(*CONFIRM,'no_queue_jobs','staging_preview','exact_name','no_extra_processing')
+SINGLE_CHECKS=dict(type='object',properties={k:dict(type='boolean',enum=[True]) for k in SINGLE_CONFIRM},
+                   required=list(SINGLE_CONFIRM),additionalProperties=False)
 TOOLS = {s['name']:s for s in [
     tool('cubase_mixdown_preflight','Read saved CPR identity and cycle locators. Use absolute paths, '
          'a fresh .wav or .mp3 name and explicit output bus. Live requires both precise seconds. '
          'Optional inspect_dialog reads only the active Cubase 14 export dialog on Windows or macOS. No export.',
          dict(**SPEC,inspect_dialog=dict(type='boolean')),REQUIRED),
+    tool('cubase_mixdown_native','Experimental Cubase 14 ONLY. Windows/macOS, saved stereo output, '
+         'no real-time hardware. Use check first (no launch, MIDI or window access). Never attach to an existing DAW. launch with explicit user permission '
+         'opens a byte-identical sibling CPR in a new visible host. Requires the matching adapter. '
+         'Release Alt/Option before launch. Optional temporary_queue_view=true on check/launch is for a known-empty queue only. '
+         'Require explicit permission and empty_queue_confirmed=true for this launch. Only the two view flags are changed while closed. '
+         'Restored after host exit. Check --mixdown-queue-status for recovery. Never infer emptiness from a collapsed view. '
+         'For a user-reviewed single Stereo Out, 48 kHz 24-bit WAV only, prepare_single opens the window. '
+         'Check empty collapsed queue, preview, exact name and format. Confirm mixdown_directory if different. '
+         'Optional adapter=dedicated uses a separately prepared MX pair. Specify on check and launch only. '
+         'review_single reads the local window fingerprint. Only the measured Windows layout or complete macOS accessibility passes. '
+         'Only with confirmed checks and review_sha256 call submit_single ONCE via MIDI Remote, then collect. '
+         'Choose open_dialog for a manual single export: only request the dialog and show raw ruler labels. '
+         'This choice can never press a button. For the alternative experimental export path require '
+         'a Samples ruler and a prepared single preset (Mixdown folder, project name only). export once '
+         'opens the native window and requests its exact single button if verified. review only while '
+         'opening. collect checks the writer, decodes, optionally null-tests a trusted WAV and publishes '
+         'a new file. No queue or retries. Does not close the host. Not headless.',
+         dict(job=JOB,plan_sha256=HASH,action=dict(type='string',enum=['check','launch','open_dialog','export','review','prepare_single','review_single','submit_single','collect']),
+              review_sha256=HASH,checks=SINGLE_CHECKS,mixdown_directory=PATH,
+              adapter=dict(type='string',enum=['standard','dedicated']),
+              temporary_queue_view=dict(type='boolean'),
+              empty_queue_confirmed=dict(type='boolean',enum=[True]),
+              allow_isolated_launch=dict(type='boolean',enum=[True]),wait_seconds=dict(type='integer',
+              minimum=0,maximum=45),reference=PATH),['job','plan_sha256','action'],True),
     tool('cubase_mixdown_submit','After foreground review echo the exact plan and confirm all checks. '
          'operator arms file tracking only. invoke_button requires explicit authorization, a fresh '
          'inspect_dialog receipt and an unchanged accessible single-export dialog. Never retry blindly.',
@@ -74,7 +101,7 @@ def validate(schema,x):
     elif t=='boolean':
         need(type(x) is bool,'Expected boolean')
     elif t=='integer':
-        need(type(x) is int,'Expected integer')
+        need(type(x) is int and schema.get('minimum',0)<=x<=schema.get('maximum',192000),'Invalid integer')
     else:
         need(type(x) in (int,float) and 0<=x<=864000 and math.isfinite(x),'Invalid seconds')
     if 'enum' in schema:
@@ -174,12 +201,16 @@ def preflight(a):
     plan=dict(p,output=str(dest),bus=a['bus'],state=a['state'],sample_rate=a['sample_rate'],
               encoding=a['encoding'],realtime=a['realtime'],channels=2,selection='single_output',
               range_mode='locators',after_export='nothing',existing_name_changed=collision)
+    if 'required_last_insert' in a:
+        plan['required_last_insert']=a['required_last_insert']
+    from mixdown_bus import inspect_saved,blockers
+    saved_bus=inspect_saved(plan)
     if a['state']=='live':
         need(explicit,'Live changes require precise current locator seconds. Do not use rounded frames.')
         source=a
     else:
         if cyc['status']!='seconds':
-            return dict(ready=False,reason='Review the saved locator range in Cubase',plan=plan)
+            return dict(ready=False,reason='Review the saved locator range in Cubase',plan=plan,saved_bus=saved_bus)
         if explicit:
             need(all(abs(a[k]-cyc[k])<1e-9 for k in ('left_seconds','right_seconds')),
                  'Supplied range contradicts saved locators')
@@ -187,7 +218,12 @@ def preflight(a):
     left,right=source['left_seconds'],source['right_seconds']
     need(0<right-left<=86400,'Empty, inverted or over 24 h locator interval')
     plan.update(left_seconds=left,right_seconds=right,seconds=right-left)
-    return dict(ready=True,plan=plan,host_ready=False,source_of_range='operator_live' if a['state']=='live' else 'saved_CPR',
+    issues=blockers(plan,saved_bus)
+    if 'last_active_insert_unconfirmed' in issues:
+        return dict(ready=False,reason='last_active_insert_unconfirmed',plan=plan,saved_bus=saved_bus,
+                    host_ready=False,background_host_export=False)
+    return dict(ready=True,plan=plan,saved_bus=saved_bus,native_blockers=issues,
+                native_window_required=True,native_host_tested=False,host_ready=False,source_of_range='operator_live' if a['state']=='live' else 'saved_CPR',
                 live_project_verified=False,unsaved_changes='unknown',bus_verified=False,queue='unknown',
                 checks_required=list(CONFIRM),background_host_export=False,
                 next='Confirm active project, mix state and exact range in Cubase. Single output, Locators, collapse queue. No Start Queue Export.')
@@ -210,6 +246,9 @@ def check_plan(plan,require_empty=True):
 
 
 def status(j):
+    if j.get('method')=='native':
+        from mixdown_native import status as native_status
+        return native_status(j)
     s=j['state']
     if s in ('awaiting_review','cancelled','verified_file','expired'):
         return dict(state=s,**j.get('result',{}))
@@ -245,7 +284,7 @@ def invoke(name,a):
         key=secrets.token_hex(16)
         d=dialog(plan) if a.get('inspect_dialog') else dict(available=False,reason='not_requested')
         fingerprint=hashlib.sha256(json.dumps([key,plan,d],sort_keys=True).encode()).hexdigest()
-        JOBS[key]=dict(plan=plan,created=now,state='awaiting_review',fingerprint=fingerprint,dialog=d)
+        JOBS[key]=dict(plan=plan,saved_bus=r['saved_bus'],blockers=r['native_blockers'],created=now,state='awaiting_review',fingerprint=fingerprint,dialog=d)
         return dict(r,job=key,plan_sha256=fingerprint,dialog=d)
     j=JOBS.get(a['job'])
     need(j is not None,'Unknown, expired or different-session job')
@@ -257,11 +296,17 @@ def invoke(name,a):
     if name=='cubase_mixdown_status':
         return status(j)
     plan=j['plan']
+    if name=='cubase_mixdown_native':
+        from mixdown_native import execute,PENDING
+        need(not any(x is not j and x['plan']['output']==plan['output'] and
+                     x['state'] in ('tracking',*PENDING) for x in JOBS.values()),'Output already tracked')
+        return execute(j,a)
+    need(j.get('method')!='native','Isolated job. Use cubase_mixdown_native collect, not the foreground handoff.')
     if name=='cubase_mixdown_submit':
         need(j['state']=='awaiting_review' and a['plan_sha256']==j['fingerprint'],'Stale or already submitted')
         need(now-j['created']<=600,'Review expired. Repeat preflight.')
         check_plan(plan)
-        need(not any(x is not j and x['plan']['output']==plan['output'] and x['state']=='tracking' for x in JOBS.values()),
+        need(not any(x is not j and x['plan']['output']==plan['output'] and x['state'] in ('tracking','launched','opening','dialog_only','single_open','single_reviewed','submitted','invocation_unknown') for x in JOBS.values()),
              'Output already tracked')
         button=a['method']=='invoke_button'
         if button:

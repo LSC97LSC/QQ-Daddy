@@ -3,6 +3,7 @@
 #import <Cocoa/Cocoa.h>
 #import <ApplicationServices/ApplicationServices.h>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 static id attr(id object, NSString *key) {
@@ -70,7 +71,7 @@ static NSDictionary* snapshot(NSRunningApplication *app,id root,id* win,id* butt
     *win=window; *button=buttons.firstObject;
     return @{@"pid":@(app.processIdentifier),@"start":@(app.launchDate.timeIntervalSince1970),
              @"window":str(attr(window,@"AXIdentifier")),@"title":title,@"owner":parent,
-             @"document":str(attr(owner,@"AXDocument")),@"controls":rows};
+             @"document":str(attr(owner,@"AXDocument")),@"document_modified":@([attr(owner,@"AXEdited") isEqual:@YES]),@"controls":rows};
 }
 int main(int argc,char** argv){
     @autoreleasepool {
@@ -79,13 +80,26 @@ int main(int argc,char** argv){
                 !supported(@"com.steinberg.cubase15",@"15.0") &&
                 !supported(@"org.example.editor",@"14.0")?0:1;
         }
-        if(argc!=2 || strcmp(argv[1],"--inspect"))return 2;
+        bool project=argc==4 && !strcmp(argv[1],"--project");
+        if(!project && (argc!=2 || strcmp(argv[1],"--inspect")))return 2;
         if(!AXIsProcessTrusted())return 10;
         NSRunningApplication *app=NSWorkspace.sharedWorkspace.frontmostApplication;
         if(!front(app)||!app.bundleURL||!app.launchDate||
            !supported(app.bundleIdentifier,[[NSBundle bundleWithURL:app.bundleURL] objectForInfoDictionaryKey:@"CFBundleShortVersionString"]))return 11;
         id root=CFBridgingRelease(AXUIElementCreateApplication(app.processIdentifier));
         AXUIElementSetMessagingTimeout((__bridge AXUIElementRef)root,0.25);
+        if(project){
+            if(app.processIdentifier!=atoi(argv[2]))return 11;
+            id win=attr(root,@"AXFocusedWindow");
+            if(!win || !same(win,attr(root,@"AXMainWindow")) ||
+               [attr(win,@"AXMinimized") isEqual:@YES] || [attr(win,@"AXEdited") isEqual:@YES])return 12;
+            NSString* raw=str(attr(win,@"AXDocument"));
+            NSString* doc=[raw hasPrefix:@"file:"]?[NSURL URLWithString:raw].path:raw;
+            NSString* target=[NSString stringWithUTF8String:argv[3]];
+            if(!doc.length || !target.length || ![doc.stringByResolvingSymlinksInPath
+                isEqual:target.stringByResolvingSymlinksInPath] || !front(app))return 12;
+            return 0;
+        }
         id window=nil,button=nil;
         NSDictionary* first=snapshot(app,root,&window,&button);
         if(!first)return 12;

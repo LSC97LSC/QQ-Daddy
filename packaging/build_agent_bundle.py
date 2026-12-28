@@ -272,14 +272,32 @@ def build(cli, lite):
             verify=['tools/list','ppal-connect','ppal-read-live-set'],install='https://producer-pal.org/installation/codex-cli'))
     mix_guide='10-Cubase 二次缩混与验收.md'
     mix_tools=[t['name'] for t in index['mcp']['tools'] if t['name'].startswith('cubase_mixdown_')]
-    if len(mix_tools)!=5 or mix_guide not in guide:
+    if len(mix_tools)!=6 or 'cubase_mixdown_native' not in mix_tools or mix_guide not in guide:
         raise ValueError('Missing mixdown tools or guide')
+    import mixdown_adapter as stereo
+    driver_path='Cubase MIDI Remote/'+stereo.MODEL+'/'+stereo.NAME
     index['cubase_mixdown']=dict(guide=mix_guide,script='cubase_mixdown.py',tools=mix_tools,
         cli=['mixdown.preflight','mixdown.verify'],first='cubase_mixdown_preflight',
         demo='python cubase_mixdown.py --cli "<CLI>" demo',
-        native_export='Cubase foreground only. Operator mode does not click. Optional Windows and macOS Cubase 14 button adapters. Verification uses simulated dialog controls.',
+        native_export='Experimental visible Cubase 14 session only. No headless export. Check preset, adapter, output, locators, preview and empty collapsed queue.',
+        isolated=dict(tool='cubase_mixdown_native',actions=next(t['inputSchema']['properties']['action']['enum'] for t in index['mcp']['tools'] if t['name']=='cubase_mixdown_native'),
+            single_steps=['check','launch','prepare_single','review_single','submit_single','collect'],
+            queue_view_recovery=dict(check_argv=['--mixdown-queue-status'],restore_argv=['--mixdown-restore-queue','<token>'],
+                preconditions='Permission plus known empty queue. Windows Alt and Mac Option must be released. No headless operation.',
+                check_fields=['temporary_queue_view'],launch_fields=['temporary_queue_view','empty_queue_confirmed'],
+                restoration='after the isolated Cubase process exits, not on collect or cancel'),
+            single_constraints='Sole Stereo Out / 48 kHz PCM_24 stereo WAV / reviewed visible preset / empty collapsed queue',
+            optional_dedicated_driver=driver_path,exclusive_midi_buses=list(stereo.PORTS),
+            dedicated_install='Only by user choice while closed. Does not replace the standard driver. Check with adapter=dedicated.',
+            working_folder='Use saved_bus.mixdown_directory. Never guess from a relocated CPR.',
+            check_first=True,headless=False,requires_user_approval=True,
+            manual_branch='open_dialog only: no click or submission. Verify a manual file offline.',
+            review_only_while='opening',collect_only_while='submitted or single-command invocation_unknown',
+            export_limit=1,do_not_retry=['dialog_unknown','invocation_unknown'],
+            preset='Single output / Locators / project name in Mixdown / interleaved / no post action / no queue',
+            saved_last_insert='required_last_insert',saved_bus_is_live_proof=False),
         cancel_scope='local tracking only',offline_mix_bus=False,
-        evidence='Synthetic projects, WAV and MP3 checks. Confirm the actual mix and listen in the DAW.')
+        evidence='Windows Cubase 14.0.41 standard CB and isolated adapter, prepared Mandarin UI. Native Stereo Out matched manual lossless WAV, 264000 frames. Dedicated MX installation, complex buses and macOS DAW pending.')
     history_guide='09-直接读取插件历史曲线.md'
     history_tools=[t['name'] for t in index['mcp']['tools'] if t['name'].startswith('plugin_history_')]
     if len(history_tools)!=9 or history_guide not in guide:
@@ -340,7 +358,9 @@ def build(cli, lite):
             dict(name='Complete Signal Path + Master FX', inserts='printed', pan='printed', master_fx=True)],
         evidence='Windows Cubase Pro 14.0.41, stereo event, insert, L50 and Stereo Out insert. Mac and other versions unverified.',
         warning='Disk preferences, selected mixer channel and offline preview cannot confirm live render settings or event selection.')
-    extras = {rip_guide: (HERE.parent/'Manuals'/rip_guide).read_bytes(),
+    extras = {driver_path: stereo.template().encode('utf8'),
+              'Cubase MIDI Remote/Steinberg-MIT.txt': (HERE.parent/'App/instrument_host/Steinberg-MIT.txt').read_bytes(),
+              rip_guide: (HERE.parent/'Manuals'/rip_guide).read_bytes(),
               bank_guide: (HERE.parent/'Manuals'/bank_guide).read_bytes(),
               bank_script: (HERE/bank_script).read_bytes(),
               mix_guide: (HERE.parent/'Manuals'/mix_guide).read_bytes(),

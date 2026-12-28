@@ -1,4 +1,4 @@
-# QQ Daddy 1.5.12 User Guide
+# QQ Daddy 1.5.15 User Guide
 
 Cubase 12 compatibility is experimental. Select an instrument track with a loaded sound. Ask the agent to run `cubase12_read.py` from the ZIP. Mapped labels can differ from the actual controls. Confirm the control before editing, check its value and verify the file separately after saving.
 
@@ -6,7 +6,11 @@ Use `plugin_display` with `history` to check a shared recording or `effect` to a
 
 For a full Cubase mix, check the project, locators and file name first. In File → Export → Audio Mixdown, select a single output bus and Locators. If the button says Start Queue Export, collapse the queue and confirm Export Audio before proceeding. After Cubase finishes, check WAV or MP3 duration, channels, peak and file integrity. A single-track preview cannot verify a full mix.
 
-Agent ZIP · 10 · `cubase_mixdown.py` · `mixdown.preflight` / `mixdown.verify` · `cubase_mixdown_preflight`
+Check the saved stereo output, insert order and last active plug-in. Ask the agent to verify the exact name of the final limiter. This checks saved settings only. The isolated Cubase 14 experiment requires a visible host, a prepared preset and MIDI Remote. Use manual single export if the host is busy or any folder, adapter or queue check fails.
+
+Windows Cubase Pro 14.0.41 triggered a single native mixdown via MIDI Remote in an isolated test. Use one Stereo Out, Locators, 48 kHz 24-bit interleaved WAV, a visible dialog and a verified empty, collapsed queue. The Windows check depends on a measured Chinese layout. Native export on Mac is pending host verification. Release Alt or Option, including voice dictation hotkeys, before starting. With permission and a verified empty queue, the Agent can temporarily collapse the list. An already collapsed view stays untouched. The original expanded view is restored after the dedicated host exits. Keep existing jobs and stop if the settings cannot be verified.
+
+Agent ZIP · 10 · `prepare_single` → `review_single` → `submit_single` → `collect` · `cubase_mixdown_native` · `open_dialog` · `cubase_mixdown.py` · `mixdown.preflight` / `mixdown.verify` · `cubase_mixdown_preflight`
 
 Use plugin_history_list to identify an explicitly shared Qing Audio instance. Ask for native history first. Replay to verify sound after recalculation. Both editions include chapter 09 in the Agent ZIP.
 

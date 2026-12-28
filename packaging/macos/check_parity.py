@@ -69,6 +69,27 @@ def verify_more():
         rv=subprocess.check_output([cli,'--daw-mcp'],input=''.join(json.dumps(q)+'\n' for q in cmds).encode(),timeout=20)
         reply=[json.loads(line)['result'] for line in rv.splitlines()]
         assert reply[1]['tools']==idx['mcp']['tools'] and reply[0]['serverInfo']['version']==idx['version']
+        native=next(t for t in reply[1]['tools'] if t['name']=='cubase_mixdown_native')
+        assert native['inputSchema']['properties']['action']['enum']==idx['cubase_mixdown']['isolated']['actions']
+        import mixdown_adapter as adapter
+        isolated=idx['cubase_mixdown']['isolated']
+        assert archive.read(isolated['optional_dedicated_driver'])==adapter.template().encode('utf8')
+        for action in ('open_dialog','prepare_single','review_single','submit_single','collect'):
+            assert action in isolated['actions']
+            assert action.encode() in archive.read('00-先读我.md')
+        import mixdown_window, mixdown_single
+        assert mixdown_window.sys.platform=='darwin'
+        assert 'no_queue_jobs' in mixdown_single.CHECKS
+        # Do not require a running host or simulator to verify sample precision.
+        import mixdown_native as native_check
+        clock={'left':['0:00:00:06','时码'],'right':['0:00:05:18','时码']}
+        plan=dict(left_seconds=.25,right_seconds=5.75)
+        try:native_check._match_range(clock,plan,48000)
+        except ValueError:pass
+        else:raise AssertionError('Timecode was accepted as samples')
+        clock.update(left2=['12000','Samples'],right2=['276000','Samples'])
+        assert native_check._match_range(clock,plan,48000)==[12000,276000]
+        print('PASS isolated mixdown schema and clock guard. No DAW execution.',flush=True)
         print('PASS zip and CLI contract',len(idx['mcp']['tools']),flush=True)
         for name in ('Melody.cpr','cubase_mixdown.py','drum_machine14.py','drum_machine14.layout.gz','display_preview.py'):
             (res/name).write_bytes(archive.read(name))

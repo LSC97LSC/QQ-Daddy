@@ -46,6 +46,28 @@ function factory(opts) {
         mPorts:{makeMidiInput:()=>input,makeMidiOutput:()=>out}, makeDetectionUnit(){return {
             detectPortPair(){return this},expectInputNameEquals(v){assert.strictEqual(v,opts.config.input);return this},
             expectOutputNameEquals(v){assert.strictEqual(v,opts.config.output);return this}}}}
+    const dialogCalls=[],outputs=[]
+    function setLocators(l=0,r=48000,f='Samples') {
+        if(!opts.mixdown) return
+        const times=access.mTransport.mTimeDisplay.mSecondary
+        times.mCycleLocatorLeft.mOnChange(d,m,String(l),f)
+        times.mCycleLocatorRight.mOnChange(d,m,String(r),f)
+    }
+    if(opts.mixdown) {
+        const ruler=()=>({mCycleLocatorLeft:{},mCycleLocatorRight:{}})
+        access.mTransport.mTimeDisplay={mPrimary:ruler(),mSecondary:ruler()}
+        access.mTransport.mValue.mRecord={}
+        const oldZone=access.mMixConsole.makeMixerBankZone
+        const outBank={includeOutputChannels(){return this},setFollowVisibility(){return this},
+            makeMixerBankChannel(){const c={};outputs.push(c);return c}}
+        access.mMixConsole.makeMixerBankZone=(name)=>name==='QQ Daddy Output Check'?outBank:oldZone(name)
+        page.makeCommandBinding=(control,category,command)=>{
+            assert.deepStrictEqual([category,command],category==='File' ?
+                ['File','Export Audio Mixdown']:['Audio Export','Perform Audio Export'])
+            control.setProcessValue=(dev,v)=>{if(v===1)dialogCalls.push(command)}
+            return {filterByValue:v=>assert.strictEqual(v,1)}
+        }
+    }
     const api={makeDeviceDriver:()=>driver}
     if (opts.app || opts.version) api.mDefaults={getAppName:()=>opts.app||'',
         mAppVersion:opts.version?{getVersionString:()=>opts.version}:undefined}
@@ -72,6 +94,14 @@ function factory(opts) {
         })
     }
     page.mOnActivate(d,m);select(opts)
+    if(opts.mixdown) {
+        if(outputs.length)outputs[0].mOnTitleChange(d,m,'Stereo Out')
+        setLocators()
+        let t=access.mTransport.mValue
+        t.mStart.mOnProcessValueChange(d,m,0)
+        t.mStop.mOnProcessValueChange(d,m,1)
+        t.mRecord.mOnProcessValueChange(d,m,0)
+    }
     return o=>{
         calls.packets=[]
         if(o.mode) calls.mode=o.mode
@@ -81,10 +111,13 @@ function factory(opts) {
         if(o.rename) params[1].mOnTitleChange(d,m,'参数组',o.rename)
         if(o.off) page.mOnDeactivate(d,m)
         if(o.on) {page.mOnActivate(d,m);select(o)}
+        if(o.bus)outputs[o.bus[0]].mOnTitleChange(d,m,o.bus[1])
+        if(o.locators)setLocators(...o.locators)
+        if(o.playing!==undefined)access.mTransport.mValue.mStart.mOnProcessValueChange(d,m,o.playing)
         if(o.bytes) input.mOnSysex(d,o.bytes)
         if(o.flush) calls.late.splice(0).forEach(f=>f())
         if(!legacy && !o.skipIdle) page.mOnIdle(d,m)
-        return {packets:calls.packets,writes:calls.writes.length}
+        return {dialogCalls:dialogCalls,packets:calls.packets,writes:calls.writes.length}
     }
 }
 readline.on('line',line=>{
