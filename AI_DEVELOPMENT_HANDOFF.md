@@ -24,9 +24,9 @@ The maintainer designated 1.5.44 as stable. The preceding stable baseline was 1.
 
 ## 用户介绍与支持表 / User guide and DAW support
 
-每次更新先核实两版功能及 QQ 管理器同版本的 DAW 支持表。按用户任务同步首页中英文介绍、真实截图、下载资料、Release 正文及版本记录。离线改副本、现场控制、独立试听和宿主完整渲染须分开描述。每个宿主都写明能改什么、哪些需模板或资源、做过哪些实测和哪些仍需用户复查。功能、界面、许可或平台变化时同步复查相关说明。用专门的示例工程制作截图，避免出现个人资料。
+每次更新先对照 QQ Daddy 当版的程序、使用说明和实测记录，核实两版的功能和限制。以本仓库的发布页为准，其他分发渠道从这里同步。按用户任务同步首页中英文介绍、真实截图、下载资料、Release 正文及版本记录。离线改副本、现场控制、独立试听和宿主完整渲染须分开描述。每个宿主都写明能改什么、哪些需模板或资源、做过哪些实测和哪些仍需用户复查。功能、界面、许可或平台变化时同步复查相关说明。用专门的示例工程制作截图，避免出现个人资料。
 
-For each update, compare both editions with the matching QQ Manager support matrix. Keep bilingual descriptions, screenshots, guides, release notes and history in step. Separate saved-file edits, live control, previews and full DAW renders. State the tasks, prerequisites, tests and limits for each host. Use anonymous examples for screenshots.
+Check both editions against the current QQ Daddy code, manuals and test evidence. Distribution channels should follow the release published here. Keep bilingual descriptions, screenshots, guides, release notes and history in step. Separate saved-file edits, live control, previews and full DAW renders. State the tasks, prerequisites, tests and limits for each host. Use anonymous examples for screenshots.
 
 ## 历史版本下载 / Historical downloads
 

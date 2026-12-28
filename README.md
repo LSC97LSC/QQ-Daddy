@@ -1,5 +1,7 @@
 # QQ Daddy · 1.5.44 Stable
 
+**[下载 QQ Daddy 1.5.44 和说明书 / Downloads and manuals](#downloads)**　·　[找 Agent ZIP](#怎样查找和使用-qq-daddy)　·　[查看 DAW 支持](#daw-support)
+
 ## 1. 产品介绍 / About the product
 
 “QQ Daddy最核心的功能是，提供了一套可以让你的Agent离线CLI处理DAW工程的操作平台。”
@@ -22,9 +24,25 @@
 
 ![拖入 Agent ZIP，输入“检查一下QQ Daddy的功能”的操作示意图](Manuals/editions/images/1.5.44/agent-start.png)
 
-- **Windows**　上面的 `~:` 代表实际安装盘符。找 `QQ Daddy CLI.exe` 旁边的 ZIP。安装时换过目录，就从实际安装位置找。
-- **Mac**　在「应用程序」里找到对应版本的 QQ Daddy，右键「显示包内容」，打开 `Contents/Resources/Manuals`。
-- **让 Agent 先检查**　本机装的是哪一版，ZIP 是否匹配，当前任务能不能离线做。先读包里的 `00-先读我.md`，再读相关章节。只检查功能时不用打开你的作品。
+#### 去哪里找「请把这个喂给agent.zip」？
+
+安装 QQ Daddy 时，这个压缩包就已经放到你的电脑里了。
+
+**Windows**
+
+1. 在桌面上找到 **QQ Daddy** 或 **QQ Daddy Lite**，右键单击图标，选 **打开文件所在的位置**。
+2. 在打开的文件夹里找到 **请把这个喂给agent.zip**。如果电脑隐藏了文件扩展名，你看到的名字就是 **请把这个喂给agent**。
+
+桌面上没有图标也没关系。按 `Win + E` 打开文件资源管理器，点左边的 **此电脑**，在右上角搜索框里输入 `请把这个喂给agent`。如果搜出好几份，就选你正在使用的 `QQ Daddy` 或 `QQ Daddy Lite` 安装文件夹里的那一份。
+
+**Mac**
+
+1. 打开 **访达**，点左边的 **应用程序**。找到 **QQ Daddy**，右键单击，选 **显示包内容**。
+2. 依次打开 **Contents → Resources → Manuals**。你要找的 **请把这个喂给agent.zip** 就在这里。
+
+也可以在访达里按 `Shift + Command + G`，粘贴 `/Applications/QQ Daddy.app/Contents/Resources/Manuals/`，按回车直接打开这个文件夹。
+
+**找到以后不用解压。** 把整个压缩包拖进对话框，发一句「检查一下QQ Daddy的功能」。让 Agent 先读包里的 `00-先读我.md`，核对安装版本，再查这次要用的功能。检查功能不用打开你的音乐工程。
 
 <details>
 <summary>English · Introduction and first steps</summary>
@@ -41,7 +59,12 @@
 
 **What is QQ Daddy?** It helps musicians and AI assistants edit projects, transfer arrangements and audition parts. Ask for two more bars of piano in a chorus. An agent can locate the original track, write MIDI into a copy and check each note. Many saved Cubase and Nuendo projects can be edited with the DAW closed.
 
-**First steps.** Use an agent that can run local tools. Drop the entire Agent ZIP into the chat and ask it to check what QQ Daddy can do. New chats can read the matching local ZIP directly. On Windows, look beside the CLI in the actual installation directory. On Mac, open the app bundle and look in `Contents/Resources/Manuals`. Check the installed version and edition, then read `00-先读我.md` and the page for your task. A capability check needs no personal projects.
+**Where to find `请把这个喂给agent.zip`**
+
+- **Windows** — Right-click the **QQ Daddy** or **QQ Daddy Lite** desktop icon and choose **Open file location**. The ZIP is in that folder. If the shortcut is missing, open File Explorer, choose **This PC** and search for `请把这个喂给agent`. Pick the copy in the app's installation folder.
+- **Mac** — In Finder, open **Applications**, right-click **QQ Daddy** and choose **Show Package Contents**. Open **Contents → Resources → Manuals** to find the ZIP. You can also press `Shift + Command + G` and paste `/Applications/QQ Daddy.app/Contents/Resources/Manuals/`.
+
+Drop the entire ZIP into an agent chat and ask it to check what QQ Daddy can do. Have it read `00-先读我.md`, confirm the edition and version, and look up the task. This check needs no personal projects.
 
 </details>
 
@@ -63,10 +86,106 @@
 *上图是效果器画面示例。独立试听反映保存的设置。要看正在混音的现场，需另行连接相应插件。*  
 *The example shows a plug-in display. Offline playback uses saved settings. Live readings require a connection to the active instance.*
 
+<a name="daw-support"></a>
+
 ### 我的 DAW 能做什么？ / What works in my DAW?
 
-按 QQ 管理器 **1.5.44** 支持表整理。第二列看关掉 DAW 后能做的事，第三列看哪些需要开软件、另接控制器或手动核实。**实时 MCP 仍属试用。** 文件写出后能读回来，只说明文件检查通过。
+先找到你用的软件。想让 Agent 改已经保存的工程，看中间一栏。想知道能不能控制正在打开的工程，或者哪些地方还得自己检查，看右边一栏。实时控制（MCP）仍在试用。
 
+#### Cubase、Nuendo、REAPER
+
+| 软件或文件 | 离线能做什么 | 实时控制与使用限制 |
+| --- | --- | --- |
+| **Cubase** | 在 CPR 副本上加轨、改名，写音符、踏板、弯音、速度和部分自动化。可从模板使用音源。 | 14.0.41 已测选轨、推子及部分参数。12 的 MCP 只诊断连接。15、16 待实测。 |
+| **Nuendo** | 可新建 NPR，也能改已有工程中的音符、控制器和部分混音设置。可接收 Logic、ACE 等工程的可读内容。 | 14.0.40 测过音源和效果器调参与回读。需要 MIDI Remote。 |
+| **REAPER** | 可新建 RPP、剪片段、调推子和声像，改内嵌 MIDI、CC 曲线及简单自动化。 | 启用 ReaScript 可试控现场调音台和轨道效果。主输出渲染会单独启动本机 REAPER，已在 Windows 的 REAPER 7.86 实测，Mac 待验。 |
+
+#### Logic Pro、Studio One、Fender Studio
+
+| 软件或文件 | 离线能做什么 | 实时控制与使用限制 |
+| --- | --- | --- |
+| **Logic Pro** | 可新建工程，改部分纯 MIDI 区域。复杂的 d109 编排可读出音符、控制器、弯音和可识别的 WAV，转到 CPR 或 NPR。 | d109 和混合事件区域只读。堆栈可按确认范围转为文件夹，总线需重设，AU 音色不会自动变成 VST3。无实时控制。 |
+| **Studio One** | 直接另存 .song，改音符、静音、简单音频块的位置、长度和淡化。符合条件的固定速度 4/4 工程可改速度。 | 转入新 SONG 需宿主模板和占位轨。连同 Media 文件夹交付。Mackie 控制只做过模拟测试。 |
+| **Fender Studio Pro** | 可直接改 .song 副本，也可用模板接收 MIDI 和简单 WAV。转出前看跳过了哪些片段。 | 复杂淡化、插件与路由要复查。与 Studio One 一样，现场控制待实机确认。 |
+| **Fender Studio** | 普通版可诊断会话格式，编辑已导出的兼容交换文件。 | 原生会话不能直接写入。无实时控制。 |
+
+#### Ableton Live、FL Studio、Bitwig Studio
+
+| 软件或文件 | 离线能做什么 | 实时控制与使用限制 |
+| --- | --- | --- |
+| **Ableton Live** | 在 ALS 编排视图改轨名、推子、声像、音符、标记和音频片段，重连素材。转入需固定速度 4/4 模板。 | 单轨试听最长 30 秒，含片段增益与线性淡化。设备、发送、Session 和 Groove 需回 Live 核实。实验性现场写入限通道音量。 |
+| **FL Studio** | 可新建 FLP，转入音符和可读 WAV，改已有 Pattern 的音高、时值、力度等。 | 按 20.8.4 样例测试，需回宿主检查。实验性现场控制限普通混音通道音量。 |
+| **Bitwig Studio** | 可看原生编排和可识别的音符。要改动，请先导出 DAWproject。 | 原生文件只读。实验性现场控制可查部分设备参数，只能写通道音量。 |
+
+#### 其他音乐软件
+
+| 软件或文件 | 离线能做什么 | 实时控制与使用限制 |
+| --- | --- | --- |
+| **ACE Studio** | ACEP 与 CPR、NPR、Steinberg 轨道存档可按方向迁徙。可把支持的音频和淡化带到 DAWproject。 | 需要检查素材、增益和淡化。歌声合成与歌手设置不能靠工程迁徙复原。QQ Daddy 未内置 ACE 现场控制。 |
+| **Pro Tools 12.5** | PTX 和 AAF 仅试用。已读过 12.5 工程，可尝试交接音频，不带 AAX。 | 已有接收方打不开的反馈。重要交付请另备同起点 WAV 分轨，附齐 Audio Files。无实时控制。 |
+| **LMMS** | 可改 MMP、MMPZ 里识别到的轨名、静音、独奏、Pattern 起点和音符。 | 保留原压缩形式。无实时控制。 |
+| **Ardour** | 可改播放列表中的片段名和普通标记名。 | 片段位置和长度只读。无实时控制。 |
+| **Cubasis · VST Live · n-Track Studio** | 通过兼容的交换文件交接。 | 不直接改原生工程。导回要在各软件检查。无实时控制。 |
+
+#### 通用文件格式
+
+| 软件或文件 | 离线能做什么 | 实时控制与使用限制 |
+| --- | --- | --- |
+| **标准 MIDI 文件** | 编辑音高、力度、起止、控制器、弯音、速度和拍号。 | 支持常见 0、1 型和按拍计时的文件。MIDI 不包含音色和录音。 |
+| **DAWproject 交换文件** | 可改已有音符、轨名、片段、静态混音、标记和部分自动化点。 | 原生格式另看各软件。导入后要检查淡化和素材。 |
+
+**完整缩混怎么选？** Windows 的 Cubase 14 做过一次 Stereo Out 单次导出与手动导出的对照，声音逐采样一致。要有正确的映射、空队列和可核对的导出窗口。Mac 只做过相应的模拟流程和文件核对。REAPER 可在后台调用本机程序渲染主输出。这两种方式都需要安装相应宿主。
+
+<details>
+<summary>English · DAW support by task</summary>
+
+The middle column covers saved files. The last column covers live control and what to check in the DAW. Live MCP control is experimental.
+
+#### Cubase, Nuendo and REAPER
+
+| DAW or format | What you can do offline | Live control and limits |
+| --- | --- | --- |
+| **Cubase** | Add or rename tracks in CPR, edit notes, pedal, bends, tempo and some automation. Reuse instrument templates. | Selected track, fader and parameter controls tested on 14.0.41. MCP diagnostics only on 12. Versions 15 and 16 await tests. |
+| **Nuendo** | Create NPR files, change notes, controllers and selected mixer settings. Import supported Logic or ACE material. | Instrument and insert controls tested on 14.0.40 with MIDI Remote. |
+| **REAPER** | Create RPP files, edit clips, faders, pan, embedded MIDI, CC curves and simple automation. | Opt-in ReaScript controls the live mixer and track FX. Master rendering starts a separate REAPER process. Tested with REAPER 7.86 on Windows. Mac pending. |
+
+#### Logic Pro, Studio One and Fender Studio
+
+| DAW or format | What you can do offline | Live control and limits |
+| --- | --- | --- |
+| **Logic Pro** | Create projects and edit supported MIDI-only regions. Move readable d109 notes, controllers, bends and WAV clips to CPR or NPR. | d109 arrangements and mixed regions are read-only. Confirmed stacks can become folders. Rebuild buses and replace AU sounds manually. No live control. |
+| **Studio One** | Edit native .song copies, including notes, mute, simple clip timing, fades and eligible fixed-tempo 4/4 sessions. | New SONG output needs a host template and placeholders. Include Media. Mackie control has simulated tests only. |
+| **Fender Studio Pro** | Edit .song copies or bring MIDI and simple WAV parts into a template. Review skipped items. | Check complex fades, plug-ins and routing. Live control still needs testing in the DAW. |
+| **Fender Studio** | Inspect the standard edition’s session format and work on compatible exchange files. | No native session writes or live control. |
+
+#### Ableton Live, FL Studio and Bitwig Studio
+
+| DAW or format | What you can do offline | Live control and limits |
+| --- | --- | --- |
+| **Ableton Live** | Edit Arrangement tracks, pan, level, notes, markers and clips. Relink samples. New ALS output needs a fixed-tempo 4/4 template. | Preview one audio track for up to 30 seconds with clip gain and linear fades. Check devices, sends, Session and Groove in Live. Experimental live writes cover volume only. |
+| **FL Studio** | Create FLP, transfer notes and readable WAV clips, and edit Pattern pitch, duration and velocity. | Checked against 20.8.4 samples. Verify in the DAW. Experimental live control covers ordinary mixer levels only. |
+| **Bitwig Studio** | Inspect the native arrangement and readable notes. Export DAWproject to edit. | Native files are read-only. Experimental live tools inspect selected device parameters and write volume only. |
+
+#### Other DAWs
+
+| DAW or format | What you can do offline | Live control and limits |
+| --- | --- | --- |
+| **ACE Studio** | Transfer supported material between ACEP and Steinberg formats. DAWproject can carry audio and fades. | Check media, gain and fades. Vocal synthesis and singer settings need separate work. No built-in ACE live control. |
+| **Pro Tools 12.5** | Experimental PTX and AAF audio handoff. A 12.5 session has been read. AAX is skipped. | Opening failures have been reported. Supply aligned WAV stems and include Audio Files. No live control. |
+| **LMMS** | Edit supported MMP and MMPZ track names, mute, solo, pattern starts and notes. | Original compression is preserved. No live control. |
+| **Ardour** | Rename playlist regions and ordinary location markers. | Timing and duration are read-only. No live control. |
+| **Cubasis · VST Live · n-Track Studio** | Work through compatible exchange files. | No native edits or live control. Verify import in each app. |
+
+#### Exchange formats
+
+| DAW or format | What you can do offline | Live control and limits |
+| --- | --- | --- |
+| **Standard MIDI files** | Edit pitch, velocity, timing, controllers, bends, tempo and meter. | SMF 0 and 1 with PPQ timing. MIDI carries neither recorded audio nor instrument sounds. |
+| **DAWproject** | Edit notes, track names, clips, static mix settings, markers and selected automation points. | Native support varies. Check fades and media after import. |
+
+A Windows Cubase 14 Stereo Out export matched a manual reference sample for sample. It requires a working mapping, an empty queue and a verifiable export window. Mac coverage is limited to simulations and file checks. REAPER can render through its own background process. Both require the corresponding DAW.
+
+</details>
 
 ### 桌面工具与界面截图 / Desktop tools and screenshots
 
@@ -112,56 +231,6 @@ Choose vocals and backing, karaoke with harmonies, individual drums, multitrack,
 Drop in a saved project, choose the target format and inspect the source before converting. Output goes into a separate folder. For example, a Logic-to-Nuendo handoff may preserve notes, bends, controllers, tempo and audio placement. Check skipped tracks, mutes, MIDI channels, instruments and outputs. Include the media folder. Plug-ins, routing, automation and fades can need rebuilding. Reopen and listen in the destination DAW.
 
 </details>
-| 软件或文件 | 保存后能改什么、能带走什么 | 现场控制与需要复查的地方 |
-|---|---|---|
-| **Cubase** | 在 CPR 副本上加轨、改名，写音符、踏板、弯音、速度和部分自动化。可从模板使用音源。 | 14.0.41 已测选轨、推子及部分参数。12 的 MCP 只诊断连接。15、16 待实测。 |
-| **Nuendo** | 可新建 NPR，也能改已有工程中的音符、控制器和部分混音设置。可接收 Logic、ACE 等工程的可读内容。 | 14.0.40 测过音源和效果器调参与回读。需要 MIDI Remote。 |
-| **REAPER** | 可新建 RPP、剪片段、调推子和声像，改内嵌 MIDI、CC 曲线及简单自动化。 | 启用 ReaScript 可试控现场调音台和轨道效果。主输出渲染会单独启动本机 REAPER，已在 Windows 的 REAPER 7.86 实测，Mac 待验。 |
-| **Logic Pro** | 可新建工程，改部分纯 MIDI 区域。复杂的 d109 编排可读出音符、控制器、弯音和可识别的 WAV，转到 CPR 或 NPR。 | d109 和混合事件区域只读。堆栈可按确认范围转为文件夹，总线需重设，AU 音色不会自动变成 VST3。无实时控制。 |
-| **Studio One** | 直接另存 .song，改音符、静音、简单音频块的位置、长度和淡化。符合条件的固定速度 4/4 工程可改速度。 | 转入新 SONG 需宿主模板和占位轨。连同 Media 文件夹交付。Mackie 控制只做过模拟测试。 |
-| **Fender Studio Pro** | 可直接改 .song 副本，也可用模板接收 MIDI 和简单 WAV。转出前看跳过了哪些片段。 | 复杂淡化、插件与路由要复查。与 Studio One 一样，现场控制待实机确认。 |
-| **Fender Studio** | 普通版可诊断会话格式，编辑已导出的兼容交换文件。 | 原生会话不能直接写入。无实时控制。 |
-| **Ableton Live** | 在 ALS 编排视图改轨名、推子、声像、音符、标记和音频片段，重连素材。转入需固定速度 4/4 模板。 | 单轨试听最长 30 秒，含片段增益与线性淡化。设备、发送、Session 和 Groove 需回 Live 核实。实验性现场写入限通道音量。 |
-| **FL Studio** | 可新建 FLP，转入音符和可读 WAV，改已有 Pattern 的音高、时值、力度等。 | 按 20.8.4 样例测试，需回宿主检查。实验性现场控制限普通混音通道音量。 |
-| **Bitwig Studio** | 可看原生编排和可识别的音符。要改动，请先导出 DAWproject。 | 原生文件只读。实验性现场控制可查部分设备参数，只能写通道音量。 |
-| **ACE Studio** | ACEP 与 CPR、NPR、Steinberg 轨道存档可按方向迁徙。可把支持的音频和淡化带到 DAWproject。 | 需要检查素材、增益和淡化。歌声合成与歌手设置不能靠工程迁徙复原。QQ Daddy 未内置 ACE 现场控制。 |
-| **Pro Tools 12.5** | PTX 和 AAF 仅试用。已读过 12.5 工程，可尝试交接音频，不带 AAX。 | 已有接收方打不开的反馈。重要交付请另备同起点 WAV 分轨，附齐 Audio Files。无实时控制。 |
-| **LMMS** | 可改 MMP、MMPZ 里识别到的轨名、静音、独奏、Pattern 起点和音符。 | 保留原压缩形式。无实时控制。 |
-| **Ardour** | 可改播放列表中的片段名和普通标记名。 | 片段位置和长度只读。无实时控制。 |
-| **Cubasis · VST Live · n-Track Studio** | 通过兼容的交换文件交接。 | 不直接改原生工程。导回要在各软件检查。无实时控制。 |
-| **标准 MIDI 文件** | 编辑音高、力度、起止、控制器、弯音、速度和拍号。 | 支持常见 0、1 型和按拍计时的文件。MIDI 不包含音色和录音。 |
-| **DAWproject 交换文件** | 可改已有音符、轨名、片段、静态混音、标记和部分自动化点。 | 原生格式另看各软件。导入后要检查淡化和素材。 |
-
-**完整缩混怎么选？** Windows 的 Cubase 14 做过一次 Stereo Out 单次导出与手动导出的对照，声音逐采样一致。要有正确的映射、空队列和可核对的导出窗口。Mac 只做过相应的模拟流程和文件核对。REAPER 可在后台调用本机程序渲染主输出。这两种方式都需要安装相应宿主。
-
-<details>
-<summary>English · DAW support by task</summary>
-
-The table follows QQ Manager 1.5.44. Live MCP control is experimental. Reading an edited file back does not confirm playback in the DAW.
-
-| DAW / Format | Saved projects and transfers | Live control and limits |
-|---|---|---|
-| **Cubase** | Add or rename tracks in CPR, edit notes, pedal, bends, tempo and some automation. Reuse instrument templates. | Selected track, fader and parameter controls tested on 14.0.41. MCP diagnostics only on 12. Versions 15 and 16 await tests. |
-| **Nuendo** | Create NPR files, change notes, controllers and selected mixer settings. Import supported Logic or ACE material. | Instrument and insert controls tested on 14.0.40 with MIDI Remote. |
-| **REAPER** | Create RPP files, edit clips, faders, pan, embedded MIDI, CC curves and simple automation. | Opt-in ReaScript controls the live mixer and track FX. Master rendering starts a separate REAPER process. Tested with REAPER 7.86 on Windows. Mac pending. |
-| **Logic Pro** | Create projects and edit supported MIDI-only regions. Move readable d109 notes, controllers, bends and WAV clips to CPR or NPR. | d109 arrangements and mixed regions are read-only. Confirmed stacks can become folders. Rebuild buses and replace AU sounds manually. No live control. |
-| **Studio One** | Edit native .song copies, including notes, mute, simple clip timing, fades and eligible fixed-tempo 4/4 sessions. | New SONG output needs a host template and placeholders. Include Media. Mackie control has simulated tests only. |
-| **Fender Studio Pro** | Edit .song copies or bring MIDI and simple WAV parts into a template. Review skipped items. | Check complex fades, plug-ins and routing. Live control still needs testing in the DAW. |
-| **Fender Studio** | Inspect the standard edition’s session format and work on compatible exchange files. | No native session writes or live control. |
-| **Ableton Live** | Edit Arrangement tracks, pan, level, notes, markers and clips. Relink samples. New ALS output needs a fixed-tempo 4/4 template. | Preview one audio track for up to 30 seconds with clip gain and linear fades. Check devices, sends, Session and Groove in Live. Experimental live writes cover volume only. |
-| **FL Studio** | Create FLP, transfer notes and readable WAV clips, and edit Pattern pitch, duration and velocity. | Checked against 20.8.4 samples. Verify in the DAW. Experimental live control covers ordinary mixer levels only. |
-| **Bitwig Studio** | Inspect the native arrangement and readable notes. Export DAWproject to edit. | Native files are read-only. Experimental live tools inspect selected device parameters and write volume only. |
-| **ACE Studio** | Transfer supported material between ACEP and Steinberg formats. DAWproject can carry audio and fades. | Check media, gain and fades. Vocal synthesis and singer settings need separate work. No built-in ACE live control. |
-| **Pro Tools 12.5** | Experimental PTX and AAF audio handoff. A 12.5 session has been read. AAX is skipped. | Opening failures have been reported. Supply aligned WAV stems and include Audio Files. No live control. |
-| **LMMS** | Edit supported MMP and MMPZ track names, mute, solo, pattern starts and notes. | Original compression is preserved. No live control. |
-| **Ardour** | Rename playlist regions and ordinary location markers. | Timing and duration are read-only. No live control. |
-| **Cubasis · VST Live · n-Track Studio** | Work through compatible exchange files. | No native edits or live control. Verify import in each app. |
-| **Standard MIDI files** | Edit pitch, velocity, timing, controllers, bends, tempo and meter. | SMF 0 and 1 with PPQ timing. MIDI carries neither recorded audio nor instrument sounds. |
-| **DAWproject** | Edit notes, track names, clips, static mix settings, markers and selected automation points. | Native support varies. Check fades and media after import. |
-
-A Windows Cubase 14 Stereo Out export matched a manual reference sample for sample. It requires a working mapping, an empty queue and a verifiable export window. Mac coverage is limited to simulations and file checks. REAPER can render through its own background process. Both require the corresponding DAW.
-
-</details>
 
 ### 社区致谢 / Community acknowledgements
 
@@ -200,15 +269,17 @@ Modification date and summary: 2026-12-28 — Public source snapshots, build not
 >
 > 许可证政策变更与后续 AI 维护说明见 [LICENSE_POLICY_CHANGE.md](LICENSE_POLICY_CHANGE.md)。 / See [LICENSE_POLICY_CHANGE.md](LICENSE_POLICY_CHANGE.md) for the policy record and future AI maintenance instructions.
 
+<a name="downloads"></a>
+
 ## 3. 最新版本下载与说明书 / Latest downloads and manuals
 
 **1.5.44 · 2026-12-28**　Windows x64 · macOS Universal（Apple Silicon 和 Intel）
 
 [中文使用指南](Manuals/使用说明.md) · [English user guide](Manuals/User%20Guide.md) · [Agent 操作指南 / Agent guides](Manuals/)
 
-本页正在整理历史安装包。请先通过 QQ 管理器获取已发布的 1.5.44。GitHub 的 Source code (zip) 和 Source code (tar.gz) 是源码归档，安装时请使用平台安装包。
+1.5.44 的 Windows 和 Mac 安装包正在上传核对。GitHub 自动生成的 Source code 是源码，不能直接安装。
 
-The release archive is being prepared. QQ Manager already distributes 1.5.44. The automatic Source code archives are for developers. Use the installer for your platform.
+The 1.5.44 installers are being uploaded and checked. GitHub’s automatic source archives are for developers.
 
 <a id="history"></a>
 ## 4. 逐版本更新记录 / Version history
