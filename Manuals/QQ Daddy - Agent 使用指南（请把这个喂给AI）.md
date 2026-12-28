@@ -14,11 +14,14 @@
 | 查看或修改已有 CPR / NPR | 按 [04-已有工程离线操作.md](04-已有工程离线操作.md) 运行 `python saved_cpr.py "已有工程.cpr" --out "盘点01"`，把工程名换成实际路径，输出目录用新名字 | 先查轨道和事件 ID、缺口和可写字段。要改时另存副本，再读同一对象 |
 | 全曲对拍，让拍线跟着录音走 | 看 [06-Cubase 全曲对拍.md](06-Cubase%20全曲对拍.md)，先用 `python cpr_tempo.py inspect "TempoDemo.cpr"` | 例子有 4 个事件，3 个按拍、1 个按秒。真实工程单独核准速度图，分开查拍线、音频起点和回放 |
 | 整段偏移、某字抢拍或拖拍、音不准 | 看 [07-Cubase AudioWarp 对轨与 VariAudio 修音.md](07-Cubase%20AudioWarp%20对轨与%20VariAudio%20修音.md)。先定位实际发声的那一遍。整段查起点，局部对轨看第 2 节 AudioWarp，修音看第 3 节 VariAudio | 有配套 CLI 就能离线盘点。原生节点和音段需在 Cubase 副本中核实与编辑。不可用改拍速代替。无宿主权限就交付定位和待验步骤 |
+| 音频轨改成单声道后变响，或想比较包络、插入和推子后电平 | 先按 [第 04 篇第 3.1 节](04-已有工程离线操作.md) 用 `python preview_cpr.py "工程.cpr"` 列轨。用 `--compare-layouts` 比同一段素材 | 看左右电平、声像假设、实际处理范围和释放回执。仅离线试听 |
+| 查看正在运行的 Cubase 12 里的乐器 | 先读 [11-Cubase 12 实时乐器参数.md](11-Cubase%2012%20实时乐器参数.md)。宿主已打开且用户要求联机时，用 `python cubase12_read.py` 只查选中轨 | 核对实例与槽位数值。改前独立确认实际旋钮，保存后再另查文件 |
 | 加载音源、改参数或试听效果 | 看 [03-Cubase 离线音源与效果器.md](03-Cubase%20离线音源与效果器.md)，先用 `python check_instrument.py "工程绝对路径.cpr"` 列出实例，默认不加载音源 | 再选轨验音。遇到模板不兼容、缺库、无信号或进程报错，按该篇分步排查 |
 | 创建 Cubase 14 原生鼓机轨 | 看 [05-Cubase 14 Drum Machine.md](05-Cubase%2014%20Drum%20Machine.md)。Windows 用 `python`，Mac 用 `python3`，运行 `drum_machine14.py demo --out DrumDemo` 试合成采样 | 包内实验脚本可用 WAV 和 MIDI 新建独立 CPR。勿给 `create_project` 编造 `drum` 类型 |
+| 把选中的波形就地渲染、保留修音或决定是否带 Insert | 读 [12-Cubase 就地渲染.md](12-Cubase%20就地渲染.md)。先离线核对事件，再在 Cubase 前台核实“渲染选择” | 核对新 WAV、插件、声像、主效果和源事件。当前没有后台读写四档的接口 |
 | 按当前混音导出 Cubase 总线、二次缩混 | 读 [10-Cubase 二次缩混与验收.md](10-Cubase%20二次缩混与验收.md)。先跑 `cubase_mixdown.py --cli "<CLI路径>" demo`，再预检，去 Cubase 前台单次导出 | 核实左右定位、指定总线、文件解码和实际试听。不要启动旧队列，单轨试听不能代替总混 |
-| 读插件护士、单段超级压缩、DB-5035、QQ Host 的现场或冻结历史 | 看 [09-直接读取插件历史曲线.md](09-直接读取插件历史曲线.md)。用 plugin_history_list 核对已共享实例，再读已有数据。不要先截图或重播 | 报告来源、实例、时间、单位和有效范围。分开说明冻结、重算和实际播放结果 |
-| 查看压缩器、限制器或 EQ 的动态画面，同时听变化 | 看 [08-效果器原生界面与试听.md](08-效果器原生界面与试听.md)。Windows 和 Mac 都可用离线 MCP 的 `render_sources` → `render_chain` → `render_display` | 只读隔离实例。用 `listen_render` 对照声音，完成后 `release_render`。不能代表现场实例或停播历史 |
+| 读插件护士、单段超级压缩、DB-5035、QQ Host 的现场或冻结历史 | 看 [09-直接读取插件历史曲线.md](09-直接读取插件历史曲线.md)。用 `plugin_history_list` 核对共享编号，再用 `plugin_display` 的 `history` 读原记录。先看 `availability`，遇到 hidden、no_history 或 no_display，按第 09 篇「首次读取排查」处理，不要反复开窗 | 报告来源、实例、时间、单位和有效范围。分开说明冻结、重算和实际播放结果 |
+| 查看压缩器、限制器或 EQ 的动态画面，同时听变化 | 看 [08-效果器原生界面与试听.md](08-效果器原生界面与试听.md)。Win / Mac 用 `render_sources` → `render_chain` → `plugin_display` 的 `effect`。不用连接现场或开启共享。旧入口 `render_display` 继续可用 | 只读隔离实例。用 `listen_render` 对照声音，完成后 `release_render`。不能代表现场实例或停播历史 |
 | 迁徙工程或交给 Pro Tools | 看主指南的“转换保存的工程”。涉及 AAF、PTX 再看 [02-Pro Tools AAF.md](02-Pro%20Tools%20AAF.md) | 先读源格式与警告，再检查目标工程、媒体和待验项 |
 | 用户明确要改正在运行的宿主 | 再试实时 MCP，先核对宿主、当前工程和轨道。Ableton Live 的首次安装见 [01-Ableton Live 首次连接.md](01-Ableton%20Live%20首次连接.md) | 写后回读。隔离试听、文件回读和宿主实际回放分开报告。连接失败时还可以处理已保存的文件 |
 
@@ -613,6 +616,8 @@ python .\audition_instrument.py ".\QQ Daddy CLI.exe" "FM8" "Soft Rhodes" "D:\QQ-
 
 ### 在打开的 Cubase / Nuendo 工程中实时控制
 
+**使用 Cubase 12 时先看 [11-Cubase 12 实时乐器参数.md](11-Cubase%2012%20实时乐器参数.md)。** `cubase_mapped` 只提供当前乐器的映射参数。`instrument.live.*` 通过 CLI 联机调用。`verified=true` 只确认归一化槽位值，不确认旋钮身份或工程已保存。只做离线任务跳过本节。
+
 1. 在宿主中选中目标乐器轨。发送 `{"op":"instrument.live.ports"}` 确认端口。已配置的机器可以直接查询参数。虚拟 MIDI 总线负责传递控制消息，参数反馈来自宿主 MIDI Remote。
 2. 发送 `{"op":"instrument.live.parameters","host":"Cubase","offset":0}`。每页检查 8 个位置，按 `next_offset` 翻页，最多覆盖宿主库的前 256 个位置。核对 `track`、`plugin`、`target` 和目标行的 `index`、`name`、`value`。实时 `index` 和离线 VST3 ParamID 属于不同接口，不可相互代填。
 3. 需要实时写入时，把本次回包的 `host`、`target`、`index`、`name` 和原值 `before` 传给 `instrument.live.set`，`value` 填目标归一化值。切换轨道、插件或预置后重新查询；无法确认实时槽位对应哪个旋钮时，按名称编辑可走上面的工程副本流程。
@@ -825,7 +830,7 @@ with subprocess.Popen([str(exe), "--daw-mcp"], stdin=subprocess.PIPE,
 三个入口 `--daw-mcp`、`--cubase-mcp`、`--nuendo-mcp` 都提供以下工具。整次试听保持同一条 stdio 连接，不传 host。
 
 1. 用 `render_sources` 传 source，填本机已保存的 CPR、NPR、WAV、AIFF 或 FLAC 绝对路径。读取 source_sha256，在 items 核对名字、类型和 track_id。重名先确认，列表支持 offset 和 limit。单个音频文件的 track_id 为 audio。
-2. 后续固定传 source、source_sha256、track_id。用 `render_chain` 检查插件名、slot、cid。chain 取 dry 时保留乐器，跳过已存插入。取 saved 时包含能还原的推子前串联立体声 VST3。音源为 -1，已存插槽从 0 起。若要模拟另加效果，在 effects 传对象数组，每项含本机已确认的 cid，可选本机 .vstpreset 的绝对路径 preset，最多四项，从 100 号槽起。QQ Daddy 监听插件无需参与。只使用 Steinberg 本机插件缓存能唯一对应的类。
+2. 后续固定传 source、source_sha256、track_id。用 `render_chain` 检查插件名、slot、cid。chain 取 dry 时保留乐器，跳过已存插入。取 saved 时包含能还原的推子前串联单声道或立体声 VST3。音源为 -1，已存插槽从 0 起。若要模拟另加效果，在 effects 传对象数组，每项含本机已确认的 cid，可选本机 .vstpreset 的绝对路径 preset，最多四项，从 100 号槽起。QQ Daddy 监听插件无需参与。只使用 Steinberg 本机插件缓存能唯一对应的类。
 3. 在相同链上调用 `render_parameters`，加 slot 和可选的 query，例如 Color。只使用本次返回的原生 id 和完整 name，跳过 read_only。宿主实时接口的编号不能照搬。插件实例可能需要几十秒加载。
 4. 用 `render_segment` 传 start 和 seconds，单位为工程起点或文件起点后的秒数。长度 0.05 到 30 秒，默认提前 1 秒准备音源和效果器，preroll 可设 0 到 10 秒。保留返回的 handle 作为 A。B 沿用同一时间、源文件和准备时长，按用户意图添加 effects 或 changes。每项 changes 必须同时传 slot、cid、id、name、value，value 是 0 到 1 的归一化值。改动只作用于这次预听，原工程和当前宿主均保持原样。
 5. 用 `compare_renders` 传 before 和 after 两个 handle，看原始浮点信号的电平和差分。可用 `listen_render` 传 handle、offset、seconds 取回其中最多 4 秒的立体声 WAV，offset 相对于片段开头。超出满刻度时试听编码会衰减，参考 encoding_gain。只看指标时不要传音频给模型。检查 silent 和 warnings，静音不能证明插件没有影响。不同采样轮替也会产生差异，必要时重复一次未改参数的对照。
@@ -845,7 +850,9 @@ with subprocess.Popen([str(exe), "--daw-mcp"], stdin=subprocess.PIPE,
 }
 ```
 
-**如何说明试听结果**　明确标为“按已保存状态独立渲染的单轨预听”。固定 48 kHz 立体声，音源按时间推进，效果器补偿其报告的固定延迟。此路径不含未保存改动、完整 CC 和自动化、通道推子、编组、发送或母线。乐器按 MIDI 通道 1 发送音符，节拍同步效果按片段准备起点附近的固定速度处理。没有完整复现 ARA、宿主拉伸和复杂剪辑的保证。遇到缺失媒体、侧链或无法加载的插件，说明限制，不能自行跳过后声称听到了真实混音。
+**想比较单声道、立体声或静态推子后电平**　先看 [第 04 篇第 3.1 节](04-已有工程离线操作.md)。`render_segment` 的 `levels=true` 追加左右电平和响度。`preview_layout` 仅在试听实例里比较相同单声道素材的处理布局。`post_fader={"pan_law":"equal_power"}` 选择静态声像和推子模型。`sum_tracks` 可另选 1 至 7 轨。缺省不增加合计或响度分析。
+
+**如何说明试听结果**　写明“按保存状态的独立预听”，再说明是单轨、静态推子后还是所选轨道相加。固定 48 kHz 立体声，音源按时间推进，效果器补偿其报告的固定延迟。此路径不含未保存改动、完整 CC 和自动化、编组、发送或母线。默认不含通道推子。乐器按 MIDI 通道 1 发送音符，节拍同步效果按片段准备起点附近的固定速度处理。没有完整复现 ARA、宿主拉伸和复杂剪辑的保证。遇到缺失媒体、侧链或无法加载的插件，说明限制，不能自行跳过后声称听到了真实混音。
 
 ## 根据监听任务选择 QQ Daddy、QQ Host 或 QQ ChainScope
 
@@ -920,6 +927,8 @@ with subprocess.Popen([str(exe), "--daw-mcp"], stdin=subprocess.PIPE,
 
 在 Agent 的 MCP 客户端中添加本地 stdio 服务。程序选本版 `QQ Daddy CLI.exe` 的完整路径，参数只有 `--daw-mcp`。这会同时提供多个 DAW 的工具。完整版和 Lite 共用连接设置，任选一套入口。若已有可用的原生 MCP 或兼容扩展，优先复用，不要启动两套控制器，不要同时向同一参数写入。只接 Steinberg 时还可选 `--cubase-mcp` 或 `--nuendo-mcp`，单宿主入口省略 host。
 
+**Cubase 12 例外。** 返回 `profile=cubase_mapped` 时转到 [11-Cubase 12 实时乐器参数.md](11-Cubase%2012%20实时乐器参数.md)，不要继续下面的调音台和插件直读步骤。
+
 1. 联机操作先调 `list_hosts({})` 看适配器，再用 `host_status({"host":"Cubase"})` 核对真实回执。工具清单不代表宿主在线。文件名不可见时别声称知道工程名。多工程或同名轨道下若不能唯一确认目标，先向用户澄清。
 2. `list_channels({"host":"Cubase","offset":0})` 按 next_offset 翻页。用 `read_channel` 加 host 和 index 读取当前值。先看 capabilities、轨道名、自动化写入状态。上限为映射的前 64 路，列表未出现的通道不要靠猜。
 3. 改音量用 `set_channel`，输入 host、index、name、target、parameter、before、revision、value。后三个数值中，before 和 revision 来自刚读的 values.volume.value 和 values.volume.revision，value 是 0 至 1 的目标值。parameter 填 volume。不同 DAW 的归一化关系不同。Cubase、Nuendo 已选通道可用 `set_selected_volume_db` 输入 db。不要猜测分贝换算。
@@ -949,4 +958,4 @@ with subprocess.Popen([str(exe), "--daw-mcp"], stdin=subprocess.PIPE,
 | 查看 Windows 登录设置 | `{"op":"instrument.live.login"}` |
 | 启用静默登录或恢复原设置 | `{"op":"instrument.live.login","enabled":true}` 或 `{"op":"instrument.live.login","enabled":false}` |
 
-Windows 的 `loopmidi_running` 只表示后端进程。分别看 `tx_visible`、`rx_visible` 和 `host_ack`。回执来自运行中宿主对本次请求标识的响应。使用其他虚拟 MIDI 后端时以端口和宿主回执为准。macOS 可在“音频 MIDI 设置”中启用 IAC 并建立两个专用总线。首次配置脚本后，在对应宿主重新载入 MIDI Remote。选中乐器轨后优先用 MCP 的 instrument_parameters 核对目标音源、参数名和当前值，再用 set_instrument_parameter 修改并回读。超时后先查询再决定是否重试。
+Windows 的 `loopmidi_running` 只表示后端进程。分别看 `tx_visible`、`rx_visible` 和 `host_ack`。回执来自运行中宿主对本次请求标识的响应。使用其他虚拟 MIDI 后端时以端口和宿主回执为准。macOS 可在“音频 MIDI 设置”中启用 IAC 并建立两个专用总线。首次配置脚本后，在对应宿主重新载入 MIDI Remote。在支持直读实例的宿主中，选中乐器轨后优先用 MCP 的 instrument_parameters 核对目标音源、参数名和当前值，再用 set_instrument_parameter 修改并回读。超时后先查询再决定是否重试。

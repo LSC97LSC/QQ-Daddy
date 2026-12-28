@@ -1,5 +1,7 @@
 # Cubase / Nuendo 离线音源与效果器
 
+仅当用户明确要改正在运行的 Cubase 12 时转到 [11-Cubase 12 实时乐器参数.md](11-Cubase%2012%20实时乐器参数.md)。离线 ParamID 与实时映射 index 不能按编号互换。
+
 这份手册帮助 Agent 从空白开始建立 CPR / NPR，或在已保存的工程里定位音源、检查插件、另存修改和试听。默认在后台使用 QQ Daddy CLI，不需要运行 Cubase。只在音乐人要求操作当前窗口时才尝试实时 MCP。音乐人决定用哪个音色、改哪个参数和改到多少。
 
 **Cubase 14 原生 Drum Machine 另有入口。** `MDrumTrackEvent` 使用专门的鼓机状态和采样引用。要新建这种轨道，请按 [第 05 篇](05-Cubase%2014%20Drum%20Machine.md) 操作。普通音源清单中找不到它，无法据此判断宿主缺少鼓机。
@@ -102,6 +104,8 @@ python check_instrument.py "已保存的工程.cpr" --track-id track-2 --pitch 7
 2. 查插件自动化先查 `automation_lane`，再按目标、连接和 lane_id 查 `automation`，核对点的位置和原值。静态推子、片段增益、CC、插件旋钮和自动化点不能互代。字段映射未经验证时只报告，不猜数值。
 3. **需要比较已存插入链时**，可选 `--daw-mcp` 的离线渲染工具，不需要连接 Cubase。`render_sources` → `render_chain` → `render_parameters` → `render_segment`。固定文件指纹、track_id、起点和时长，先 dry，再 saved。用 `compare_renders` 和 `listen_render` 对照，在 finally 中 `release_render` 释放全部句柄。预听期间的 changes 不会写回工程。这个流程已用压缩器的输出增益做过对照。对侧链、多输出、总线、自动化和未保存改动不作完整还原承诺。
 4. 若独奏能响、链路却失败，从 dry 开始逐步缩小到插件和槽位。保留失败信息，区分插件缺失、状态不兼容、延迟改变和静音。不能把跳过插件的结果称作原混音。需要确证当前工程实际声音时才走已配置的监听点。
+
+**单声道插入或音量包络报错时**，先看 [第 04 篇第 3.1 节](04-已有工程离线操作.md)。先查实际的输入、输出和包络位置，再用 `preview_cpr.py --compare-layouts` 固定同一份素材做对照。只读参数成功不代表插件接受这个声道布局。不要把离线预听值当成宿主调音台结果。
 
 ## 三种容易混在一起的验证
 

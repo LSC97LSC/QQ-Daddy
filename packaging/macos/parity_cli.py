@@ -14,17 +14,17 @@ if [[ -z "$app" ]]; then
     fi
   done
 fi
-if [[ "$app" != /* || "$app" != */QQ\ Daddy.app ]]; then echo "QQ Daddy 1.5.9 required. Set QQ_DADDY_QA_APP." >&2; exit 2; fi
+if [[ "$app" != /* || "$app" != */QQ\ Daddy.app ]]; then echo "QQ Daddy 1.5.10 required. Set QQ_DADDY_QA_APP." >&2; exit 2; fi
 info="$app/Contents/Info.plist"
 res="$app/Contents/Resources"
 id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$info")"
 v="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$info")"
-[[ "$id" == 'com.qingaudio.qqdaddy' && "$v" == 1.5.9 ]] || { echo "Requires the matching QQ Daddy 1.5.9 runtime." >&2; exit 2; }
+[[ "$id" == 'com.qingaudio.qqdaddy' && "$v" == 1.5.10 ]] || { echo "Requires the matching QQ Daddy 1.5.10 runtime." >&2; exit 2; }
 if [[ -f "$res/edition-lite" ]]; then edition=lite; py="$res/Runtime/bin/python3"; else edition=full; py="$res/Stem Engine/bin/python3"; fi
 [[ "$edition" == "@ED@" && -x "$py" ]] || { echo "Missing or wrong edition of the QQ Daddy runtime." >&2; exit 2; }
 case "${1:-}" in
   --daw-mcp|--cubase-mcp|--nuendo-mcp|--project-api) ;;
-  *) echo "QQ Daddy 1.5.10 | @ED@ | macOS CLI test kit | use --daw-mcp or --project-api" >&2; exit 2 ;;
+  *) echo "QQ Daddy 1.5.12 | @ED@ | macOS CLI test kit | use --daw-mcp or --project-api" >&2; exit 2 ;;
 esac
 exec "$py" -I -B -X utf8 "$here/personal-entry.pyc" "$here/QQ Daddy CLI" "$@"
 '''

@@ -1,4 +1,6 @@
-# QQ Daddy 1.5.10 · Windows 与 macOS DAW MCP 联调包
+# QQ Daddy 1.5.12 · Windows 与 macOS DAW MCP 联调包
+
+需要看刚才那一遍时，请 Agent 用 `plugin_display` 的 `history` 核对现有记录。只想听保存的设置时用 `effect`，无需打开宿主或共享现场。只有明确同意缺图时另行试听才用 `prefer_history`。找不到记录时不能断定是静音，也不要反复开窗。
 
 在 Cubase 里交付完整混音时，先用 QQ Daddy 核对工程、左右定位器和输出文件。到“文件 → 导出 → 音频缩混”选择单个输出总线和定位器。看到“开始导出队列”请先收起队列，确认按钮为“导出音频”再继续。导出结束后可以检查 WAV 或 MP3 的时长、声道、峰值与文件完整性。单轨试听无法确认整首混音。
 
@@ -22,6 +24,10 @@ ACEP 或 WAV 可生成内嵌 AAF。反向可直接读取 Pro Tools 12 的 PTX �
 
 已有 .logicx 工程用 project_query 读回轨道和音符，再用 project_apply_copy 或 logic_edit_notes 另存副本。logic_create 可创建 MIDI 工程，logic_import 可转换受支持的 DAWproject。操作范例、调用参数和限制都在 Agent 指南的「编辑 Logic Pro 工程」一节。属于实验性离线功能，尚未在 Mac 的 Logic Pro 内验收。两个版本使用同一套接口。
 
+## Cubase 12 的连接
+
+Cubase 12 的实时连接目前只读取和调整当前选中乐器的映射槽位。请先选中已加载音色的轨道，让 Agent 运行 ZIP 内的 `cubase12_read.py`。标签可能与旋钮不符。先确认实际控制项，写入后复查数值，保存后再核对工程。 请从 [11-Cubase 12 实时乐器参数.md](11-Cubase%2012%20实时乐器参数.md) 开始。`host_status` 可用于诊断。`profile=cubase_mapped` 时请改用 `--project-api` 的实时命令，没有 MCP 调音台与插件实例直读。已保存 CPR 仍然优先离线处理。当前内置脚本已做协议模拟，Windows 和 macOS 上的 Cubase 12 均待实测。
+
 ## 第一次连接
 
 1. 只需选择与自己版本对应的一个文件夹，保留其中的 CLI 和 _internal。将 mcp.json 中的 qq-daddy-daw 项合并到客户端已有服务配置，或在 MCP 设置中选 stdio，将可执行文件设为本目录下的 QQ Daddy CLI.exe，参数填 --daw-mcp。如果移动目录，需要更新绝对路径。不要双击 CLI 等待窗口。
@@ -30,7 +36,7 @@ ACEP 或 WAV 可生成内嵌 AAF。反向可直接读取 Pro Tools 12 的 PTX �
 
 ## 选择宿主
 
-- **Cubase、Nuendo**。本机 14 已配置 QQ Daddy MIDI Remote 和各自的两条 loopMIDI 总线。不要重新配置正在使用的宿主。其他机器先按指南在 QQ Daddy 实时 MIDI 连接页指定专用端口并载入 1.5.0 的脚本，也可以运行本目录 CLI 的 --setup-instrument-remote 后按主程序提示核对端口。需要双向回执。实时操作已有插件与加载新插件是两种能力。14 目前只能控制已加载实例，首次加载可通过新建测试工程的已保存音源模板和插入配置完成。
+- **Cubase、Nuendo**。本机 14 已配置 QQ Daddy MIDI Remote 和各自的两条 loopMIDI 总线。不要重新配置正在使用的宿主。其他机器先按指南在 QQ Daddy 实时 MIDI 连接页指定专用端口并载入本版脚本，也可以运行本目录 CLI 的 --setup-instrument-remote 后按主程序提示核对端口。需要双向回执。实时操作已有插件与加载新插件是两种能力。14 目前只能控制已加载实例，首次加载可通过新建测试工程的已保存音源模板和插入配置完成。
 - **Bitwig Studio**。如果已有兼容的 Bitwig MCP Bridge，直接试 host_status。否则将“宿主扩展/Bitwig Studio/bitwig-mcp.bwextension”复制到用户文档中 Bitwig Studio/Extensions。在控制器设置里添加 mxrd / MCP Bridge，启用后检查本机 8181。此包的扩展限制为 127.0.0.1，使用 Bitwig Extension API 18。请避免同时启用两个同名扩展。
 ### 第一次操作 Ableton Live
 

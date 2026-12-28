@@ -240,6 +240,11 @@ def build(cli, lite):
         scripts=dict(inventory='saved_cpr.py', preview='preview_cpr.py', simulation_only='routing_lab.py'),
         preview=dict(transport='local_stdio_optional', live_host=False, point='before_fader',
                      tools='render_sources render_chain render_parameters render_segment listen_render compare_renders release_render'.split(),
+                     optional_static_model=dict(section='3.1',helper='preview_cpr.py',
+                        flags=['--levels','--post-equal-power','--compare-layouts','--input-trim-db','--sum'],
+                        layouts=['mono','stereo_balance'],pan_law='equal_power',project_pan_law_verified=False,
+                        max_tracks=8, max_sum_seconds=8, accepted_envelope='linear in source frames',
+                        limits='No live host, automation, external sidechains, groups or mix bus. Inspect each member.'),
                      persistent_changes=False),
         cached='Read-only CLI pages only. No media or audio cache.',
         not_general_cli_features=['move existing insert', 'add arbitrary slot to a saved project',
@@ -279,6 +284,18 @@ def build(cli, lite):
     history_tools=[t['name'] for t in index['mcp']['tools'] if t['name'].startswith('plugin_history_')]
     if len(history_tools)!=9 or history_guide not in guide:
         raise ValueError('Missing native plugin history tools or guide')
+    if not any(t['name']=='plugin_display' for t in index['mcp']['tools']):
+        raise ValueError('Missing plugin_display')
+    index['plugin_display']=dict(guide=history_guide, tool='plugin_display', example_script='display_preview.py',
+        history=dict(intent='history',native=dict(provider='super',instance='<32 hex characters>')),
+        effect=dict(intent='effect',preview=dict(source='<absolute file>',source_sha256='<render_sources SHA256>',
+            track_id='<target ID>',chain='saved',slot=2,cid='<render_chain CID>',start=4,seconds=3,at=2.5)),
+        prefer_history='Both explicit targets and authorization for an independent reproduction required.',
+        states=['discovered','authorized','readable','history_available'],
+        check='Inspect route, availability and origin. Null means unknown. Release every returned render handle.')
+    index['plugin_display']['troubleshooting'] = dict(section='首次读取排查',
+        list_args={'provider':'super'}, reasons=['no_instances','hidden','no_history','no_display','expired','pending','busy'],
+        missing='Do not substitute zero, another instance or an offline replay for a live measurement.')
     index['plugin_history']=dict(guide=history_guide, tools=history_tools, first='plugin_history_list',
         providers=['chainscope','super','db5035','bridge','live'],
         platforms=['Windows','macOS'], mac_rack='Requires companion read-only provider. On host_readonly_helper_missing use individual plug-ins and verify instance IDs.',
@@ -296,7 +313,37 @@ def build(cli, lite):
     aaf_guide='## Pro Tools 12.5 '+guide.split('## Pro Tools 12.5 ',1)[1].split('\n## ',1)[0]
     start = guide.index('### 先选最短路径')
     end = guide.index('### 第一次操作 Ableton Live', start)
-    extras = {mix_guide: (HERE.parent/'Manuals'/mix_guide).read_bytes(),
+    bank_guide='11-Cubase 12 实时乐器参数.md'
+    bank_script='cubase12_read.py'
+    if index['cli']['instrument_help'].get('cubase_12',{}).get('profile')!='cubase_mapped':
+        raise ValueError('Use a matching CLI with selected instrument diagnostics')
+    index['cubase_12']=dict(
+        guide=bank_guide, helper=bank_script, read_only_example='python cubase12_read.py',
+        scope='selected instrument mapped bank only', profile='cubase_mapped',
+        default_for_saved_projects='offline CLI, no ports', transport='--project-api -',
+        check=dict(op='instrument.live.status',host='Cubase'),
+        read=dict(op='instrument.live.parameters',host='Cubase',offset=0),
+        write='instrument.live.set', before_write='Confirm the real control independently. Re-read target, name, index and normalized value. Check Write is off.',
+        never_infer='mapped index, direct tag and offline ParamID are different namespaces',
+        verification_scope='mapped_value_only', persistence='Save in Cubase and independently verify the saved file.',
+        validation='Protocol simulation. Bundled adapter pending native Cubase 12 acceptance on Windows and macOS.')
+    rip_guide = '12-Cubase 就地渲染.md'
+    index['cubase_render_in_place'] = dict(
+        guide=rip_guide, scope='selected events in Cubase', default='saved project inventory',
+        first='saved_cpr.py', offline_read=['summary', 'track_tree', 'query', 'gaps'],
+        native_execution='Cubase foreground, verify selected events and processing before rendering',
+        mode_readback=False, mode_write=False, live_event_selection_verified=False, tools=[],
+        processing=[
+            dict(name='Dry', inserts='transferred', pan='transferred', master_fx=False),
+            dict(name='Channel Settings', inserts='printed', pan='transferred', master_fx=False),
+            dict(name='Complete Signal Path', inserts='printed', pan='printed', master_fx=False),
+            dict(name='Complete Signal Path + Master FX', inserts='printed', pan='printed', master_fx=True)],
+        evidence='Windows Cubase Pro 14.0.41, stereo event, insert, L50 and Stereo Out insert. Mac and other versions unverified.',
+        warning='Disk preferences, selected mixer channel and offline preview cannot confirm live render settings or event selection.')
+    extras = {rip_guide: (HERE.parent/'Manuals'/rip_guide).read_bytes(),
+              bank_guide: (HERE.parent/'Manuals'/bank_guide).read_bytes(),
+              bank_script: (HERE/bank_script).read_bytes(),
+              mix_guide: (HERE.parent/'Manuals'/mix_guide).read_bytes(),
               'cubase_mixdown.py': (HERE/'cubase_mixdown.py').read_bytes(),
               history_guide: (HERE.parent/'Manuals'/history_guide).read_bytes(),
               'display_preview.py': (HERE/'display_preview.py').read_bytes(),
@@ -344,9 +391,20 @@ def build(cli, lite):
                **keep, SAMPLE: fixture(), LOGIC_APP: portable, LOGIC_CREATE: logic_example(),
                LOGIC_LICENSE: (HERE.parent/'App'/LOGIC_LICENSE).read_bytes()}
     check_cubase_links(entries, index)
+    for page in ('00-先读我.md', AGENT_GUIDE_FILENAME, troubleshooting):
+        if '('+bank_guide.replace(' ','%20')+')' not in entries[page].decode('utf8'):
+            raise ValueError('Missing Cubase 12 link in '+page)
+    if bank_script not in entries[bank_guide].decode('utf8'):
+        raise ValueError('Missing selected instrument helper')
     for page in ('00-先读我.md', AGENT_GUIDE_FILENAME, existing):
         if '('+mix_guide.replace(' ','%20')+')' not in entries[page].decode('utf8'):
             raise ValueError('Missing mixdown link in '+page)
+    for page in ('00-先读我.md', AGENT_GUIDE_FILENAME, existing, CUBASE_EDITS, mix_guide):
+        if '(' + rip_guide.replace(' ', '%20') + ')' not in entries[page].decode('utf8'):
+            raise ValueError('Missing Cubase Render in Place link in ' + page)
+    for mode in index['cubase_render_in_place']['processing']:
+        if mode['name'] not in entries[rip_guide].decode('utf8'):
+            raise ValueError('Missing Cubase processing option ' + mode['name'])
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as archive:
         # Some clients read archives sequentially. Put the task chooser ahead of demos.

@@ -26,7 +26,7 @@ for bundle in "$bundle_dir/VST3/QQ Daddy.vst3" "$bundle_dir/AU/QQ Daddy.componen
     'x86_64 arm64'|'arm64 x86_64') ;;
     *) echo "Expected both Mac architectures" >&2; exit 1 ;;
   esac
-  expected=1.5.10
+  expected=1.5.12
   test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$info")" = "$expected"
 done
 for arch in arm64 x86_64; do

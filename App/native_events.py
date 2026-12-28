@@ -18,6 +18,7 @@ class Arrangement:
         self.project = Path(project).resolve()
         self.file = self.mapping = self.view = None
         self.audio_pool = {}
+        self.preview_processing = None
         self.media_paths = media_paths or {}
 
     def write_arrangement(self, output, arrangement):
@@ -224,11 +225,18 @@ class Arrangement:
         p += 4
         need(count <= (end-p)//w, '音频素材事件列表异常。')
         for _ in range(count):
-            _, _, _, p = a.obj(p, end)
+            tag, _, _, p = a.obj(p, end)
+            if self.preview_processing is not None and tag:
+                self.preview_processing.setdefault(base,[]).append(str(tag))
         typ, ps, pe, p = a.obj(p, end)
         need(typ == 'FNPath', '音频媒体池缺少文件路径。')
         _, p = self.text(p,end)  # source UID
         keys, p = self.attributes(p+14,end)
+        if self.preview_processing is not None:
+            sensitive = [k for k in keys if any(token in k.lower() for token in
+                         ('warp','variaudio','pitch','stretch','notesegment','audiocorrection'))]
+            if sensitive:
+                self.preview_processing.setdefault(base,[]).extend(sensitive)
         typ, b, e, trailing = a.obj(p,end)
         need(typ == 'AudioCluster', '素材池缺少音频段表。')
         need(trailing + 6 <= end, '音频素材记录不完整。')
@@ -360,6 +368,12 @@ class Arrangement:
                   offset=offset/rate,path=source_path,enabled=not bool(flags&2) and gain>0,
                   gain=max(-70.,min(30.,db)),fade_in=fi,fade_out=fo,source_duration=source_duration,
                   channels=seg['channels'],sample_rate=rate)
+        if self.preview_processing is not None:
+            unsupported = [*self.preview_processing.get(cs,[]),*(
+                k for k in extra_keys if any(t in k.lower() for t in ('warp','pitch','stretch','vari')))]
+            if unsupported:
+                ev['_preview_unsupported']=unsupported
+            ev['_preview_linear_gain']=gain
         if inverted:
             ev['_native_inverted'] = True
         if envelope:
@@ -445,13 +459,14 @@ def time_factor(mode,period,bpm):
     return period
 
 
-def read_native_events(path, media_paths=None, *, clock=None, only_index=None):
+def read_native_events(path, media_paths=None, *, clock=None, only_index=None, preview=False):
     """Return transferable arrangement tracks and a list of explicit sound/layout limitations."""
     bpm = 60/clock.rows[0][0] if clock else read_project_timing(path)['bpm']
     warnings, tracks, omitted = [], [], []
     kinds = {'MAudioTrackEvent':'audio','MVideoTrackEvent':'video','MMarkerTrackEvent':'marker'}
     from project_colors import native_palette,native_color
     with Arrangement(path,media_paths) as record:
+        if preview: record.preview_processing = {}
         try:palette=native_palette(record)
         except (ValueError,UnicodeError):palette=()
         def colors(pos,end):

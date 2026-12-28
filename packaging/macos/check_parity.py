@@ -50,9 +50,9 @@ def verify_more():
     sys.path.insert(0,str(app/'controllers'))
     # Keep the same synthetic cases on both platforms. Non-shipping test audio
     # is encoded once with the Windows test encoder and decoded natively here.
-    import test_dual_platform,test_display_frames,test_plugin_history,test_cubase_mixdown
+    import test_dual_platform,test_display_frames,test_plugin_history,test_cubase_mixdown,test_plugin_display
     tests=unittest.TestSuite()
-    for mod in [test_dual_platform,test_display_frames,test_plugin_history,test_cubase_mixdown]:
+    for mod in [test_dual_platform,test_display_frames,test_plugin_history,test_cubase_mixdown,test_plugin_display]:
         for cls in unittest.defaultTestLoader.loadTestsFromModule(mod):
             for item in cls:
                 if item._testMethodName!='test_mp3':tests.addTest(item)
@@ -79,6 +79,25 @@ def verify_more():
     drum_cpr=next(drum.glob('*.cpr')).read_bytes()
     assert (str(drum/'Audio')+'/').encode() in drum_cpr and (str(drum/'Audio')+'\\').encode() not in drum_cpr
     print('PASS Drum Machine file readback, local Audio path',flush=True)
+    for flag in ('--daw-mcp','--cubase-mcp','--nuendo-mcp'):
+        req=b'{"jsonrpc":"2.0","id":1,"method":"tools/list"}\n'
+        tools=json.loads(subprocess.check_output([cli,flag],input=req,timeout=35))['result']['tools']
+        assert len(tools)==len({t['name'] for t in tools}) and any(t['name']=='plugin_display' for t in tools)
+        if flag=='--daw-mcp':
+            assert idx['mcp']['tools']==tools
+        print('PASS catalog',edition,flag,len(tools),flush=True)
+    demo=res/'Plugin Display'
+    command=[sys.executable,'-B',res/'display_preview.py',cli,drum/'Audio/QQ Drum Print.wav',cid,demo,'--seconds','1.5']
+    subprocess.run(command,check=True,timeout=90)
+    data=json.loads((demo/'preview.json').read_bytes())
+    import wave
+    with wave.open(str(demo/'audio.wav'),'rb') as audio:
+        assert audio.getnframes()==72000 and audio.getframerate()==48000
+    assert data['server']['version']==idx['version'] and data['display']['same_instance_audio']
+    assert len(list(demo.glob('*.png')))==4
+    print('PASS plugin_display effect: four PNG, 72000 frames, same instance',flush=True)
+    subprocess.run([sys.executable,'-B','App/controllers/check_display_idle.py',
+                    installed/'Contents/MacOS/QQ Daddy CLI',cli],check=True,timeout=120)
     with patch.object(hist,'_path',lambda p:hist._mac_path(p,root/'Library',root/'Applications')):
         from check_history_db import run
         run(w,root)

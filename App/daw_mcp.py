@@ -136,6 +136,14 @@ def handshake(cfg):
         if 'Unknown request' in str(exc):
             raise ValueError('Legacy adapter detected. Update the DAW MIDI Remote script, reload and check again.') from exc
         raise
+    if reply.get('profile')=='cubase_mapped':
+        # Limited legacy status is never an authorization for mixer or DirectAccess tools.
+        if (cfg['host']!='Cubase' or not reply.get('session') or
+            (reply.get('app') and not re.match(r'^Cubase(?:\s|$)',reply['app'],re.I)) or
+            (reply.get('version') and not reply['version'].startswith('12.')) or
+            reply.get('direct') is not False or reply.get('object_write') is not False):
+            raise ValueError('Unexpected mapped host or capability; no control sent')
+        return reply
     if (reply.get('bridge') != 2 or reply.get('app') != cfg['host'] or
             not re.match(r'^(14|15|16)\.', reply.get('version','')) or not reply.get('session')):
         raise ValueError('Unexpected host, version or bridge; no control sent')
@@ -217,6 +225,15 @@ def call(host, tool_name, args):
     validate(tool_name, args)
     cfg = connection(host)
     status = handshake(cfg)
+    if status.get('profile')=='cubase_mapped':
+        hint=('Selected instrument only. Use --project-api with instrument.live.parameters '
+              'and instrument.live.set. No mixer or DirectAccess. Use offline CLI for saved CPR files.')
+        if tool_name!='host_status':
+            raise ValueError(hint)
+        return dict(status, version_verified=bool(status.get('version')), next=hint,
+                    capabilities=dict(mixer=False, object_parameters=False, mapped_instrument_cli=bool(status['active']),
+                                      slot_assignment='unavailable', native_note_editing='offline',
+                                      private_instrument_panel=False, project_filename_available=False))
     if tool_name == 'host_status':
         return dict(status, capabilities=dict(
             mixer=bool(status['active']), object_parameters=bool(status.get('direct') and status.get('object_write')),

@@ -23,6 +23,11 @@
 <h2 data-zh>实时 MCP 控制</h2><h2 data-en>Live MCP controls</h2>
 <p data-zh>打开目标工程后，可先说“只检查当前宿主，列出轨道，不播放、不改动”。看到宿主名称和实际轨道后，再指定某一轨进行操作。轨道重名时请同时告诉 Agent 轨道序号。</p>
 <p data-en>Open the project and try “Check the host and list tracks without playing or editing.” Verify the host and track list first. Give a track number if a name occurs more than once.</p>
+<h3 data-zh>Cubase 12 如何检查当前乐器</h3><h3 data-en>Checking an instrument in Cubase 12</h3>
+<p data-zh>在「实时 MIDI 连接」复用已有端口并配置本版脚本。在 MIDI Remote 管理器重新加载它。若端口在宿主启动后才建立，请保存并重启 Cubase。选中有音色的乐器轨，把「请把这个喂给agent.zip」交给 Agent，说“只查当前乐器，先别改参数”。</p>
+<p data-en>Reuse your dedicated MIDI ports and configure this version in Live MIDI Connection. Reload the script in MIDI Remote Manager. If the ports were added while Cubase was open, save and restart Cubase. Select an instrument with a loaded sound, share the Agent ZIP and ask it to inspect the instrument without editing.</p>
+<p data-zh>这项试用功能通过 CLI 读取和调整映射槽位，不提供完整 MCP 调音台。标签可能与旋钮不符，空白或 n/a 槽位禁止写入。改动后先核对数值，再按需在 Cubase 保存。编辑已保存的 CPR 不用设置这些端口。当前已做协议模拟，Windows 和 Mac 的 Cubase 12 真机验证待完成。</p>
+<p data-en>This experimental CLI connection reads and adjusts mapped instrument values only. Full mixer control is unavailable. Verify the actual knob before editing. Blank or n/a slots are blocked. Check the value and save in Cubase if required. Saved CPR edits do not need ports. Protocol simulation passed. Native Cubase 12 tests on Windows and Mac are pending.</p>
 <p data-zh>在 Cubase 或 Nuendo 14 中，你可以让 Agent 调整已加载的音源或效果器。例如，调整 Kontakt（康泰克）中某个音源的某个参数。具体能调哪些参数，取决于音源向宿主开放了哪些控制项。让 Agent 先读取原值，修改后再读一次，确认改动生效。插件私有面板、VariAudio、AudioWarp 暂无已验证的实时控制。14 无法在空槽任意加载新插件。15.0.20 起只有宿主报告支持插件管理时才可试验空槽加载，15 和 16 均待真机验收。</p>
 <p data-en>In Cubase or Nuendo 14, ask the agent to adjust a control on a loaded instrument or effect. For example, you can change a parameter of a Kontakt instrument if it exposes that control to the host. Read its value before and after the change. Private controls, VariAudio and AudioWarp have no verified live support. Version 14 cannot freely load new plug-ins into empty slots. From 15.0.20, slot loading is experimental and requires host-reported plug-in management. Versions 15 and 16 await hardware tests.</p>
 <aside class="guide-tip"><b data-zh>接上宿主</b><b data-en>Connecting a host</b>
@@ -48,6 +53,11 @@
 <p data-en>Request levels only if you do not need to send audio. The agent client handles any audio and project data it receives.</p>
 </section>
 <section id="cubase-mixdown">
+<h2 data-zh>检查单声道和立体声的音量差</h2><h2 data-en>Compare mono and stereo levels</h2>
+<p data-zh>保存工程后，把 Agent ZIP 交给助手。可以说“请用第 04 篇第 3.1 节，比较这条音频轨同一段八秒的单声道和立体声。先听不带插入的版本，再带已保存的效果器。告诉我左右声道差多少，不要改工程。”这一过程无需开启 Cubase、Nuendo 或虚拟 MIDI 端口。</p>
+<p data-en>Save the project and give the Agent its ZIP. Ask it to follow section 3.1 of guide 04 to compare eight seconds of the same mono recording in mono and stereo, first dry and then with saved inserts. It can report left and right levels without editing the project or connecting to a DAW.</p>
+<p data-zh>默认听推子前。支持可识别的直线事件音量包络和淡化。可另选静态推子与声像模型，最多合计八轨。工程声像补偿未知时，请先核对实际设置。自动化、发送、编组和主输出不在模拟范围内。Windows 已用合成 CPR 和三款实际效果器验证，Mac 原生与实际宿主缩混对照待验。</p>
+<p data-en>Pre-fader by default, with supported linear event gain envelopes and fades. The optional static fader and pan model sums up to eight tracks. Verify the project pan law separately. Automation, sends, groups and the master bus are excluded. Tested on Windows with synthetic CPR audio and three VST3 effects. Native Mac runs and host mix comparisons are pending.</p>
 <h2 data-zh>在 Cubase 导出当前混音</h2><h2 data-en>Export the current mix in Cubase</h2>
 <p data-zh>在 Cubase 里交付完整混音时，先用 QQ Daddy 核对工程、左右定位器和输出文件。到“文件 → 导出 → 音频缩混”选择单个输出总线和定位器。看到“开始导出队列”请先收起队列，确认按钮为“导出音频”再继续。导出结束后可以检查 WAV 或 MP3 的时长、声道、峰值与文件完整性。单轨试听无法确认整首混音。</p><p data-en>For a full Cubase mix, check the project, locators and file name first. In File → Export → Audio Mixdown, select a single output bus and Locators. If the button says Start Queue Export, collapse the queue and confirm Export Audio before proceeding. After Cubase finishes, check WAV or MP3 duration, channels, peak and file integrity. A single-track preview cannot verify a full mix.</p>
 <p data-zh>把随包 ZIP 交给 Agent，让它读第 10 篇。可以说“请核对当前工程和左右定位器，从 Stereo Out 单次导出到新 WAV，保留旧队列，导出后检查尾音”。若刚调整过平衡，请确认沿用现场设置。已保存的 CPR 不能证明当前未保存的状态。</p>
@@ -59,22 +69,24 @@
 <h2 data-zh>直接读取插件的历史曲线</h2><h2 data-en>Read the history kept by a plug-in</h2>
 <p data-zh>例如，想知道刚才那一句压了多少，先保留插件的显示记录。把同版 <strong>{{agent_bundle_filename}}</strong> 交给 Agent，并告诉它具体轨道和插件。完整版和 Lite 版都可以按需读取插件共享的数据，无需截图或另外设置 MIDI 端口。</p>
 <p data-en>To find out how much gain reduction occurred, keep the plug-in’s history. Give the agent the matching <strong>{{agent_bundle_filename}}</strong> and identify the track and plug-in. Both editions can request shared data without screenshots or a MIDI port.</p>
+<p data-zh>需要看刚才那一遍时，请 Agent 用 plugin_display 的 history 核对现有记录。只想听保存的设置时用 effect，无需打开宿主或共享现场。只有明确同意缺图时另行试听才用 prefer_history。找不到记录时不能断定是静音，也不要反复开窗。</p>
+<p data-en>Use plugin_display with history to check a shared recording or effect to audition an independent saved state without live access. Use prefer_history only when a separate reproduction is explicitly wanted if the graph is missing. Missing measurements are unknown.</p>
 <blockquote class="guide-tip" data-zh>请读第 09 篇。查主唱轨单段超级压缩最近两秒的冻结记录，告诉我最大衰减量和它出现的时间。先核对编号。如果没有这段记录，告诉我缺什么。不要动参数或播放工程。</blockquote>
 <blockquote class="guide-tip" data-en>Read chapter 09. Check the instance ID of the lead vocal compressor. Report peak reduction and its time in the last two frozen seconds. Tell me if the history is missing. Leave playback and settings alone.</blockquote>
 <ul data-zh>
-<li><strong>插件护士 QQ ChainScope</strong>　在目标实例的齿轮设置里开启 Agent MCP。展开 B、C 或 D 的图表即可读取波形和频谱。A 可以查电平，不能取这张图。需要重新分析一小段时，播放期间可采集最多 4 秒，保留 90 秒。</li>
-<li><strong>单段 QQ Super Compression</strong>　点顶部 AGENT 并核对六位编号。点亮 FREEZE，播放后暂停，保持窗口可见。通常可查最近约 8 秒。调参后可以比较同一段的重算曲线。要验证声音，请重播同一段。ECO 模式关窗可能清空记录。</li>
+<li><strong>插件护士 QQ ChainScope</strong>　在目标实例的齿轮设置里开启 Agent MCP。优先读 B、C 或 D 保留的波形和频谱。A 可以查电平，不能取这张图。需要重新分析一小段时，播放期间可采集最多 4 秒，保留 90 秒。</li>
+<li><strong>单段 QQ Super Compression</strong>　点顶部 AGENT 并核对六位编号。先查缓存。需要新记录时再点亮 FREEZE，播放后暂停。通常可查最近约 8 秒。调参后可以比较同一段的重算曲线。要验证声音，请重播同一段。ECO 模式关窗可能清空记录。</li>
 <li><strong>DB-5035</strong>　在 Help 右上角打开 AGENT READ。没有保留记录时，先让 Agent 开始采集，再播放目标段落。可读输入、输出峰值及衰减量。一次最多 10 秒或 8192 个音频块。</li>
-<li><strong>QQ Host（Windows）</strong>　在 Bridge 菜单或 Live 设置中开启本机只读。核对机架与插槽后，读取可用的电平和硬件返回缓存。若需要插槽内插件自己的曲线，优先用上面的插件入口。</li>
+<li><strong>QQ Host（需要配套只读助手）</strong>　在 Bridge 菜单或 Live 设置中开启本机只读。核对机架与插槽后，读取可用的电平和硬件返回缓存。若需要插槽内插件自己的曲线，优先用上面的插件入口。</li>
 </ul>
 <ul data-en>
-<li><strong>QQ ChainScope</strong>　Enable Agent MCP in the target instance settings. Keep the B, C or D graph open for waveform and spectrum data. A supports meters. A new audio window lasts up to 4 seconds and is retained for 90 seconds.</li>
-<li><strong>QQ Super Compression, single band</strong>　Click AGENT and match the six characters. Enable FREEZE, play, stop and keep the editor visible. History typically covers about 8 seconds. Replay to verify the sound after comparing recalculated curves. ECO may clear the history when the editor closes.</li>
+<li><strong>QQ ChainScope</strong>　Enable Agent MCP in the target instance settings. Read retained B, C or D data first. A supports meters. A new audio window lasts up to 4 seconds and is retained for 90 seconds.</li>
+<li><strong>QQ Super Compression, single band</strong>　Click AGENT and match the six characters. For a new recording, enable FREEZE, play and stop. History typically covers about 8 seconds. Replay to verify the sound after comparing recalculated curves. ECO may clear the history when the editor closes.</li>
 <li><strong>DB-5035</strong>　Enable AGENT READ in Help. For a new measurement, arm capture before playback. Read input and output peaks and gain reduction for up to 10 seconds or 8192 blocks.</li>
-<li><strong>QQ Host (Windows)</strong>　Enable local read-only access in the Bridge menu or Live settings. Verify rack and slot before checking available meters and hardware returns. For plug-in curves prefer the individual tools listed above.</li>
+<li><strong>QQ Host (requires a matching read-only helper)</strong>　Enable local read-only access in the Bridge menu or Live settings. Verify rack and slot before checking available meters and hardware returns. For plug-in curves prefer the individual tools listed above.</li>
 </ul>
-<p data-zh>只在需要时开启共享，核对实例编号，用完可关闭。没有记录时不能据此判断静音。工程文件无法恢复未保存的历史。Windows 独立测试覆盖三款插件。Mac 已验证读取助手和 DB-5035 独立采集。Mac 版 QQ Host 1.5.22 尚未提供机架只读接口，请直接核对各插件的共享编号。机架绑定用模拟数据验证，实际硬件往返待实测。</p>
-<p data-en>Verify the instance and share only when needed. Missing history cannot establish silence. Sessions do not store live display history. Windows tests covered three isolated plug-ins. Mac tests cover their readers and an isolated DB-5035 capture. QQ Host 1.5.22 on Mac lacks rack readout. Match the instance in each plug-in directly. Rack binding was simulated. The hardware round trip remains unverified.</p></section>
+<p data-zh>只在需要时开启共享，核对实例编号，用完可关闭。没有记录时不能据此判断静音。工程文件无法恢复未保存的历史。1.5.11 已在 Windows、Apple 芯片和 Intel Mac 做独立测试。Mac 使用 QQ Host 1.5.23 的配套只读助手。请把用户的实际机架历史和硬件回送列为待验证。遇到隐藏、没有历史或没有图表时，按 Agent ZIP 第 09 篇核对授权和保留片段。</p>
+<p data-en>Verify the instance and share only when needed. Missing history cannot establish silence. Sessions do not store live display history. Version 1.5.11 passed isolated checks on Windows, Apple silicon and Intel Macs. Use the matching QQ Host 1.5.23 read-only helper on Mac. Actual rack history and hardware returns remain unverified. For a hidden or missing graph, check permission and retained windows in chapter 09 of the Agent kit.</p></section>
 <section id="effect-display">
 <h2 data-zh>看效果器画面，听调节前后</h2><h2 data-en>See the effect and hear the difference</h2>
 <p data-zh><strong>Windows 与 macOS · 完整版与 Lite 版</strong>　想知道压缩器在某一句怎么工作，或 EQ 调完听起来有什么变化？让 Agent 取同一段声音做 A/B 对比。只试听，不会写回工程。</p>
@@ -98,8 +110,8 @@
 <h3 data-zh>需要准备什么</h3><h3 data-en>What you need</h3>
 <p data-zh>本机需装有相应的立体声 VST3 效果器并完成授权。Agent 需能运行本机同版 QQ Daddy CLI。离线取图无需启动 DAW、安装监听插件或配置 loopMIDI。每段可取 0.1 至 8 秒，试听一次最多 4 秒。只听声音时可跳过取图，更快得到结果。</p>
 <p data-en>Install and authorize the stereo VST3 effect. The agent needs local access to the matching QQ Daddy CLI. No running DAW, monitoring plug-in or loopMIDI connection is required. Capture 0.1 to 8 seconds and listen in windows of up to 4 seconds. Skip images for faster audio previews.</p>
-<p data-zh><strong>Mac 实测</strong> Apple 芯片和 Intel 均用单段超级压缩核对四个阶段的画面和声音。Mac 请使用本机兼容的立体声 VST3，不能直接换成 AU。<strong>Windows 实测</strong>覆盖 Kirchhoff EQ（TBTECH 和 Plugin Alliance 两版）、Cenozoix Compressor、FabFilter Pro-Q 4、QQ Super Compression 和 Ozone 11 Vintage Limiter。其他版本、模块和显卡环境仍需分别核对。</p>
-<p data-en><strong>Tested on Mac</strong> with single-band QQ Super Compression on Apple silicon and Intel. Use a compatible stereo VST3 effect. AU capture is unavailable. <strong>Tested on Windows</strong> with Kirchhoff EQ (TBTECH and Plugin Alliance), Cenozoix Compressor, FabFilter Pro-Q 4, QQ Super Compression and Ozone 11 Vintage Limiter. Other versions, modules and graphics setups need separate checks.</p>
+<p data-zh><strong>Mac 1.5.10 实测</strong> Apple 芯片和 Intel 均用单段超级压缩核对四个阶段的画面和声音。Mac 请使用本机兼容的立体声 VST3，不能直接换成 AU。<strong>Windows 实测</strong>覆盖 Kirchhoff EQ（TBTECH 和 Plugin Alliance 两版）、Cenozoix Compressor、FabFilter Pro-Q 4、QQ Super Compression 和 Ozone 11 Vintage Limiter。其他版本、模块和显卡环境仍需分别核对。</p>
+<p data-en><strong>Tested on Mac in 1.5.10</strong> with single-band QQ Super Compression on Apple silicon and Intel. Use a compatible stereo VST3 effect. AU capture is unavailable. <strong>Tested on Windows</strong> with Kirchhoff EQ (TBTECH and Plugin Alliance), Cenozoix Compressor, FabFilter Pro-Q 4, QQ Super Compression and Ozone 11 Vintage Limiter. Other versions, modules and graphics setups need separate checks.</p>
 <p class="guide-tip" data-zh><strong>没有画面时，先听声音。</strong>离线重现只能读取保存过的状态。宿主里未保存的旋钮位置、正在播放的画面和上次冻结的历史都无法取得。遇到黑图、停帧或超时，让 Agent 说明哪张图无效，优先返回可用的试听和参数。画面不动不代表没有压缩。要听当前工程的实际混音，请用<a href="#audio">现场监听</a>。</p>
 <p class="guide-tip" data-en><strong>If an image is missing, check the audio first.</strong> The offline instance cannot show unsaved changes, the live editor or a previously frozen display. Ask the agent to flag blank, static or timed-out frames and return available audio and parameters. A stationary meter does not prove zero compression. For the current mix, use <a href="#audio">live monitoring</a>.</p>
 <details><summary><span data-zh>给 Agent 的入口与排查方法</span><span data-en>Tool access and troubleshooting for agents</span></summary>
@@ -107,7 +119,7 @@
 <p data-en>Open chapter 08 in <strong>{{agent_bundle_filename}}</strong>. Use the local MCP tools <code>render_sources</code> and <code>render_chain</code> to confirm the track, slot and plug-in identity, then call <code>render_display</code>. If the client cannot display images, use Python 3.10 or later to run <code>display_preview.py</code> from the ZIP and save frames, audio and results in a new folder.</p>
 </details>
 </section>
-<details id="tools"><summary><span data-zh>查看全部 68 个 MCP 工具，按用途排列</span><span data-en>All 68 MCP tools by task</span></summary><p><span data-zh>这些名称供核对接入情况使用。你可以直接说出需求，Agent 会按宿主选择可用接口。</span><span data-en>Use these names to check your connection. Describe your goal in plain language and let the agent choose the available tools.</span></p><div class="wide"><table><thead><tr><th><span data-zh>用途</span><span data-en>Task</span></th><th><span data-zh>工具名</span><span data-en>Tool names</span></th></tr></thead><tbody>
+<details id="tools"><summary><span data-zh>查看全部 69 个 MCP 工具，按用途排列</span><span data-en>All 69 MCP tools by task</span></summary><p><span data-zh>这些名称供核对接入情况使用。你可以直接说出需求，Agent 会按宿主选择可用接口。</span><span data-en>Use these names to check your connection. Describe your goal in plain language and let the agent choose the available tools.</span></p><div class="wide"><table><thead><tr><th><span data-zh>用途</span><span data-en>Task</span></th><th><span data-zh>工具名</span><span data-en>Tool names</span></th></tr></thead><tbody>
 <tr><td><span data-zh>查宿主与通道</span><span data-en>Hosts and channels</span></td><td><code>list_hosts</code> <code>host_status</code> <code>list_channels</code> <code>read_channel</code> <code>select_channel</code> <code>inspect_selected</code></td></tr>
 <tr><td><span data-zh>混音与播放</span><span data-en>Mix and playback</span></td><td><code>set_channel</code> <code>set_selected_volume_db</code> <code>read_transport</code> <code>set_transport</code></td></tr>
 <tr><td><span data-zh>音源、效果器与设备</span><span data-en>Instruments, inserts and devices</span></td><td><code>list_inserts</code> <code>insert_parameters</code> <code>set_insert_parameter</code> <code>instrument_parameters</code> <code>set_instrument_parameter</code> <code>read_device_controls</code></td></tr>
@@ -118,7 +130,7 @@
 <tr><td><span data-zh>Logic 工程</span><span data-en>Logic projects</span></td><td><code>logic_create</code> <code>logic_import</code> <code>logic_edit_notes</code></td></tr>
 <tr><td><span data-zh>离线分析与写入速度图</span><span data-en>Offline tempo analysis and mapping</span></td><td><code>project_analyze_tempo</code> <code>project_set_tempo_map</code></td></tr>
 <tr><td><span data-zh>Cubase 二次缩混</span><span data-en>Cubase mixdown</span></td><td><code>cubase_mixdown_preflight</code> <code>cubase_mixdown_submit</code> <code>cubase_mixdown_status</code> <code>cubase_mixdown_cancel</code> <code>cubase_mixdown_verify</code></td></tr>
-<tr><td><span data-zh>共享插件历史</span><span data-en>Shared plug-in history</span></td><td><code>plugin_history_list</code> <code>plugin_history_read</code> <code>plugin_history_rack</code> <code>plugin_history_capture</code> <code>plugin_history_window</code> <code>plugin_history_freeze</code> <code>plugin_history_pin</code> <code>plugin_history_compare</code> <code>plugin_history_release</code></td></tr>
+<tr><td><span data-zh>共享插件历史</span><span data-en>Shared plug-in history</span></td><td><code>plugin_display</code> <code>plugin_history_list</code> <code>plugin_history_read</code> <code>plugin_history_rack</code> <code>plugin_history_capture</code> <code>plugin_history_window</code> <code>plugin_history_freeze</code> <code>plugin_history_pin</code> <code>plugin_history_compare</code> <code>plugin_history_release</code></td></tr>
 <tr><td><span data-zh>效果器画面与试听（Windows 与 macOS）</span><span data-en>Effect images and audio (Windows and macOS)</span></td><td><code>render_display</code></td></tr>
 <tr><td><span data-zh>独立试听与释放</span><span data-en>Preview and release</span></td><td><code>render_sources</code> <code>render_chain</code> <code>render_parameters</code> <code>render_segment</code> <code>listen_render</code> <code>compare_renders</code> <code>release_render</code> <code>render_status</code></td></tr>
 <tr><td><span data-zh>跨格式迁徙</span><span data-en>Project transfer</span></td><td><code>transfer_formats</code> <code>ptx_inspect</code> <code>transfer_inspect</code> <code>transfer_project</code></td></tr>

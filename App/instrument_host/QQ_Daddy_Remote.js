@@ -13,8 +13,36 @@ var zone = slot.mParameterBankZone
 var state = {track: '', plugin: '', vendor: '', epoch: 0, mapping: null}
 var session = String(new Date().getTime()) + '-' + String(Math.floor(Math.random() * 10000000))
 var rows = [], controls = [], pending = null
+// MIDI Remote v1.0 cannot provide runtime IDs, DirectAccess or an idle callback.
+// Detect the API surface rather than claiming a version that the host cannot report.
+var runtimeIds = typeof channel.getRuntimeID === 'function' && typeof slot.getRuntimeID === 'function'
+var mappedOnly = !runtimeIds && config.host === 'Cubase' &&
+    !channel.getRuntimeID && !slot.getRuntimeID && !page.mHostAccess.makeDirectAccess
+var writeState = null
+function mappedHost() {
+    if (!mappedOnly || (appName && !/^Cubase(\s|$)/i.test(appName)) ||
+        (appVersion && !/^12\./.test(appVersion))) throw Error('Unexpected host or MIDI Remote API')
+}
+function bankChanged() {
+    // Never carry an old instrument's values or display text onto another selection.
+    for (var i=0; i<rows.length; ++i) {
+        rows[i].value=null; rows[i].display=''
+    }
+}
+function unavailable(row) {
+    // A numeric-looking name (e.g. #003) can be real. A missing display proves
+    // nothing about the preset. Keep the slot visible but do not probe it by writing.
+    return /^\s*(?:n\s*\/\s*a(?:\s.*)?)?\s*$/i.test(row.display)
+}
+function bankInfo() {
+    return {profile:'cubase_mapped', app:appName, version:appVersion, session:session,
+        active:active, selected:state.track, direct:false, object_write:false,
+        automation_write:writeState, parameter_identity_verified:false}
+}
 function identity() {
     if (!state.mapping) return ''
+    if (mappedOnly) return [session,'bank',state.epoch].join('/')
+    if (!runtimeIds) return ''
     return [session, state.epoch, channel.getRuntimeID(state.mapping), slot.getRuntimeID(state.mapping)].join('/')
 }
 page.mOnActivate = function(d, m) {state.mapping = m; state.epoch++; generation++; active=true
@@ -22,11 +50,21 @@ page.mOnActivate = function(d, m) {state.mapping = m; state.epoch++; generation+
 }
 page.mOnDeactivate = function(d,m) {
     if (direct && !directError) {try {direct.deactivate(m)} catch(e) {directError=String(e)}}
+    if (mappedOnly) {
+        writeState=null; bankChanged(); state.track=''; state.plugin=''; state.vendor=''
+        if (pending) {var lost=pending; pending=null; send(d,lost.id,{error:'Mapping deactivated before readback'})}
+    }
     state.mapping=null; state.epoch++; generation++; active=false; inflight=null; pending=null; effectPending=null
 }
-channel.mOnTitleChange = function(d, m, title) {state.track = title; state.epoch++}
+channel.mOnTitleChange = function(d, m, title) {
+    if (mappedOnly && state.track) {
+        bankChanged(); writeState=null
+    }
+    state.track = title || ''; state.epoch++
+}
 slot.mOnChangePluginIdentity = function(d, m, name, vendor) {
-    state.plugin = name; state.vendor = vendor; state.epoch++
+    if (mappedOnly && state.plugin && (state.plugin !== name || state.vendor !== vendor)) bankChanged()
+    state.plugin = name || ''; state.vendor = vendor || ''; state.epoch++
 }
 function setup(index) {
     var h = zone.makeParameterValue()
@@ -35,14 +73,32 @@ function setup(index) {
     rows.push({index: index, name: '', group: '', value: null, display: ''})
     page.makeValueBinding(control, h)
     h.mOnTitleChange = function(d, m, group, name) {
+        if (mappedOnly && rows[index].name && (rows[index].name !== name || rows[index].group !== (group || ''))) {
+            rows[index].value=null; rows[index].display=''
+        }
         rows[index].group = group || ''; rows[index].name = name || ''
         state.epoch++
     }
-    h.mOnProcessValueChange = function(d, m, value) {rows[index].value = value}
-    h.mOnDisplayValueChange = function(d, m, display, unit) {rows[index].display = display + (unit ? ' ' + unit : '')}
+    h.mOnProcessValueChange = function(d, m, value) {
+        rows[index].value = value
+        if (mappedOnly && pending && pending.index===index) resolvePending(d)
+    }
+    h.mOnDisplayValueChange = function(d, m, display, unit) {
+        rows[index].display = (display || '') + (unit ? ' ' + unit : '')
+        if (mappedOnly && pending && pending.index===index) resolvePending(d)
+    }
 }
 for (var i = 0; i < 256; ++i) setup(i)
+if (mappedOnly && channel.mValue && channel.mValue.mAutomationWrite) {
+    var writeSource = channel.mValue.mAutomationWrite
+    page.makeValueBinding(driver.mSurface.makeCustomValueVariable('Selected Automation Write'), writeSource)
+    writeSource.mOnProcessValueChange = function(d, m, v) {writeState=v}
+}
 function send(d, id, result) {
+    if (mappedOnly && typeof result.verified==='boolean') {
+        result.verification_scope='mapped_value_only'; result.parameter_identity_verified=false
+        result.disk_verified=false; result.requery_required=true
+    }
     var json = JSON.stringify({id: id, host: config.host, result: result})
         .replace(/[\u007f-\uffff]/g, function(s) {return '\\u' + ('0000' + s.charCodeAt(0).toString(16)).slice(-4)})
     // Keep each SysEx below the WinMM buffer size, including localized strings.
@@ -70,22 +126,44 @@ input.mOnSysex = function(d, data) {
         for (var j = 6; j < data.length-1; ++j) text += String.fromCharCode(data[j])
         q = JSON.parse(text)
         if (!q || q.host !== config.host || typeof q.id !== 'string') return
+        if (mappedOnly) {
+            mappedHost()
+            if (pending) resolvePending(d)
+            if (q.action==='hello') {send(d,q.id,bankInfo());return}
+            if (q.action==='probe') return // one timeout check, never replay a write
+            if (q.action!=='get' && q.action!=='set') throw Error('Use instrument.live.parameters for the selected instrument')
+            if (q.action==='set' && writeState!==0) throw Error('Automation Write enabled or unknown; query again with Write off')
+        } else {
+            if (!runtimeIds) throw Error('Required host IDs unavailable; no control sent')
+            if (q.action==='set') {checkHost(); guardAutomation()}
+        }
         var token = identity()
-        if (q.action==='set') {checkHost(); guardAutomation()}
         if (q.action === 'get') {
             var start = q.offset || 0, result = []
             if (Math.floor(start) !== start || start < 0 || start >= rows.length) throw Error('Invalid offset')
             for (var k = start; k < Math.min(start + 8, rows.length); ++k) {
-                if (rows[k].name && rows[k].value !== null) result.push(rows[k])
+                if (rows[k].name && rows[k].value !== null) {
+                    if (mappedOnly) rows[k].display_unconfirmed=unavailable(rows[k])
+                    result.push(rows[k])
+                }
             }
-            send(d, q.id, {target: token, track: state.track, plugin: state.plugin, vendor: state.vendor,
-                parameters: result, next_offset: start + 8 < rows.length ? start + 8 : null, capacity: rows.length})
+            var reply = {target: token, track: state.track, plugin: state.plugin, vendor: state.vendor,
+                parameters: result, next_offset: start + 8 < rows.length ? start + 8 : null, capacity: rows.length}
+            if (mappedOnly) {
+                reply.profile='cubase_mapped'; reply.automation_write=writeState
+                reply.parameter_identity_verified=false
+            }
+            send(d, q.id, reply)
         } else if (q.action === 'set') {
+            if (typeof q.index!=='number' || Math.floor(q.index)!==q.index || q.index<0 || q.index>=rows.length)
+                throw Error('Invalid remote bank index')
             var row = rows[q.index]
             if (!token || q.target !== token || !state.plugin || !state.track || !row || !row.name ||
-                q.name !== row.name || row.value === null || typeof q.before !== 'number' ||
+                q.name !== row.name || typeof row.value !== 'number' || !isFinite(row.value) ||
+                typeof q.before !== 'number' || !isFinite(q.before) || q.before<0 || q.before>1 ||
                 Math.abs(q.before - row.value) > 0.00001) throw Error('Selection or parameter changed; query again')
             if (typeof q.value !== 'number' || !isFinite(q.value) || q.value < 0 || q.value > 1) throw Error('Invalid value')
+            if (mappedOnly && unavailable(row)) throw Error('Mapped slot unconfirmed (empty or n/a); verify the actual instrument, no write sent')
             if (pending || inflight || effectPending) throw Error('Previous change is pending')
             if (Math.abs(row.value-q.value) < 0.00001) {send(d,q.id,{verified:true,value:row.value}); return}
             pending = {id:q.id, target:token, index:q.index, requested:q.value, before:row.value, time:new Date().getTime()}
@@ -93,12 +171,19 @@ input.mOnSysex = function(d, data) {
         } else mixerRequest(d,q)
     } catch(e) {if (q && q.id) send(d, q.id, {error:String(e)})}
 }
-page.mOnIdle = function(d,m) {
+if (runtimeIds) page.mOnIdle = function(d,m) {
     effectIdle(d)
     mixerIdle(d)
+    resolvePending(d)
+}
+function resolvePending(d) {
     if (!pending) return
     var p = pending, value = rows[p.index].value
     if (p.target !== identity()) {pending=null; send(d,p.id,{error:'Target changed before readback'}); return}
+    if (mappedOnly && (writeState!==0 || unavailable(rows[p.index]) || new Date().getTime()-p.time>1500)) {
+        pending=null; send(d,p.id,{verified:false,value:value,requested:p.requested}); return
+    }
+    if (typeof value!=='number' || !isFinite(value)) return
     if (Math.abs(value-p.requested)<0.00001 || Math.abs(value-p.before)>0.00001) {
         pending=null; send(d,p.id,{verified:Math.abs(value-p.requested)<0.00001, value:value, requested:p.requested}); return
     }
@@ -111,9 +196,11 @@ var appName = app && app.getAppName ? app.getAppName() : ''
 var appVersion = app && app.mAppVersion && app.mAppVersion.getVersionString ?
     app.mAppVersion.getVersionString() : ''
 var mix = [], generation = 0, revision = 0, active = false, inflight = null
-var remoteBank = page.mHostAccess.mMixConsole.makeMixerBankZone('QQ Daddy MCP')
-remoteBank.includeAudioChannels().includeInstrumentChannels().includeGroupChannels()
-    .includeFXChannels().includeSamplerChannels().setFollowVisibility(false)
+if (runtimeIds) {
+    var remoteBank = page.mHostAccess.mMixConsole.makeMixerBankZone('QQ Daddy MCP')
+    remoteBank.includeAudioChannels().includeInstrumentChannels().includeGroupChannels()
+        .includeFXChannels().includeSamplerChannels().setFollowVisibility(false)
+}
 var fields = {selected:'mSelected',volume:'mVolume',pan:'mPan',mute:'mMute',solo:'mSolo',
               automation_read:'mAutomationRead',automation_write:'mAutomationWrite'}
 function bindValue(key, source) {
@@ -141,14 +228,16 @@ function addStrip(i) {
     }
     mix.push(strip)
 }
-for (var ix=0;ix<64;ix++) addStrip(ix)
-var transport = page.mHostAccess.mTransport.mValue
-var transportStrip = {index:-1,title:'Transport',ch:page.mHostAccess.mTransport,values:{
-    play:bindValue('play',transport.mStart),stop:bindValue('stop',transport.mStop),
-    cycle:bindValue('cycle',transport.mCycleActive)}}
+if (runtimeIds) {
+    for (var ix=0;ix<64;ix++) addStrip(ix)
+    var transport = page.mHostAccess.mTransport.mValue
+    var transportStrip = {index:-1,title:'Transport',ch:page.mHostAccess.mTransport,values:{
+        play:bindValue('play',transport.mStart),stop:bindValue('stop',transport.mStop),
+        cycle:bindValue('cycle',transport.mCycleActive)}}
+}
 var direct = null, directError = ''
 try {
-    if (page.mHostAccess.makeDirectAccess) direct=page.mHostAccess.makeDirectAccess(channel)
+    if (runtimeIds && page.mHostAccess.makeDirectAccess) direct=page.mHostAccess.makeDirectAccess(channel)
 } catch (e) {directError=String(e)}
 function stripToken(s) {
     if (!active || !state.mapping || !s || !s.title || !s.ch.getRuntimeID) return ''
@@ -298,7 +387,7 @@ function makeEffect(i) {
     for (var k=0;k<64;k++) mapped(k)
     effects.push(e)
 }
-if (channel.mInsertAndStripEffects && channel.mInsertAndStripEffects.makeInsertEffectViewer) {
+if (runtimeIds && channel.mInsertAndStripEffects && channel.mInsertAndStripEffects.makeInsertEffectViewer) {
     for (var fx=0;fx<8;fx++) makeEffect(fx)
 }
 function fxTarget(e) {

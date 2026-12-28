@@ -20,8 +20,16 @@ def put(node, tag, name, value):
     e.set('value', str(value))
 
 
-def read_inserts(folder, *, allow_mono_main=False):
-    """Return static pre-fader stereo VST3 inserts. Reject unrepresented routing."""
+def component_state(plugin, identity, component):
+    """Read the state independently of a bus arrangement or a render request."""
+    chunks = {b'Comp':bytes.fromhex(component.text or '')}
+    controller = plugin.find('bin[@name="editController"]')
+    if controller is not None: chunks[b'Cont'] = bytes.fromhex(controller.text or '')
+    return make_preset(identity, chunks)
+
+
+def read_inserts(folder, *, allow_mono_main=False, preview=False):
+    """Read static pre-fader VST3 inserts. Preview layout handling is opt-in."""
     if folder is None: return []
     known={'RuntimeID','Bypass','SeparationPosition','Slot','SummingMode'}
     if any(e.get('name') not in known for e in folder):raise ValueError('插入区存在未支持的设置。')
@@ -36,6 +44,11 @@ def read_inserts(folder, *, allow_mono_main=False):
             if value(item, 'State', '0') != '0': raise ValueError('插入槽存在未识别的插件数据。')
             continue
         name = value(plugin, 'Plugin Name', 'Unknown plugin')
+        label = ('Slot '+str(index)+' / '+name) if preview else name
+        if preview and value(plugin,'SideChain enable','0')!='0':
+            raise ValueError(label+' requires an external sidechain. Isolated preview cannot supply it.')
+        if preview and index>=separation:
+            raise ValueError(label+' is post-fader. Saved preview supports pre-fader inserts only.')
         if value(plugin,'SideChain enable','0')!='0':
             raise ValueError(name+'：已启用外部侧链，ACE 无法还原此输入。')
         if index >= separation: raise ValueError(name+'：推子后插入暂不能映射到 ACE。')
@@ -49,18 +62,24 @@ def read_inserts(folder, *, allow_mono_main=False):
         for direction in ('Input','Output'):
             count=int(value(plugin, f'Audio {direction} Count','0'))
             if count < 1 or (direction=='Output' and count != 1):
+                if preview:
+                    raise ValueError(f'{label} unsupported {direction} bus count {count}')
                 raise ValueError(name+'：仅支持单个双声道主输出总线。')
             arrangement = plugin.find(f'list[@name="Audio {direction} Arrangement"]')
             layouts=[tuple(x.get('value') for x in bus.findall('list[@name="Type"]/item'))
                      for bus in arrangement] if arrangement is not None else []
             allowed={('1','2'),('0',)} if allow_mono_main else {('1','2')}
+            if preview and (len(layouts)!=count or any(layout not in allowed for layout in layouts)):
+                raise ValueError(f'{label} unsupported {direction} speaker arrangement {layouts!r}')
             if len(layouts)!=count or any(layout not in allowed for layout in layouts):
                 raise ValueError(name+'：插件声道布局不是已确认的双声道布局。')
             main_layouts.append(layouts[0])
-        if allow_mono_main and main_layouts[0]!=main_layouts[1]:
+        if preview and len(main_layouts[0])>len(main_layouts[1]):
+            raise ValueError(label+' does not support isolated 2->1 downmix')
+        if allow_mono_main and not preview and main_layouts[0]!=main_layouts[1]:
             raise ValueError(name+'：插件主输入/输出布局不一致。')
         patcher = item.find('member[@name="Patcher"]')
-        if main_layouts==[('0',),('0',)]:
+        if main_layouts==[('0',),('0',)] or (preview and main_layouts[0]==('0',)):
             count=int(value(plugin,'Audio Input Count','0'))
             if count>2 or (count>1 and patcher is None):
                 raise ValueError(name+'：单声道插件辅助输入未能确认为未连接。')
@@ -68,16 +87,15 @@ def read_inserts(folder, *, allow_mono_main=False):
             for connection in patcher.findall('.//list[@name="Prev Output Connection"]/item')+patcher.findall('.//list[@name="Input Connection"]/item'):
                 if value(connection,'ID','0') != '0' or value(connection,'Arrangement Index','0') != '0':
                     raise ValueError(name+'：侧链或自定义插件路由尚未支持。')
-        chunks = {b'Comp':bytes.fromhex(component.text or '')}
-        controller = plugin.find('bin[@name="editController"]')
-        if controller is not None: chunks[b'Cont'] = bytes.fromhex(controller.text or '')
-        data = make_preset(identity, chunks)
+        data = component_state(plugin, identity, component)
         active = value(plugin, 'Active','1')
         if active not in ('0','1'): raise ValueError(name+'：未知启用状态。')
         result.append({'name':name,'format':'vst3','slot':index,'enabled':active=='1',
                        'bypassed':value(folder,'Bypass','0')=='1',
                        'preset':envelope(data),**state_summary(data)})
         if main_layouts==[('0',),('0',)]:result[-1]['source_main_layout']='mono'
+        if preview:
+            result[-1].update(input_channels=len(main_layouts[0]),output_channels=len(main_layouts[1]))
     return result
 
 

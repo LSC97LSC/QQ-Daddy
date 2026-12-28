@@ -1,4 +1,5 @@
 """QQ Daddy live instrument control over a dedicated Cubase or Nuendo MIDI Remote port."""
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -93,10 +94,25 @@ def configure(host, q):
     script = template.read_text('utf8').replace('__QQ_DADDY_CONFIG__',json.dumps(cfg,ensure_ascii=True))
     model='QQ Daddy '+host
     path=documents()/'Steinberg'/host/'MIDI Remote/Driver Scripts/Local/Qing Audio'/model/('Qing Audio_'+model+'.js')
-    if not path.is_file() or path.read_text(encoding="utf8") != script:
+    # Manual adapters may have been customised for older Cubase versions.
+    # Keep the previous bytes outside all DAW script search paths.
+    old = path.read_bytes() if path.is_file() else None
+    backup = None
+    changed = old is None or old.replace(b'\r\n', b'\n') != script.encode('utf8')
+    if changed:
+        if old is not None:
+            backup = previous.parent/'adapter-backups'/(host+'-'+sha256(old).hexdigest()+'.js.bak')
+            backup.parent.mkdir(parents=True,exist_ok=True)
+            if not backup.exists():
+                with backup.open('xb') as f:
+                    f.write(old)
+            need(backup.read_bytes()==old, 'Cannot verify previous MIDI Remote script backup')
         atomic_text(path,script)
-    atomic_text(settings_path(host),json.dumps(cfg,ensure_ascii=True))
-    return dict(script=str(path), **cfg, next='Enable these ports in the host and reload MIDI Remote scripts or reopen the DAW.')
+    config_text=json.dumps(cfg,ensure_ascii=True)
+    if not previous.is_file() or previous.read_text('utf8') != config_text:
+        atomic_text(previous,config_text)
+    return dict(script=str(path), **cfg, script_updated=changed, previous_script=str(backup) if backup else None,
+                next='Restart the DAW for new ports. For an updated script, reload it in MIDI Remote Manager.')
 
 
 def setup_defaults():
@@ -125,10 +141,18 @@ def exchange(cfg, request):
         reader.open_port(rx.index(cfg['rx']))
         writer.open_port(tx.index(cfg['tx']))
         writer.send_message(PREFIX+[1]+list(encoded)+[247])
+        # API v1.0 has no idle callback. Wake the pending check once if no
+        # parameter event arrives. Never send the original write a second time.
+        mapped_set=request['action']=='set' and '/bank/' in request.get('target','')
+        probe_at=time.monotonic()+1.65 if mapped_set else None
         until=time.monotonic()+4.0
         first = None
         fragments = []
         while time.monotonic()<until:
+            if probe_at is not None and time.monotonic()>=probe_at:
+                probe_at=None
+                probe=dict(action='probe',id=secrets.token_hex(12),host=cfg['host'])
+                writer.send_message(PREFIX+[1]+list(json.dumps(probe).encode('ascii'))+[247])
             event=reader.get_message()
             if not event:
                 time.sleep(.01)
@@ -186,6 +210,8 @@ def live_status(host):
     if not path.is_file():
         return dict(result, configured=False)
     cfg=json.loads(path.read_bytes())
+    if cfg.get('host')!=host:
+        return dict(result, configured=False, detail='Unexpected DAW in port settings')
     result.update(configured=True, tx=cfg['tx'], rx=cfg['rx'], layout=cfg['layout'])
     try:
         midi=backend()
@@ -196,8 +222,12 @@ def live_status(host):
             result.update(host_ack=True,track=response.get('track'),plugin=response.get('plugin'))
             from daw_mcp import handshake
             info=handshake(cfg)
-            result.update(mcp_available=True, app=info['app'], app_version=info['version'],
+            limited=info.get('profile')=='cubase_mapped'
+            result.update(mcp_available=not limited, app=info['app'], app_version=info['version'],
                           mapping_active=info.get('active',False))
+            if limited:
+                result.update(profile='cubase_mapped', automation_write=info.get('automation_write'),
+                              parameter_identity_verified=False, version_verified=bool(info['version']))
     except (OSError,RuntimeError,ValueError,ImportError) as exc:
         result['detail']=str(exc)
     return result
@@ -227,16 +257,35 @@ def execute(q):
     path=settings_path(host)
     need(path.is_file(),'Run instrument.live.configure for this host')
     cfg=json.loads(path.read_bytes())
+    need(cfg.get('host')==host,'Unexpected DAW in port settings')
     if op=='parameters':
         offset=q.get('offset',0)
         need(type(offset) is int and 0<=offset<256,'offset must be 0..255')
         page=exchange(cfg,dict(action='get',offset=offset))
         page.update(parameter_source='mapped_bank',
                     warning='Mapped labels may differ from the actual VST3 instance. For Kontakt use MCP instrument_parameters.')
+        if page.get('profile')=='cubase_mapped':
+            page.update(parameter_identity_verified=False,
+                        warning='Selected instrument mapping only. Labels can be unrelated to this preset. '
+                                'Never infer a ParamID or MCP tag from index. Skip empty and n/a displays. '
+                                'Check normalized value, not display. Read a fresh page after every change.')
         return page
     need(type(q.get('index')) is int and 0<=q['index']<256,'Invalid remote bank index')
     need(all(type(q.get(k)) in (int,float) and 0<=q[k]<=1 for k in ('before','value')),
          'before and value must be normalized to 0..1')
     need(all(isinstance(q.get(k),str) and q[k] for k in ('target','name')),'Query the live target and parameter name first')
-    return exchange(cfg,dict(action='set',**{k:q[k] for k in ('target','index','name','before','value')}))
+    limited='/bank/' in q['target']
+    if limited:
+        # A second DAW version on these buses must not race the intended responder.
+        from daw_mcp import handshake
+        info=handshake(cfg)
+        need(info.get('profile')=='cubase_mapped' and info.get('active') and
+             q['target'].startswith(info['session']+'/bank/'), 'Mapping or session changed; query again')
+    reply=exchange(cfg,dict(action='set',**{k:q[k] for k in ('target','index','name','before','value')}))
+    if limited:
+        reply.update(verification_scope='mapped_value_only',parameter_identity_verified=False,
+                     disk_verified=False,requery_required=True,
+                     next='Do not retry a write automatically. Let changes settle and read a fresh page. '
+                          'Cubase must save before a disk check.')
+    return reply
 

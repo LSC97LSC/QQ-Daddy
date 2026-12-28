@@ -12,6 +12,7 @@ import sys
 import time
 
 from mcp_projects import tool
+import mcp_display
 
 
 def enum(*values):
@@ -32,14 +33,14 @@ BUS = dict(type='string', pattern='^[a-z][a-z0-9_]{0,31}$')
 SPAN = dict(type='number', minimum=0, maximum=86400)
 POINTS = integer(1, 2048)
 GUIDE = {
-    'chainscope': 'QQ ChainScope 插件护士：齿轮 → Agent MCP ON。核对轨道与 A/B/C/D。B/C/D 展开图表后读 display，A 请用 identify 或 meters。',
-    'super': 'QQ Super Compression 单段版：点顶部 AGENT，核对六位编号，保持窗口可见。需要冻结时先点 FREEZE 再播放和暂停。ECO 关窗可能清除历史。',
+    'chainscope': 'QQ ChainScope 插件护士：齿轮 → Agent MCP ON。核对轨道与 A/B/C/D。B/C/D 先读已保留的 display，A 请用 identify 或 meters。',
+    'super': 'QQ Super Compression 单段版：点顶部 AGENT，核对六位编号，先查已有历史。旧版关窗或 ECO 可能暂停显示，缺数据时不要自动唤醒。',
     'db5035': 'DB-5035：Help → AGENT READ，核对八位编号。先 inspect。已有冻结记录用 capture 编号读取；新采集从请求后开始。',
     'bridge': 'QQ Host Bridge：在已使用的机架启用本机自动只读。用 bridge 编号查询 plugin_history_rack，再带回同一槽位的完整绑定。',
     'live': 'QQ Host Live：设置 → 本机只读。用已确认的 channel 查询 plugin_history_rack，再带回 rackId 及目标槽位绑定。',
 }
 START = ('For native Qing Audio graph/history data use plugin_history_list first, then plugin_history_read '
-         'or plugin_history_rack. Never substitute a screenshot for missing measurements. ')
+         'or plugin_history_rack. Use plugin_display intent=effect for independent saved audio only, or history for actual data. Never substitute a screenshot for missing measurements. ')
 TOOLS = {x['name']:x for x in [
     tool('plugin_history_list', 'First step for QQ ChainScope (插件护士), QQ Super Compression (单段), DB-5035 and QQ Host. '
          'Find shared instances and setup hints. Omit provider for all. No launch, access change, playback or screenshot. '
@@ -82,8 +83,13 @@ for _key in ('plugin_history_capture','plugin_history_pin','plugin_history_freez
     TOOLS[_key]['annotations']['destructiveHint'] = True
 
 
+TOOLS['plugin_display']=mcp_display.schema(TOOLS)
+
+
 class Unavailable(ValueError):
-    pass
+    def __init__(self,status,reason=None,discovered=None):
+        self.availability=mcp_display.availability(status,reason,discovered=discovered)
+        super().__init__(self.availability['status'])
 
 
 def _path(provider):
@@ -202,11 +208,20 @@ def _rpc(path, provider, operation, arguments):
             raise Unavailable('request_refused') from None
     if not isinstance(data,dict):
         raise Unavailable('unexpected_reply')
+    if data.get('authorized') is False:
+        raise Unavailable('denied')
     if result.get('isError') or 'error' in data:
         status=data.get('status','')
         if not isinstance(status,str) or not re.fullmatch('[a-z_]{2,60}',status) or status=='ok':
             status=_host_error(data.get('error','')) if provider in ('bridge','live') else 'request_refused'
-        raise Unavailable(status)
+        # A helper can return an error for a recycled instance. Never replay on an identity mismatch.
+        if 'instance' in arguments and 'instance' in data and arguments['instance']!=data['instance']:
+            raise Unavailable('instance_changed')
+        exc=Unavailable(status,data.get('reasonCode'),True if data.get('instance') else None)
+        if (provider=='chainscope' and operation=='chainscope_inspect' and
+                data.get('instance')==arguments.get('instance') and status in ('no_display','hidden','unsupported_role')):
+            exc.availability=mcp_display.retained_window(exc.availability,data.get('display_v1'))
+        raise exc
     return data
 
 
@@ -238,12 +253,17 @@ def _query(provider, operation, args):
         raise Unavailable('unexpected_reply')
     data=_clean(data)
     status=data.get('status')
-    if provider in DIRECT and status and status not in ('ok','armed','released','ready','no_instances'):
-        raise Unavailable(status if isinstance(status,str) and re.fullmatch('[a-z_]{2,60}',status) else 'unexpected_reply')
     if provider in DIRECT and operation not in ('list','qqsc_list','chainscope_list'):
         instance=args[0] if provider=='db5035' else args['instance']
         if data.get('instance',instance)!=instance:
             raise Unavailable('instance_changed')
+    if provider in DIRECT and data.get('authorized') is False:
+        raise Unavailable('denied')
+    if provider in DIRECT and operation not in ('list','qqsc_list','chainscope_list') and status=='no_instances':
+        raise Unavailable('no_instances')
+    if provider in DIRECT and status and status not in ('ok','armed','released','ready','no_instances'):
+        raise Unavailable(mcp_display.status_id(status,'unexpected_reply'),data.get('reasonCode'),
+                          True if data.get('instance') else None)
     return data
 
 
@@ -256,13 +276,15 @@ def _list(provider):
         if provider!='live' and not isinstance(data.get(key),list):
             raise Unavailable('unexpected_reply')
         status='available' if provider=='live' or data[key] else 'no_instances'
-        return dict(provider=provider,status=status,setup=GUIDE[provider],data=data)
+        return dict(provider=provider,status=status,setup=GUIDE[provider],data=data,
+                    availability=mcp_display.availability(status))
     except (OSError,ValueError,TypeError,KeyError,IndexError,AttributeError,RecursionError) as e:
         status=str(e) if isinstance(e,Unavailable) else 'helper_failed'
         setup=GUIDE[provider]
         if status=='host_readonly_helper_missing':
             setup='当前 Mac 机架没有可用的只读助手。不会启动 QQ Host。请分别核对插件自身的共享实例，不能由同名推断插槽绑定。'
-        return dict(provider=provider,status=status,setup=setup)
+        return dict(provider=provider,status=status,setup=setup,
+                    availability=e.availability if isinstance(e,Unavailable) else mcp_display.availability(status))
 
 
 # Only this stdio session may freeze/release the references it created. Reads
@@ -379,7 +401,7 @@ def invoke(name,args):
     origin=data.get('origin') or current.get('source') or op
     if action=='compare':
         mode='recalculated'
-    display_status=None
+    d=display_status=None
     if action=='rack' and op.endswith('_display'):
         # Live validates the binding in the host but only echoes slot and instance.
         keys=('bridge','instance','binding','rack','slot') if p=='bridge' else ('rackId','channel')
@@ -387,17 +409,24 @@ def invoke(name,args):
             raise Unavailable('stale_binding_refresh_rack')
         if 'slot' in a:
             insert=data if p=='bridge' else data.get('insert',{})
-            if any(insert.get(key)!=a[key] for key in ('instance','slot')):
+            if (any(insert.get(key)!=a[key] for key in ('instance','slot'))
+                    or insert.get('binding',a['binding'])!=a['binding']):
                 raise Unavailable('stale_binding_refresh_rack')
             d=insert.get('display',{})
+            if (d.get('authorized') is False or mcp_display.status_id(d.get('status')) in mcp_display.DENIED
+                    or mcp_display.status_id(d.get('reasonCode')) in mcp_display.DENIED):
+                raise Unavailable('denied',discovered=True)
             display_status=d.get('status','unavailable')
             mode=d.get('mode') if display_status=='ready' else None
             origin=d.get('source',op)
         else:
             display_status=data.get('meterStatus','unavailable')
             origin=data.get('source',op)
-    return dict(provider=p,operation=op,origin=origin,mode=mode,display_status=display_status,instance=a.get('instance'),
-                verified_sound=False,data=data)
+    out=dict(provider=p,operation=op,origin=origin,mode=mode,display_status=display_status,instance=a.get('instance'),
+             verified_sound=False,data=data)
+    if action in ('read','rack'):
+        out['availability']=mcp_display.assess(p,op,data,d)
+    return out
 
 
 def response(request):
@@ -406,12 +435,26 @@ def response(request):
     try:
         if type(args) is not dict:
             raise ValueError('Expected object arguments.')
-        out=invoke(params['name'],args)
+        media=[]
+        if params['name']=='plugin_display':
+            from contextlib import redirect_stdout
+            with redirect_stdout(sys.stderr):
+                out,media=mcp_display.execute(args)
+        else:
+            out=invoke(params['name'],args)
         content=json.dumps(out,ensure_ascii=False,allow_nan=False)
-        result=dict(content=[dict(type='text',text=content)],structuredContent=out)
+        result=dict(content=[dict(type='text',text=content)]+media,structuredContent=out)
     except Exception as exc:
         provider=args.get('provider') if isinstance(args,dict) else None
         detail=str(exc) if isinstance(exc,(Unavailable,ValueError)) and not isinstance(exc,json.JSONDecodeError) else 'helper_failed'
         msg=detail[:220]+' · '+GUIDE.get(provider if isinstance(provider,str) else '', 'Check plugin_history_list and measurement ID.')
-        result=dict(isError=True,content=[dict(type='text',text=msg)])
+        if isinstance(exc,Unavailable):
+            state=exc.availability
+            msg=detail+' · '+state['next']
+            if 'retained_window' in state:
+                msg+=' window='+state['retained_window']
+            result=dict(isError=True,content=[dict(type='text',text=msg)],
+                        structuredContent=dict(availability=state,verified_sound=False))
+        else:
+            result=dict(isError=True,content=[dict(type='text',text=msg)])
     return dict(jsonrpc='2.0',id=request['id'],result=result)

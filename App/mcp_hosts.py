@@ -116,6 +116,8 @@ def response(request):
                                  parameter_scope='exposed_plugins_and_mixer' if adapter is steinberg else ('volume_and_device_read' if adapter is mcp_local_daw else 'volume_only')) for host,adapter in ADAPTERS.items()],
                       scope='supported_adapters_only',other_access=['project_formats','monitor_hosts'])
             for row in data['hosts']:
+                if row['host']=='Cubase':
+                    row['cubase_12']='Use host_status for diagnostics, then --project-api instrument.live.parameters on the selected instrument. No MCP mixer.'
                 if row['host'] == mcp_local_daw.LIVE:
                     row['first_run'] = mcp_local_daw.LIVE_SETUP
             result=dict(content=[dict(type='text',text=json.dumps(data))],structuredContent=data)

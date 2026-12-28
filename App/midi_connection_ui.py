@@ -101,7 +101,14 @@ def open_connections(parent, language):
             ('host_ack',tr('DAW replied','已收到宿主回执')))]
         if os.name=='nt': rows.insert(0,'loopMIDI  '+(tr('running','运行中') if data.get('loopmidi_running') else tr('not detected','未检测到')))
         if 'tx' in data: rows.extend([data['tx'],data['rx']])
-        if data.get('mcp_available'):
+        if data.get('profile')=='cubase_mapped':
+            rows.append(tr('Cubase · selected instrument mapping only. No MCP mixer.',
+                           'Cubase · 仅支持选中乐器的映射参数，不支持 MCP 调音台。'))
+            if not data.get('mapping_active'):
+                rows.append(tr('Activate the mapping in MIDI Remote Manager.','请在 MIDI Remote 管理器中启用映射。'))
+            elif data.get('automation_write')!=0:
+                rows.append(tr('Read only. Check track Automation Write.','当前只读，请检查轨道自动化写入状态。'))
+        elif data.get('mcp_available'):
             rows.append('MCP  '+data['app']+' '+data['app_version']+'  '+tr('Active project','工程已激活') if data.get('mapping_active') else tr('MCP connected. Check project mapping.','MCP 已连接，请检查工程映射。'))
         else:
             rows.append(tr('Live MCP unverified. Offline CPR/NPR editing stays available.',

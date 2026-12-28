@@ -34,14 +34,18 @@ struct Change { ParamID id; double value; std::string name; };
 void renderOffline(FILE* pipe, const fs::path& modulePath, const std::string& cid) {
     auto magic=take<uint32_t>();
     bool inspect=magic==0x31504451;
-    check(inspect || magic==0x31524451, "Unknown render protocol");
+    // Keep QDR1 and QDP1 byte-compatible. QDM1 and QDX1 carry one input
+    // sample per frame. QDX1 requests a real mono-to-stereo processor.
+    const bool monoIn=magic==0x314D4451 || magic==0x31584451;
+    const int32 mainIn=monoIn?1:2, mainOut=magic==0x314D4451?1:2;
+    check(inspect || monoIn || magic==0x31524451, "Unknown render protocol");
     auto rate=take<uint32_t>(), frames=take<uint32_t>(), isSynth=take<uint32_t>();
     auto stateBytes=take<uint32_t>(), eventCount=take<uint32_t>(), changeCount=take<uint32_t>();
     auto tempo=take<double>(), start=take<double>();
     check(rate>=8000 && rate<=192000 && frames>0 && frames<=rate*65 &&
           stateBytes<=256*1024*1024 && eventCount<=200000 && changeCount<=128 &&
           std::isfinite(tempo) && tempo>0 && tempo<=1000 && std::isfinite(start) && start>=0 &&
-          isSynth<=1, "Invalid render limits");
+          isSynth<=1 && !(monoIn && isSynth), "Invalid render limits");
     std::vector<char> data(stateBytes);
     check(std::fread(data.data(),1,stateBytes,stdin)==stateBytes,"Missing preset data");
     std::vector<NotePoint> notes;
@@ -60,9 +64,17 @@ void renderOffline(FILE* pipe, const fs::path& modulePath, const std::string& ci
         changes.push_back({id,value,name});
     }
     std::vector<float> audio(2*frames,0.f);
-    if (!isSynth && !inspect) check(std::fread(audio.data(),sizeof(float),audio.size(),stdin)==audio.size(),"Incomplete audio");
+    if (!isSynth && !inspect) {
+        const auto samples=static_cast<size_t>(frames)*mainIn;
+        check(std::fread(audio.data(),sizeof(float),samples,stdin)==samples,"Incomplete audio");
+        // Preserve the existing interleaved output wire format and the in-place delay flush.
+        if (monoIn) for (size_t j=frames;j>0;--j) {
+            audio[2*j-2]=audio[j-1];
+            audio[2*j-1]=0.f;
+        }
+    }
 #ifdef QQD_DISPLAY
-    check(magic==0x31524451 && !isSynth && frames<=rate*10,"Expected a short effect preview");
+    check((monoIn || magic==0x31524451) && !isSynth && frames<=rate*10,"Expected a short effect preview");
     auto at=take<uint32_t>(),settle=take<uint32_t>();
     check(at>0 && at<frames && settle<=2000,"Invalid display timing");
 #endif
@@ -148,7 +160,50 @@ void renderOffline(FILE* pipe, const fs::path& modulePath, const std::string& ci
             return;
         }
         renderStage("bus setup");
-        if (!isSynth) check(proc->setupProcessing(setup)==kResultOk,"VST3 rejected offline processing");
+        if (!isSynth) {
+            // The component state is restored, but buses are still inactive.
+            // Preserve optional bus arrangements, then deactivate auxiliary inputs.
+            const auto nIn=c->getBusCount(kAudio,kInput), nOut=c->getBusCount(kAudio,kOutput);
+            check(nIn>0 && nIn<=256 && nOut>0 && nOut<=256,"Missing or excessive VST3 audio buses");
+            auto channels=[&](BusDirection dir) {
+                BusInfo b{};
+                return c->getBusInfo(kAudio,dir,0,b)==kResultOk ? b.channelCount : -1;
+            };
+            if (monoIn || channels(kInput)!=mainIn || channels(kOutput)!=mainOut) {
+                renderStage("main bus negotiation");
+                auto layouts=[&](BusDirection dir,int32 n,int32 width) {
+                    std::vector<SpeakerArrangement> buses(n);
+                    buses[0]=width==1?SpeakerArr::kMono:SpeakerArr::kStereo;
+                    for(int32 i=1;i<n;++i) {
+                        check(proc->getBusArrangement(dir,i,buses[i])==kResultOk,
+                              "Unconfirmed auxiliary bus layout");
+                    }
+                    return buses;
+                };
+                auto ins=layouts(kInput,nIn,mainIn), outs=layouts(kOutput,nOut,mainOut);
+                auto ok=proc->setBusArrangements(ins.data(),nIn,outs.data(),nOut);
+                // A processor may accept the main buses but negotiate a different
+                // inactive sidechain. Re-propose its reported auxiliary layouts once.
+                if (ok==kResultFalse && (nIn>1 || nOut>1) &&
+                    c->getBusCount(kAudio,kInput)==nIn && c->getBusCount(kAudio,kOutput)==nOut) {
+                    ins=layouts(kInput,nIn,mainIn);
+                    outs=layouts(kOutput,nOut,mainOut);
+                    ok=proc->setBusArrangements(ins.data(),nIn,outs.data(),nOut);
+                }
+                const auto in=channels(kInput), out=channels(kOutput);
+                SpeakerArrangement actualIn{},actualOut{};
+                const bool exact=proc->getBusArrangement(kInput,0,actualIn)==kResultOk &&
+                    proc->getBusArrangement(kOutput,0,actualOut)==kResultOk &&
+                    actualIn==(mainIn==1?SpeakerArr::kMono:SpeakerArr::kStereo) &&
+                    actualOut==(mainOut==1?SpeakerArr::kMono:SpeakerArr::kStereo);
+                if(ok!=kResultTrue || !exact || in!=mainIn || out!=mainOut) {
+                    throw std::runtime_error("VST3 bus layout requested "+std::to_string(mainIn)+"->"+
+                        std::to_string(mainOut)+", reported "+std::to_string(in)+"->"+std::to_string(out)+
+                        (ok==kResultTrue?"":" (rejected)"));
+                }
+            }
+            check(proc->setupProcessing(setup)==kResultOk,"VST3 rejected offline processing");
+        }
         for (auto dir:{kInput,kOutput}) {
             auto num=c->getBusCount(kAudio,dir);
             check(num>=0 && num<=256,"Unexpected bus count");
@@ -161,9 +216,9 @@ void renderOffline(FILE* pipe, const fs::path& modulePath, const std::string& ci
         renderStage("buffers");
         HostProcessData block;
         check(block.prepare(*c,size,kSample32),"Cannot allocate VST3 audio buffers");
-        check(block.numOutputs>=1 && block.outputs[0].numChannels==2 &&
-              (isSynth || (block.numInputs>0 && block.inputs[0].numChannels==2)),
-              "Requires a stereo main bus");
+        check(block.numOutputs>=1 && block.outputs[0].numChannels==mainOut &&
+              (isSynth || (block.numInputs>0 && block.inputs[0].numChannels==mainIn)),
+              "VST3 main bus changed after negotiation");
         block.processMode=mode;
         ProcessContext context{};
         context.sampleRate=rate;
@@ -294,7 +349,7 @@ void renderOffline(FILE* pipe, const fs::path& modulePath, const std::string& ci
 #endif
                     parameters.clearQueue();
                     for(int j=0;j<count;j++) if(pos+j>=delay) {
-                        for(int ch=0;ch<2;ch++) {
+                        for(int ch=0;ch<mainOut;ch++) {
                             float v=block.outputs[0].channelBuffers32[ch][j];
                             check(std::isfinite(v),"Non-finite VST3 audio");
                             audio[2*(pos+j-delay)+ch]=v;

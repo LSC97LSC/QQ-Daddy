@@ -1,4 +1,8 @@
-# QQ Daddy 1.5.10 User Guide
+# QQ Daddy 1.5.12 User Guide
+
+Cubase 12 compatibility is experimental. Select an instrument track with a loaded sound. Ask the agent to run `cubase12_read.py` from the ZIP. Mapped labels can differ from the actual controls. Confirm the control before editing, check its value and verify the file separately after saving.
+
+Use `plugin_display` with `history` to check a shared recording or `effect` to audition an independent saved state without live access. Use `prefer_history` only when a separate reproduction is explicitly wanted if the graph is missing. Missing measurements are unknown.
 
 For a full Cubase mix, check the project, locators and file name first. In File → Export → Audio Mixdown, select a single output bus and Locators. If the button says Start Queue Export, collapse the queue and confirm Export Audio before proceeding. After Cubase finishes, check WAV or MP3 duration, channels, peak and file integrity. A single-track preview cannot verify a full mix.
 

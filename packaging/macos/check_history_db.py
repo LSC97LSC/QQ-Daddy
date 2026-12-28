@@ -48,6 +48,10 @@ def run(work,root):
         record=read('read',capture=ref)
         rows=record['data']['rows']
         assert record['mode']=='frozen' and len(rows)>5
+        import mcp_display
+        answer,images=mcp_display.execute(dict(intent='history',native=dict(provider='db5035',instance=target,capture=ref)))
+        assert answer['route']=='native' and answer['availability']['history_available']
+        assert not images and answer['data']['rows']==rows
         read('release',capture=ref)
         try: read('read',capture=ref)
         except ValueError:pass

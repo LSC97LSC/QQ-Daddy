@@ -71,7 +71,8 @@ code{font-family:Consolas,monospace;font-size:.95em;overflow-wrap:anywhere}butto
 <p><strong>只改已保存的工程</strong>　不需要 MIDI 端口、监听插件或打开 DAW。MCP 还提供文件工具，调用它们不会自动改动正在播放的工程。请另存并打开结果核对。</p>
 <p><strong>实时控制</strong>　Cubase 与 Nuendo 需要独立的 MIDI Remote 收发端口，Windows 可用 loopMIDI，macOS 可用 IAC。先核对宿主、工程、通道、参数及回执。自动化读写开关不等于写入曲线。VariAudio、AudioWarp 和插件私有界面不在这条控制路径内。</p>
 <p><strong>音源与音色</strong>　可查本机音源和工程实例，按可用预置与公开参数尝试载入、修改和回读。能调整哪些参数取决于音源的开放范围。离线渲染可用已保存状态和支持的素材进行片段对比，试听后释放内存。要听当前工程的实际效果链，请在目标信号经过的位置使用 QQ Daddy VST3，并让宿主输出声音。</p>
-<p>实时实机范围来自已完成的 14 版验证。本轮用独立样例检查双平台文件读写、MCP 请求和音频处理。请分别核对具体宿主与插件支持。两版的工程功能相同，只有完整版提供分轨并需配套资源。</p></section>
+<p><strong>离线试听</strong>　可还原支持的原生直线事件包络和单声道 VST3 插入。默认听推子前，可选静态推子后和最多 8 轨的合计。工程声像补偿需另行确认，不含自动化、发送、编组或总线。Windows 合成 CPR 和三个实际效果器已验，Mac 原生、NPR 和宿主缩混对照待验。</p>
+<p>Cubase 12 通过协议模拟，内置脚本仍待双端宿主实测。Cubase、Nuendo 的联机实机记录来自 14 版。1.5.11 的独立测试覆盖 Windows 新旧插件样例。Apple 芯片和 Intel Mac 均完成原生独立测试，覆盖单段超级压缩隐藏快照、插件护士采集窗口、DB-5035 冻结块和 QQ Host 测试通道。用户 DAW 现场、实际机架历史和声卡回送仍待实测。请分别核对具体宿主与插件支持。两版的工程功能相同，只有完整版提供分轨并需配套资源。</p></section>
 <footer>QQ Daddy　·　''' + VERSION + '''　/　文件回读确认输出内容，目标宿主的打开和播放需单独验证。</footer></main></html>'''
 
 

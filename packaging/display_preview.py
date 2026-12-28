@@ -1,5 +1,5 @@
 """Save a short, offline VST3 audition and its editor frames in a NEW folder.
-Requires Windows or macOS, QQ Daddy 1.5.10 CLI and a trusted installed stereo VST3.
+Requires Windows or macOS, QQ Daddy 1.5.12 CLI and a trusted installed stereo VST3.
 Uses the Python standard library. Does not start or connect to a DAW.
 """
 import argparse
@@ -38,24 +38,27 @@ def run(a):
         info = rpc("initialize", protocolVersion="2025-06-18", capabilities={},
                    clientInfo=dict(name="display-preview", version="1"))
         proc.stdin.write(b'{"jsonrpc":"2.0","method":"notifications/initialized"}\n')
-        if "render_display" not in [t["name"] for t in rpc("tools/list")["tools"]]:
-            raise RuntimeError("Check CLI version. This build lacks render_display")
+        if "plugin_display" not in [t["name"] for t in rpc("tools/list")["tools"]]:
+            raise RuntimeError("Check CLI version. This example requires QQ Daddy 1.5.12 or later")
         src, _ = tool("render_sources", source=source)
         opts = dict(source=source, source_sha256=src["source_sha256"], track_id=a.track_id)
         if a.slot is None:
             if a.track_id != "audio":
                 raise ValueError("Supply --slot for a saved project insert")
-            opts.update(effects=[dict(cid=a.cid)])
+            opts.update(chain="dry", effects=[dict(cid=a.cid)])
         else:
             opts.update(chain="saved")
         rack, _ = tool("render_chain", **opts)
         slot = a.slot if a.slot is not None else 100
         if not any(c["slot"] == slot and c["cid"] == a.cid.upper() for c in rack["chain"]):
             raise ValueError("Slot or CID mismatch. Check render_chain")
-        data, parts = tool("render_display", **opts, start=a.start, seconds=a.seconds,
+        preview = dict(**opts, start=a.start, seconds=a.seconds,
                            cid=a.cid.upper(), slot=slot, at=a.seconds/2,
                            phases=["before","during","end","stopped"], stop_ms=500)
+        data, parts = tool("plugin_display", intent="effect", preview=preview)
         handle = data["handle"]
+        if data.get("route") != "isolated_preview" or data.get("live_host") is not False:
+            raise ValueError("Expected a separate offline preview")
         display = data["display"]
         frames = [p for p in parts if p["type"] == "image"]
         _, sound = tool("listen_render", handle=handle, seconds=a.seconds)

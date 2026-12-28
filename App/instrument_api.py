@@ -204,6 +204,9 @@ def execute(q):
                                 'instrument.parameters':['source','track_id','optional: name, exact, id, offset, limit, all, plugin_path'],
                                 'instrument.set':['source','track_id','source_sha256','cid','changes:[{id,name,unit,before,value}]','destination','optional: plugin_path']},
                     source_formats=['cpr','npr','vstpreset'],write_formats=['same native project','vstpreset'],
+                    cubase_12=dict(profile='cubase_mapped',scope='selected instrument mapped values only',
+                                   read='instrument.live.parameters',write='instrument.live.set',
+                                   limits='No DirectAccess, preset identity or disk confirmation. Read a new page before each change.'),
                     live_operations=['instrument.live.discover','instrument.live.load_program','instrument.live.ports','instrument.live.configure','instrument.live.status','instrument.live.login','instrument.live.parameters','instrument.live.set'],
                     guidance='Discover again after a track, preset or plugin change. Hidden panel widgets may have no VST3 ParamID.')
     need(op in ('instrument.list','instrument.parameters','instrument.set'),'Unknown instrument operation')

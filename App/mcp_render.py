@@ -39,6 +39,9 @@ OPTIONS=dict(**SOURCE,chain=dict(type='string',enum=['dry','saved'],default='dry
 EDIT=dict(slot=SLOT,cid=CID,id=number(0,4294967295,'integer'),name=TEXT,value=number(0,1))
 HANDLE=dict(type='string',minLength=32,maxLength=32)
 
+POST=obj(dict(pan_law=dict(type='string',enum=['equal_power']),
+              layout=dict(type='string',enum=['mono','stereo_balance']),
+              pan=number(-10,10),fader_db=number(-160,24)),['pan_law'])
 TOOLS={t['name']:t for t in [
     tool('render_sources','Start here for silent independent rendering. List tracks and SHA256 of a local saved '
          'CPR/NPR or WAV/AIFF/FLAC. Does not access the running DAW.',dict(source=PATH,**PAGE),['source']),
@@ -50,8 +53,13 @@ TOOLS={t['name']:t for t in [
          dict(**OPTIONS,slot=SLOT,query=TEXT,**PAGE),[*SOURCE,'slot']),
     tool('render_segment','Render a saved track or audio file independently into RAM at 48 kHz stereo. '
          'Times in seconds. Use trusted files/plugins only. No host playback. Optional normalized changes apply '
-         'to this preview only. Return metrics and handle valid for 180 seconds in this session. Release after use.',
+         'to this preview only. Default pre-fader. For saved CPR/NPR audio, post_fader with explicit pan_law '
+         'equal_power models static mono panning or stereo balance. No automation, routing or mix bus. '
+         'Additional sum_tracks use their own saved pan and fader. levels=true adds stereo RMS, peaks and '
+         'gated loudness. Optional preview_layout reopens symmetric inserts with a different bus width for '
+         'mono media only. Input trim applies before effects to each previewed track. Release within 180 seconds.',
          dict(**OPTIONS,start=number(0,864000),seconds=number(.05,30),preroll=number(0,10),
+              preview_layout=dict(type='string',enum=['mono','stereo_balance']),post_fader=POST,levels=dict(type='boolean'),sum_tracks=sequence(TEXT,7),input_trim_db=number(-90,24),
               changes=sequence(obj(EDIT,list(EDIT)),128)),[*SOURCE,'start','seconds'],True),
     tool('render_display','For shared Qing Audio curves use plugin_history_list first. Windows and macOS. Request native editor PNGs of one trusted offline VST3 insert '
          'and the sound from that same in-memory render. Use render_chain first. No access to any live DAW. '
@@ -184,21 +192,92 @@ def execute(name,a):
     if name=='render_sources':
         return dict(meta,**page(oa.track_index(path),a)),[]
     need(digest==a['source_sha256'].lower(),'Source changed. Repeat render_sources.')
-    track=next((t for t in oa.track_index(path) if t['track_id']==a['track_id']),None)
-    need(track,'Track not found. Repeat render_sources.')
-    specs=oa.plan(path,track,a.get('chain','dry'))+oa.effects(a.get('effects',[]))
+    tracks={t['track_id']:t for t in oa.track_index(path)}
+    ids=[a['track_id'],*a.get('sum_tracks',[])]
+    need(len(set(ids))==len(ids) and all(k in tracks for k in ids),'Missing or duplicate track. Repeat render_sources.')
+    if 'post_fader' in a or 'preview_layout' in a:
+        need(path.suffix.lower() not in oa.AUDIO and all(tracks[k]['type']=='audio' for k in ids),
+             'Layout and post-fader modeling require saved CPR/NPR audio tracks')
+    if len(ids)>1:
+        need('post_fader' in a and set(a['post_fader'])=={'pan_law'} and not a.get('effects') and
+             not a.get('changes'),
+             'Sum requires explicit pan_law and each saved channel. No shared pan, fader or effect overrides.')
+        need(a['seconds']<=8,'Choose at most eight seconds for a track sum')
+    if name in ('render_chain','render_parameters'):
+        return one(name,a,path,digest,tracks[ids[0]],meta)
+    buf=None
+    members=[]
+    identities=[]
+    for k in ids:
+        item,signal,identity,images=one(name,a,path,digest,tracks[k],dict(meta))
+        identities.append(identity)
+        if len(ids)==1:
+            meta=item
+            buf=signal
+        else:
+            members.append(dict(track=item['track'],channel=item['channel'],chain=item['chain'],
+                                post_fader=item['post_fader'],metrics=item['metrics'],
+                                material=item['material'],input_trim_db=item.get('input_trim_db'),warnings=item['warnings']))
+            if buf is None:buf=signal.astype('float64')
+            else:buf+=signal
+    if members:
+        import numpy as np
+        need(np.isfinite(buf).all() and np.abs(buf).max()<=np.finfo('float32').max,'Summed signal outside sample range')
+        need(oa.fingerprint(path)==digest,'Source changed during sum. No result retained.')
+        buf=buf.astype('float32')
+        meta.update({k:item[k] for k in ('start','seconds','preroll','rate','channels','frames')})
+        meta.update(members=members,metrics=metrics(buf),stage='static_post_fader_sum',
+                    warnings=['Selected tracks summed without automation, sends, routing or bus processing.'])
+    if a.get('levels') or 'post_fader' in a:
+        from preview_levels import measure
+        meta['levels']=measure(buf)
+    meta.update(retain(buf,tuple(identities)))
+    return meta,images
+
+
+def one(name,a,path,digest,track,meta):
+    settings=a.get('post_fader')
+    saved={} if (settings or (name=='render_chain' and a.get('chain')=='saved' and track['type']=='audio')) else None
+    try:
+        specs=oa.plan(path,track,a.get('chain','dry'),channel_info=saved)
+    except ValueError as exc:
+        if name!='render_parameters' or not 0<=a['slot']<100: raise
+        # An unsupported insert layout need not prevent read-only inspection.
+        specs=oa.plan(path,track,a.get('chain','dry'),inspect_slot=a['slot'])
+        meta['partial_chain']=str(exc)[:320]
+    specs+=oa.effects(a.get('effects',[]))
+    if saved is not None:meta['channel']=saved
+    alternate=a.get('preview_layout')
+    original_widths=[]
+    if alternate:
+        need(not settings or settings.get('layout',alternate)==alternate,'Conflicting preview layouts')
+        width=1 if alternate=='mono' else 2
+        for spec in specs:
+            original=spec.get('input_channels',2)
+            need(original==spec.get('output_channels',2),
+                 'Cannot replace a channel-converting insert arrangement for a layout comparison')
+            original_widths.append(original)
+            spec.update(input_channels=width,output_channels=width)
     slots={s['slot']:s for s in specs}
     need(len(slots)==len(specs),'Duplicate slot')
     import hashlib
     chain=[dict(slot=s['slot'],name=s['name'],cid=s['cid'],
                 preset_sha256=hashlib.sha256(s['state']).hexdigest() if s['state'] else None) for s in specs]
+    for spec,entry in zip(specs,chain):
+        if spec.get('inspection_only'):
+            entry.update(input_channels=None,output_channels=None,layout_verified=False)
+            continue
+        entry.update(input_channels=spec.get('input_channels',0 if spec['slot']==-1 else 2),
+                     output_channels=spec.get('output_channels',2))
+    for entry,original in zip(chain,original_widths):
+        entry.update(saved_input_channels=original,saved_output_channels=original)
     meta.update(track=track,chain=chain)
     if name=='render_chain':return meta,[]
     if name=='render_parameters':
         need(a['slot'] in slots,'Invalid slot for this chain')
         rows=oa.execute_stage(slots[a['slot']],None,[],RATE,1,0,120,[],inspect=True)
         query=a.get('query','').casefold()
-        return dict(meta,slot=a['slot'],**page([r for r in rows if query in r['name'].casefold()],a)),[]
+        return dict(meta,slot=a['slot'],inspection_only=True,**page([r for r in rows if query in r['name'].casefold()],a)),[]
     with _lock:
         purge()
         need(len(_store)<MAX_CLIPS,'Release a previous preview first')
@@ -225,11 +304,45 @@ def execute(name,a):
         observer=dict(phases=phases,region=a.get('region'),at_frame=pre+at,preroll_frames=pre,
                       stop_ms=a.get('stop_ms',400))
     first=start-pre
-    audio,notes,bpm,warnings=oa.material(path,track,first,n+pre,RATE)
+    channels=2
+    if specs and specs[0]['slot']!=-1:channels=specs[0].get('input_channels',2)
+    requested=alternate or (settings and settings.get('layout'))
+    if (alternate or settings) and not specs:
+        channels={'mono':1,'stereo_balance':2}.get(requested,(saved or {}).get('panner_input_channels'))
+        need(channels in (1,2),'Unknown track width. Choose a post_fader layout explicitly.')
+    current=channels
+    for spec in specs:
+        need(current==spec.get('input_channels',2),
+             f"{track['track_id']} slot {spec['slot']} needs {spec.get('input_channels',2)} channels, received {current}")
+        current=spec.get('output_channels',2)
+    if requested:
+        need(current==(1 if requested=='mono' else 2),'Requested panner width does not match the insert output')
+    elif settings and saved.get('panner_input_channels')!=current:
+        raise ValueError('Saved panner width differs or is unknown. Verify the signal path and specify layout.')
+    report=dict(events=0,linear_envelope_points=0,input_channels=channels,mono_on_stereo=False,stereo_media=False)
+    audio,notes,bpm,warnings=oa.material(path,track,first,n+pre,RATE,channels=channels,report=report)
+    meta['material']=report
     need(oa.fingerprint(path)==digest,'Source changed while reading')
     need(np.isfinite(audio).all(),'Non-finite source audio')
     # Match external media and preroll as well as the project file for A/B comparisons.
-    media=hashlib.sha256(memoryview(audio).cast('B')).hexdigest()
+    if alternate:
+        need(not report['stereo_media'],'Layout comparison is for mono media only')
+        report['preview_layout']=alternate
+        warnings.append('Explicit alternate preview layout. Saved project and plugin states remain unchanged.')
+    # The same mono samples form a comparable input when the monitor width changes.
+    original=audio
+    if report['mono_on_stereo'] and not report['stereo_media']:
+        original=np.ascontiguousarray(audio[:,:1])
+    media=hashlib.sha256(memoryview(original).cast('B')).hexdigest()
+    del original
+    if 'input_trim_db' in a:
+        need(track['type']=='audio','Input trim requires audio')
+        audio*=10**(a['input_trim_db']/20)
+        meta['input_trim_db']=a['input_trim_db']
+    if report['mono_on_stereo']:
+        warnings.append('Mono media feeds both sides of the stereo path at original level. Use input_trim_db for an explicit alternative.')
+    if report['linear_envelope_points']:
+        warnings.append('Linear event gain envelopes applied at source positions. Track automation is excluded.')
     for stage,report in zip(specs,chain):
         edits=list(changes.get(stage['slot'],{}).values())
         if observer is not None and stage is target:
@@ -238,7 +351,8 @@ def execute(name,a):
             meta['display']=dict(result,scope='isolated_offline_reproduction',live_host=False,
                 slot=stage['slot'],cid=stage['cid'],preset_sha256=report['preset_sha256'],
                 clock='input frames including preroll and latency flush, relative_seconds from preview start',
-                channel='stereo main bus',same_instance_audio=not result['audio_fallback'],
+                channel=('stereo main bus' if report['input_channels']==report['output_channels']==2 else
+                         f"{report['input_channels']}->{report['output_channels']} main bus"),same_instance_audio=not result['audio_fallback'],
                 audition='Audio handle contains the resulting chain. Image shows only the selected insert.')
             if result['status']!='captured' or result.get('during_to_end')!='pixels_changed':
                 warnings.append('Display unavailable, partial or refresh unverified. Do not infer silence or zero.')
@@ -246,13 +360,24 @@ def execute(name,a):
             audio,delay=oa.execute_stage(stage,audio,notes,RATE,n+pre,first/RATE,bpm,edits)
         report.update(compensated_latency=delay,requested_changes=edits,
                       processing='paced_in_memory' if stage['slot']==-1 else 'offline')
-    buf=audio[pre:].copy()
+    if settings:
+        from preview_levels import post
+        buf,model=post(audio[pre:],saved,settings)
+        meta.update(stage='static_post_fader',post_fader=model)
+        warnings=[v for v in warnings if not v.startswith('Isolated track before channel fader.')]
+        warnings.append('Static pan/fader model only. No track automation, sends, routing, groups or mix bus. Project pan law unverified.')
+    elif audio.shape[1]==1:
+        buf=np.repeat(audio[pre:],2,axis=1)
+        buf*=math.sqrt(.5)
+        meta['monitor_conversion']='mono_to_stereo_equal_power_after_chain'
+    else:
+        buf=audio[pre:].copy()
+    need(np.isfinite(buf).all(),'Non-finite preview after processing')
     level=metrics(buf)
     if level['silent']:warnings.append('No signal. Verify time range, media and instrument loading before interpreting this preview.')
     meta.update(start=start/RATE,seconds=n/RATE,preroll=pre/RATE,rate=RATE,channels=2,frames=n,
                 metrics=level,warnings=warnings)
-    meta.update(retain(buf,(str(path),digest,track['track_id'],start,n,pre,media)))
-    return meta,observer['images'] if observer is not None else []
+    return meta,buf,(str(path),digest,track['track_id'],start,n,pre,media),observer['images'] if observer is not None else []
 
 
 def response(request):
