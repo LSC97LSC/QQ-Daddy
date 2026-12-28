@@ -35,6 +35,8 @@ class ArchiveGraph:
         self._active = set()
         self.history_owner = None
         self.processing = {}
+        self.registry_marker = None
+        self.automation_ranges = {}
         stop = self.object(0, len(self.data), expected=('PArrangement',))
         need(stop == len(self.data), 'Unknown data after PArrangement')
         self._starts = sorted(self.by_body)
@@ -181,13 +183,13 @@ class ArchiveGraph:
             p=z
         yield self.data[p:end]
 
-    def render(self):
+    def render(self, *, keep_offsets=False):
         writer = _Writer(self)
         for body,node in self.by_body.items():
             node.parts=list(self._segments(node,body,self._ends[body]))
         for part in self._segments(None,0,len(self.data)):
             writer.emit(part)
-        if self.processing:
+        if self.processing or keep_offsets:
             self.written_sizes = writer.objects
         return bytes(writer.data)
 

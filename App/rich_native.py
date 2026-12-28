@@ -88,7 +88,36 @@ def sound_channel(t,duration,warn):
 def pack_pan(v):
     return struct.pack('<f',(v+1)/2)
 
-def write(dest,tracks,bpm,warn,tempos=None,meters=None):
+def _group_tracks(tracks,nodes,ends,duration):
+    """Replace only verified, region-free headers. Preserve preorder in the ID registry."""
+    from native_folder_shape import folder_track
+    expected=[]
+    def group(first,last,parents):
+        result=[]
+        i=first
+        while i<=last:
+            tr=tracks[i-1]
+            name=text(tr['name'])
+            if i in ends:
+                stop=ends[i]
+                need(i<stop<=last and not tr.get('parts') and not tr.get('events') and len(parents)<32,
+                     'Invalid native folder boundary')
+                expected.append(('MFolderTrack',name,parents))
+                children=group(i+1,stop,parents+(name,))
+                nodes[i-1]=folder_track(name,children,duration)
+                result.append(nodes[i-1])
+                i=stop+1
+            else:
+                expected.append((nodes[i-1].kind,name,parents))
+                result.append(nodes[i-1])
+                i+=1
+        return result
+    roots=group(1,len(tracks),())
+    need(sum(k=='MFolderTrack' for k,_,_ in expected)==len(ends),'Unbound folder')
+    return roots,expected
+
+
+def write(dest,tracks,bpm,warn,tempos=None,meters=None,*,folder_ends=None):
     """Absolute project ticks and local ticks are both in 480 PPQ."""
     from native_clock import requested_table
     from native_archive_graph import ArchiveGraph
@@ -121,14 +150,24 @@ def write(dest,tracks,bpm,warn,tempos=None,meters=None):
     score=Score.for_tracks(dur,seed)
     nodes=[track_midi(seed,text(t['name']),t['parts'],extent) if t['type']=='midi'
            else score.track(sound_channel(t,dur,warn)) for t in tracks]
-    raw=assemble(dest,nodes,score.media,dur,bpm,[],seed)
+    if folder_ends:
+        roots,expected=_group_tracks(tracks,nodes,folder_ends,dur)
+        raw=assemble(dest,roots,score.media,dur,bpm,[],seed,track_table=nodes)
+    else:
+        raw=assemble(dest,nodes,score.media,dur,bpm,[],seed)
     with dest.open('xb') as f:f.write(raw)
     history=Counter()
     with Arrangement(dest) as a:
         need(ArchiveGraph(a).render()==bytes(a.view),'Native structure mismatch')
+        wanted=tracks
+        if folder_ends:
+            from native_arrange import TrackTree
+            checked=[(tr.row[0],tr.name,tr.row[6]) for tr in TrackTree(a).by_id.values() if not tr.protected]
+            need(checked==expected,'Native folder ancestry or order mismatch')
+            wanted=[t for i,t in enumerate(tracks,1) if i not in folder_ends]
         rows=[r for r in a.track_rows() if r[0] in ('MAudioTrackEvent','MMidiTrackEvent')]
-        need(len(rows)==len(tracks),'Native track count mismatch')
-        for t,(kind,_,s,e,*_) in zip(tracks,rows):
+        need(len(rows)==len(wanted),'Native track count mismatch')
+        for t,(kind,_,s,e,*_) in zip(wanted,rows):
             _,name,attrs,limit=a.archive.node(s,e)
             need(name==text(t['name']),'Native track name mismatch')
             if t['type']!='midi':continue
@@ -167,7 +206,7 @@ def write(dest,tracks,bpm,warn,tempos=None,meters=None):
             need(len(t['events'])==len(st['events']),'Audio event count mismatch')
             for x,y in zip(t['events'],st['events']):
                 need(Path(x['path']).resolve()==Path(y['path']).resolve() and
-                     all(abs(x[v]-y[v])<.00005 for v in ('start','offset','duration')) and
+                     all(abs(x[v]-y[v])<x.get('_verification_seconds',.00005) for v in ('start','offset','duration')) and
                      all(abs(x.get(v,0)-y[v]['length'])<.00005 for v in ('fade_in','fade_out')) and
                      (x.get('enabled',True) and x.get('item_gain',1)>0)==y['enabled'] and
                      abs(x.get('item_gain',1)-10**(y['gain']/20))<.0004,'Audio event, gain or fade mismatch')

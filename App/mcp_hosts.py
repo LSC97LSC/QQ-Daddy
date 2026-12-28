@@ -8,6 +8,7 @@ import mcp_mixdown
 import mcp_mix
 import mcp_local_daw
 import mcp_studio
+import mcp_reaper
 
 import daw_mcp as steinberg
 from product_edition import current
@@ -16,7 +17,7 @@ from product_edition import current
 # Adapters supply a tool schema and dispatch the same JSON-RPC request for one host.
 # Only register an implemented DAW. Never guess a destination from process order.
 ADAPTERS = {'Cubase': steinberg, 'Nuendo': steinberg, 'FL Studio':mcp_mix,
-            **dict.fromkeys(mcp_studio.HOSTS,mcp_studio), **dict.fromkeys(mcp_local_daw.PORTS,mcp_local_daw)}
+            **dict.fromkeys(mcp_studio.HOSTS,mcp_studio), **dict.fromkeys(mcp_local_daw.PORTS,mcp_local_daw), 'REAPER':mcp_reaper}
 AUDIO = {'list_audio_taps','listen_audio','measure_audio'}
 
 
@@ -79,6 +80,7 @@ def response(request):
                     serverInfo=dict(name='qq-daddy-daw',version=current.version),
                     capabilities={'tools':{}},
                     instructions=mcp_history.START+mcp_mixdown.START+'For unfamiliar instruments start with instrument_discover, instrument_probe, instrument_presets, instrument_load and instrument_audition. For live control use list_hosts and host_status. Cubase/Nuendo live MIDI clip insertion and .mid import are unavailable. Use project_midi_parts then project_edit_midi_parts for saved Part copies and new notes, project_query/project_apply_copy for existing fields. For anonymous count checks use project_diagnose. For previews use render_sources. For new FL Studio songs use fl_create or transfer_project format flp. For saved .logicx use project_query and project_apply_copy. No host needed for either. '
+                    'For saved RPP prefer offline project_query. Live REAPER requires an explicitly loaded local Lua action. Check host_status and read before every edit. '
                     'Use only the requested active DAW. Ask about ambiguous projects or channels. '
                     'Read before editing. Never retry timeouts automatically. Do not use screen control.')
     elif method=='tools/list':
@@ -119,6 +121,8 @@ def response(request):
             for row in data['hosts']:
                 if row['host'] in mcp_studio.HOSTS:
                     row.update(status='experimental_mackie_control',parameter_scope='current_bank_8',first_run=mcp_studio.SETUP)
+                if row['host']=='REAPER':
+                    row.update(status='experimental_reascript',parameter_scope='live_mixer_transport_and_track_fx',first_run=mcp_reaper.SETUP)
                 if row['host']=='Cubase':
                     row['cubase_12']='Use host_status for diagnostics, then --project-api instrument.live.parameters on the selected instrument. No MCP mixer.'
                 if row['host'] == mcp_local_daw.LIVE:
@@ -146,4 +150,6 @@ def response(request):
 
 def serve():
     try:return steinberg.run_stdio(response)
-    finally:mcp_studio.shutdown()
+    finally:
+        mcp_studio.shutdown()
+        mcp_reaper.shutdown()

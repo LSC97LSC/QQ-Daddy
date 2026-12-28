@@ -1,13 +1,14 @@
 # 16　REAPER 渲染与 Cubase Pattern 片段
 
-涉及 RPP 双向迁徙、Logic 配速、SONG 模板音频或 Studio One / Fender Studio Pro 实时操作，先读 [第 17 篇 · 工程迁徙与实时控制](17-工程迁徙与实时控制.md)。已保存的文件优先走 CLI。只有用户明确要求控制正在运行的宿主时，才检查专用 MIDI 端口和控制器。
+涉及 RPP 双向迁徙、Logic 配速、SONG 模板音频或 Studio One / Fender Studio Pro 实时操作，先读 [第 17 篇 · 工程迁徙与实时控制](17-工程迁徙与实时控制.md)。已保存的文件优先走 CLI。要操作正在运行的 REAPER，请读[第 20 篇 · REAPER 实时控制](20-REAPER实时控制.md)，使用本机 Lua，无需 MIDI 端口。
 
-适用于 QQ Daddy 1.5.38 完整版和 Lite。先核对这次实际运行的 CLI 版本。默认把一条 JSON 作为 UTF-8 文件传给 `QQ Daddy CLI --project-api request.json`。Windows 程序文件名为 `QQ Daddy CLI.exe`。已有 MCP 时，只有列出 MCP 工具名的操作可改走对应工具。工程处理不依赖 MIDI 端口。
+适用于 QQ Daddy 1.5.44 完整版和 Lite。先核对这次实际运行的 CLI 版本。默认把一条 JSON 作为 UTF-8 文件传给 `QQ Daddy CLI --project-api request.json`。Windows 程序文件名为 `QQ Daddy CLI.exe`。已有 MCP 时，只有列出 MCP 工具名的操作可改走对应工具。工程处理不依赖 MIDI 端口。
 
 ## 先选任务
 
 | 用户要做的事 | 从哪里开始 | 需要本机 REAPER 吗 |
 |---|---|---|
+| 直接读写正在打开、尚未保存的工程 | [第 20 篇 · REAPER 实时控制](20-REAPER实时控制.md)。host_status → reaper_live_read | 需要。仅按需启用 Lua |
 | 从零建工程、编辑保存过的工程 | 本篇 C。用 `reaper.create` 或 `summary → query → apply` | 不需要 |
 | 写音符、CC、弯音和音量线 | 本篇 C。用 `reaper.events`，改已有值也可用 `apply` | 不需要 |
 | 查已保存的插件槽、旁通或恢复 | 本篇 C。查 `kind=fx`，只改可写的 `bypass` | 不需要 |
@@ -36,11 +37,24 @@
 
 4. 只有收到 `rendered=true` 和 `verification.file_verified=true` 才可报告生成。核对 `frames`、`duration_error_frames`、`peak_dbfs`、`sha256`，再试听头、中、尾。示例预期 576000 帧，允许前后差 1 帧。不要把解码通过当成插件加载、路由或混音听感通过。未实际试听就说明这一点。
 
+**遇到 EXTENSIONS 或 OSARA 怎么办**
+
+先运行上面的 check。不要改写原工程，也不用关闭 OSARA、删除扩展块或改动读屏设置。
+
+| 预检结果 | 下一步 |
+|---|---|
+| 没有 `extension_block` 字段 | 普通工程照常检查。旧版如果报错，先核对实际运行的 CLI 是否已到 1.5.44 |
+| `extension_block=empty` | 唯一一个工程顶层 EXTENSIONS 为空或只有空白。保持原样，仍须检查 ready 和 blocking |
+| `extension_block=osara_peakwatcher_default` | 顶层块中只有一个 OSARA_PEAKWATCHER，含两条默认的 WATCHER NONE。设置会带入临时工程。按第 3 步继续 |
+| 报错提到其他扩展名、非默认监听、重复块、子工程或队列 | 停止提交。记录块名及原因，保留原工程。可在 REAPER 中按同一范围原生导出到新文件并核对 |
+
+已绑定轨道或效果器的监听、修改过的阈值、其他扩展数据暂未支持。读屏朗读、现场监听和独立主输出渲染要分别验证。若 Agent ZIP 较新而实际启动了旧版 CLI，只更新指南无法改变检查结果。
+
 **范围和边界**
 
-- 不传 start 时从 0 开始，不传 end 时取最末片段边界。混响尾巴请主动给足 end。输出为双声道 PCM 24 位 WAV。临时工程单独设置主输出、范围和格式，忽略源工程中原有的导出路径、分轨、归一化、队列和第二格式。源文件保持不变。
+- 不传 start 时从 0 开始，不传 end 时取最末片段边界。混响尾巴请主动给足 end。输出为双声道 PCM 24 位 WAV。临时工程单独设置主输出、范围和格式，忽略源工程中原有的导出路径、分轨、归一化和第二格式。遇到已识别的队列块会停止预检。源文件保持不变。
 - `timeout_seconds` 默认 900，可设 5 到 7200。MCP 客户端超时应长于宿主渲染，长任务优先 CLI。冷启动、授权或插件可能显示窗口。超时先排查缺失素材、插件和首次启动状态，查明是否已有成品后再决定是否重试。
-- 静音、读不到媒体、源文件已变化、时长或格式异常会拦截交付。没有结果不能当成静音。带外部硬件、子工程、非标准插件或自定义脚本的项目，先用相同范围的 REAPER 手动主输出做对照。独立配置不继承用户启动脚本、设备或全部效果库。
+- 静音、读不到媒体、源文件已变化、时长或格式异常会拦截交付。没有结果不能当成静音。带外部硬件、非标准插件或自定义脚本的项目，先用相同范围的 REAPER 手动主输出做对照。独立配置不继承用户启动脚本、设备或全部效果库。
 - Windows 原生引擎用合成脉冲实测。Mac、复杂效果链、第三方音源及声卡往返另验。不要把这个入口当作实时控制、分轨或 Cubase 导出。
 
 ## B　CPR / NPR 看起来少了鼓或乐器
@@ -72,7 +86,7 @@
 
 ### 第一次用，先用一个独立目录自测
 
-指定实际可执行文件路径。Windows 示例中的盘符按本机替换，Mac 使用安装包内的 CLI 和 python3。不要把下载的 ZIP 当作 CLI。只有旧版时，先说明需要 1.5.38 或更新的对应程序。
+指定实际可执行文件路径。Windows 示例中的盘符按本机替换，Mac 使用安装包内的 CLI 和 python3。不要把下载的 ZIP 当作 CLI。只有旧版时，先说明需要 1.5.44 或更新的对应程序。
 
 ```text
 python reaper_quickstart.py --cli "D:/Apps/QQ Daddy/QQ Daddy CLI.exe" --demo "D:/Tests/New-RPP"

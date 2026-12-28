@@ -7,7 +7,7 @@ HERE=Path(__file__).resolve().parent
 KIT=HERE/'QQ Daddy Logic.pyz'
 # Set by the private kit builder. Keep the public kit's --demo independent.
 ORIGINAL_ONLY=False
-FIELDS='track_rows track_record_bytes placements_read placement_80 placement_96 skipped_ff high_track_placements high_tracks subtick_fields tempo_origin_tick initial_tempo_extended midi_parts audio_events audio_sources trimmed_regions pure_cc_regions notes_with_cc_regions part_muted zero_velocity cut_notes empty_after_crop unresolved_audio mixed_tracks multiple_alternatives other_0x51'.split()
+FIELDS='track_rows track_record_bytes unplaced_midi_hints unicode_media_resolved placements_read placement_80 placement_96 skipped_ff high_track_placements high_tracks subtick_fields tempo_origin_tick initial_tempo_extended midi_parts audio_events audio_sources trimmed_regions pure_cc_regions notes_with_cc_regions part_muted zero_velocity cut_notes empty_after_crop unresolved_audio mixed_tracks multiple_alternatives other_0x51'.split()
 FIELDS+=[prefix+'_'+k for prefix in ('visible','half_tick','outside','muted','raw') for k in ('note','cc','program','pitch_bend')]
 KINDS='track region note cc program pitch_bend audio_region tempo meter'.split()
 def aggregate(obj,names):
@@ -222,7 +222,15 @@ def compare_target(src,source_hash,path,cli,prior):
             offset+=len(batch)
             if r['next_offset']!=(None if offset==total else offset):raise ValueError('Incomplete page')
             yield from batch
-    data=lt.compare(src,source_hash,path,info,pages)
+    def fetch_parts():
+        try:r=query(op='midi_parts')
+        except subprocess.CalledProcessError:return None
+        if r['version']!=version:raise ValueError('CLI changed during comparison')
+        return r
+    review=old.get('logic_transfer',{}).get('host_review',{})
+    ranges=review.get('folder_ranges',[])
+    binding=dict(source_sha256=source_hash,ranges=ranges) if ranges else None
+    data=lt.compare(src,source_hash,path,info,pages,fetch_parts,binding)
     return dict(data,reader_cli_version=version,both_fingerprints_matched=True)
 
 
@@ -237,8 +245,8 @@ def target_notes(report):
               'invalid_pair':'源或目标的比对依据不完整，已跳过。',
               'read_error':'目标核对未完成。请检查源、目标及本机 CLI，保留原件。',
               'timeout':'目标核对超时。建议使用新版桌面 CLI 的 logic.verify_transfer。',
-              'layout_mismatch':'轨道数或类型顺序不一致，已停止对位。请检查导出版本。',
-              'differences':'发现已识别事件、音频位置、速度或拍号差异。',
+              'layout_mismatch':'轨道数、类型、顺序或文件夹层级不一致，已停止对位。请核对本次转换记录与堆栈范围。',
+              'differences':'发现轨名、MIDI 片段或事件、音频、速度或拍号差异。',
               'events_match':'已核对的事件一致。',
               'limited_match':'已核对的事件一致，仍有精度、解析范围或轨道结构限制。'}
     lines=header+[messages[status]]
@@ -248,15 +256,34 @@ def target_notes(report):
         row=report['midi'][kind]
         lines.append(f"| {title} | {row['source']} | {row['target']} | {row['matched']} |")
     lines.append('')
-    for name,key in [('音频片段时间、源偏移、长度与静音','audio_geometry_match'),
+    for name,key in [('逐行轨道名称','track_names_match'),('音频片段时间、源偏移、长度与静音','audio_geometry_match'),
                      ('速度图','tempo_match'),('拍号','meter_match')]:
-        lines.append('- '+name+('一致' if report[key] else '有差异'))
+        lines.append('- '+name+('未能完整核对' if report[key] is None else '一致' if report[key] else '有差异'))
+    parts=report['midi_parts']
+    if parts['status']=='unavailable':
+        lines.append('- 未能完整读取目标 MIDI 片段，无法确认静音和边界。')
+    elif parts['source'] or parts['target']:
+        lines.append(f"- MIDI 片段的起点、长度、偏移、静音及事件数相符 {parts['matched']} 个，预期写出 {parts['source']} 个，实际读到 {parts['target']} 个。")
+        lines.append('- 片段内事件及归属'+('已核对相符。' if report['midi_part_events_verified'] else '未全部通过，请查看差异。'))
+    if parts.get('channel_selector_unchecked_rows'):
+        lines.append('- MIDI 输出通道选择未核实的行号为 '+'、'.join(map(str,parts['channel_selector_unchecked_rows'][:40]))+'。')
+    muted=report.get('host_review',{}).get('all_audio_regions_muted_rows',[])
+    if muted:
+        lines.append('- 源端音频区域全部静音的行号为 '+'、'.join(map(str,muted[:40]))+'。保留原静音。')
+    lines.append('- 另查 MIDI 轨的乐器分配、输出总线和监听。文件读回不能确认设备已接通。')
+    pcm=report['pcm']
+    if pcm['placements']:
+        lines.append(f"- 按音频区域核对引用的整份 PCM，匹配 {pcm['matched']}，内容或规格不同 {pcm['different']}，无法核对 {pcm['unavailable']}。")
+        if pcm['unchecked_rows']:
+            lines.append('- 无法核对的音频行号为 '+'、'.join(map(str,pcm['unchecked_rows'][:40]))+'。请核实原目录内的 Audio 文件夹和源工程包，勿移动或重新链接。')
     if report.get('no_region_rows'):
-        lines.append(f"- 源端有 {report['no_region_rows']} 行未识别到区域，目标中有 {report['placeholder_rows_without_events']} 条对应的 MIDI 占位轨未读到受检事件。不能据此判定原轨用途。")
+        if report.get('folder_layout_verified'):
+            lines.append(f"- 已按转换记录核对 {len(report['host_review']['folder_ranges'])} 个普通文件夹的层级，未验证源端混音路由。")
+        lines.append(f"- 源端有 {report['no_region_rows']} 行未识别到区域，目标中有 {report['placeholder_rows_without_events']} 条对应的 MIDI 占位轨未读到受检事件，{report['placeholder_names_matched']} 行名称相符。不能据此判定原轨用途。")
     if report['different_rows']:
         ids=[str(x['row']) for x in report['different_rows']]
         lines.append('- 差异所在源编排行号为 '+'、'.join(ids[:40])+('…' if len(ids)>40 else '')+'。具体类别见 different_rows。')
-    lines+=['','按源轨顺序核对，位置换算为 960 PPQ。音频时间容差 0.05 毫秒。未核对音频内容、MIDI 片段静音、子拍残差、音色、堆栈、自动化或宿主回放。']
+    lines+=['','按源轨顺序核对，位置换算为 960 PPQ。音频时间差须小于源采样率下的半个采样。零力度音符按目标静音片段、占位力度 1 核对。未核对子拍残差、音色、堆栈、自动化或宿主回放。']
     return lines
 
 
@@ -414,8 +441,15 @@ def check(pkg,demo=False,cli=None,previous=None,target=None):
                      and data['tracks']==305 and data['verified_counts']==dict(note=8006,cc=15622,program=2,audio=100)
                      and not data['host_open_verified'] and data['logic_diagnostics']==s['logic_diagnostics']
                      and data['partial'] and data['logic_transfer']['partial_reasons']==dict(
-                         skipped_ff=5,subtick_fields=61,zero_velocity=58)):raise RuntimeError('transfer mismatch')
+                         skipped_ff=5,subtick_fields=61,zero_velocity=58,placeholder_rows=268)):raise RuntimeError('transfer mismatch')
+                pair=native(dict(op='logic.verify_transfer',target=data['project'],
+                                 source_sha256=before,target_sha256=data['output_sha256']))['result']
+                if not (pair['status']=='limited_match' and pair['pcm_verified'] and
+                        pair['pcm']['matched']==100 and pair['midi_part_events_verified'] and
+                        pair['midi_part_mute_verified'] and not pair['different_rows']):
+                    raise RuntimeError('paired verification mismatch')
                 result[fmt+'_file_check']=True
+                result[fmt+'_placement_check']=dict(pcm=100,parts=pair['midi_parts']['matched'],midi_part_mute=True)
     except Exception as e:
         if demo:raise
         result.update(read_ok=False,read_error=diagnostic(e))
@@ -482,7 +516,7 @@ def main():
     if not KIT.is_file():parser.error('Place this script beside QQ Daddy Logic.pyz')
     sys.path.insert(0,str(KIT))
     with zipfile.ZipFile(KIT) as z:version=json.loads(z.read('tools.json'))['version']
-    if version!='1.5.38':parser.error('Use logic_recheck.py and QQ Daddy Logic.pyz from the same 1.5.38 ZIP')
+    if version!='1.5.44':parser.error('Use logic_recheck.py and QQ Daddy Logic.pyz from the same 1.5.44 ZIP')
     if opts.demo:
         if opts.previous:parser.error('--previous needs --logic')
         try:
@@ -673,6 +707,8 @@ def fixture(parent,variant='field'):
     pd.records[:]=[r for r in rr if r not in sel]+extra
     raw=bytearray(pd.serialize());raw[4:6]=b'\xd1\x09'
     (dest/lp.DATA).write_bytes(raw)
+    (dest/lp.DATA).with_name('MetaData.plist').write_bytes(plistlib.dumps(dict(NumberOfTracks=305,
+        AudioFiles=['Audio Files/Pulse%02d'%n+('.aif' if n==22 else '.wav') for n in range(23)])))
     return dest
 
 if __name__=='__main__':main()

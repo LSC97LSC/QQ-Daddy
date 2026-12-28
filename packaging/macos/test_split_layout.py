@@ -23,8 +23,8 @@ def test_layout(temp,arch):
         p=res/rel
         p.parent.mkdir(exist_ok=True,parents=True)
         p.write_bytes(rel.encode())
-    (res.parent/'Info.plist').write_bytes(plistlib.dumps(dict(CFBundleShortVersionString='1.5.38')))
-    pkg=work/('QQ-Daddy-1.5.38-macOS-'+arch+'-personal.pkg')
+    (res.parent/'Info.plist').write_bytes(plistlib.dumps(dict(CFBundleShortVersionString='1.5.44')))
+    pkg=work/('QQ-Daddy-1.5.44-macOS-'+arch+'-personal.pkg')
     receipts={}
     def command(*args):
         if 'codesign' in args[0]:

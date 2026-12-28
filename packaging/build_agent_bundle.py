@@ -102,7 +102,7 @@ def logic_app(index):
             archive.writestr(item,b)
         add('__main__.py',(HERE/'logic_portable.py').read_bytes())
         add('tools.json',json.dumps(dict(version=index['version'],tools=tools)).encode())
-        for file in ['logic_project.py','logic_import.py','logic_reader.py','logic_au.py','logic_controls.py','logic_audit.py','logic_target.py',LOGIC_LICENSE]:
+        for file in ['logic_project.py','logic_import.py','logic_reader.py','logic_au.py','logic_controls.py','logic_audit.py','logic_target.py','logic_media.py',LOGIC_LICENSE]:
             add(file,(app/file).read_bytes())
         for pkg,folder in [('logicx','data'),('daw2logic','fixtures')]:
             paths = list((app/pkg).glob('*.py'))+list((app/pkg/folder).rglob('*'))
@@ -238,6 +238,15 @@ def build(cli, lite):
         report='result.media_check', policy='preserve_saved_references',
         counts=['processed_clips', 'commands', 'embedded_paths'], use_sibling_copy=True,
         does_not_verify=['media_files', 'host_playback'], unsupported='stop_without_output')
+    index['track_registry'] = dict(
+        since='1.5.39', guide=existing, operation='arrange_tracks', when='adding_tracks',
+        report='result.registry_check', fields=['existing','added','total','auxiliary','references_verified'],
+        unsupported='stop_without_output', does_not_verify=['media_files','host_playback'])
+    index['new_audio_mixer'] = dict(
+        since='1.5.40', guide=existing, operation='arrange_tracks', when='adding_audio_tracks',
+        report='result.mixer_check', fields=['tracks','unity_value','unity_source','fader_db',
+        'input_bus','output_bus','saved_fields_verified','host_verified'],
+        check_after_host_save=['channel_level','input_source','output_destination','sidechains'])
     index['saved_project_workflow'] = dict(
         guide=existing, default='offline_cli', entry='python saved_cpr.py "Mix.cpr" --out "Inventory01"',
         cli_read=['summary', 'track_tree', 'query', 'gaps'], cli_copy=['apply', 'rename_tracks', 'add_cc', 'arrange_tracks'],
@@ -429,6 +438,17 @@ def build(cli, lite):
     saved_topic='16-REAPER 渲染与 Cubase Pattern.md'
     if not any(t['name']=='reaper_render' for t in index['mcp']['tools']):
         raise ValueError('Use a CLI with saved RPP render support')
+    reaper_guide='20-REAPER实时控制.md'
+    live_tools=['host_status','reaper_live_setup','reaper_live_read','reaper_live_set',
+                'reaper_live_add_fx','reaper_live_undo','reaper_live_close']
+    live_host=next((h for h in index['mcp']['hosts'] if h['host']=='REAPER'),None)
+    if not live_host or not set(live_tools)<=set(live_host['tools']):
+        raise ValueError('Use the same edition CLI with REAPER Live support')
+    index['reaper_live']=dict(guide=reaper_guide,host='REAPER',tools=live_tools,
+        protocol='opt-in local Lua action',live_host=True,automatic_save=False,requires_live_action=True,
+        first='host_status',views=['tracks','transport','catalog','fx','parameters'],
+        guard='Latest page, same session. Targets expire after 90 s. No automatic retries.',
+        scope='Active project. Saved RPP edits and saved master render stay separate.')
     index['reaper_edit']=dict(guide=saved_topic,entry='C / D',script='reaper_quickstart.py',
         cli=['reaper.create','summary','query','gaps','apply','reaper.events','reaper.fx'],
         mcp_saved=['project_summary','project_query','project_apply_copy'],
@@ -440,6 +460,9 @@ def build(cli, lite):
     index['reaper_render']=dict(guide=saved_topic,cli='reaper.render',mcp='reaper_render',
         actions=['check','render'],source='saved local .rpp',requires_installed_host=True,
         live_host=False,output='new PCM_24 stereo WAV',range_unit='seconds',
+        extension_block=dict(since='1.5.43',optional=True,accepted=['empty','osara_peakwatcher_default'],
+            scope='One top-level EXTENSIONS, empty or two default WATCHER NONE rows in OSARA_PEAKWATCHER.',
+            unsupported='Stop and report. Keep extension data intact. Export a new file in REAPER.'),
         render_requires=['source','destination','source_sha256','trusted'],verify=['rendered','verification.file_verified','verification.frames'])
     index['cubase_patterns']=dict(guide=saved_topic,cli=['summary','query','midi_parts','diagnose_project'],
         kind='pattern',steps_decoded=False,ppq=480,read_only=True,loss_count='patterns_skipped',
@@ -454,10 +477,18 @@ def build(cli, lite):
         summary_checks=['parse_status','transfer_ready','gap_count','logic_arrangement','logic_diagnostics','warnings'],
         transfer_cli_only=['cpr','npr'],native_roundtrip=['note','cc','pitch_bend'],controls_only_tracks=True,
         mixed_events_editable=False,track_lookup='query kind=track by arrange_row or track_id, not name alone',
-        verify_existing=dict(op='logic.verify_transfer',fields=['source','target','source_sha256','target_sha256'],
+        confirmed_folders=dict(option='logic_stacks',since='1.5.44',ops=['transfer','logic.verify_transfer'],
+            formats=['cpr','npr'],desktop_cli_only=True,fields=['source_sha256','ranges'],
+            ranges='Confirmed 1-based header_row and inclusive last_row. Never infer membership.',
+            review='logic_transfer.host_review',routing=False,default='flat placeholders'),
+        verify_existing=dict(op='logic.verify_transfer',fields=['source','target','source_sha256','target_sha256','logic_stacks'],
                              read_only=True,requires='d109 and an existing CPR/NPR',desktop='1.5.37+',
                              kit='--logic PATH --previous JSON --target CPR_OR_NPR --cli CLI --out OUT',
-                             legacy_target_cli='1.5.32+',guide=logic_guide),
+                             legacy_target_cli='1.5.32+',guide=logic_guide,
+                             extended_since='1.5.41',legacy_reads=['summary','query','midi_parts'],
+                             checks=['track_names_match','midi_parts','midi_part_mute_verified','midi_part_events_verified',
+                                     'pcm_verified','pcm','audio_geometry_match','tempo_match','meter_match','different_rows','folder_layout_verified','host_review'],
+                             exclusions=['plugin_restore','stack_hierarchy','subtick_residual','track_automation','host_playback']),
         compare_prior='logic_recheck.py --logic PATH --previous JSON --out OUT',
         transfer_scope='logic_transfer.counts and partial_reasons for d109 to CPR/NPR',host_open_verified=False,automatic_au_transfer=False)
     exchange_guide='17-工程迁徙与实时控制.md'
@@ -468,6 +499,7 @@ def build(cli, lite):
         studio_live=dict(hosts=['Studio One','Fender Studio Pro'],tools=['host_status','studio_transport','studio_channel'],
                          protocol='Mackie Control',verification='simulated feedback only',max_channels=8,requires_user_confirmation=True))
     extras = {**song_bundle.entries(index),
+              reaper_guide:(HERE.parent/'Manuals'/reaper_guide).read_bytes(),
               exchange_guide:(HERE.parent/'Manuals'/exchange_guide).read_bytes(),
               logic_guide:(HERE.parent/'Manuals'/logic_guide).read_bytes(),
               'logic_recheck.py':(HERE/'logic_recheck.py').read_bytes(),
@@ -536,9 +568,12 @@ def build(cli, lite):
                INDEX: json.dumps(index, ensure_ascii=False, indent=2).encode("utf8"),
                **keep, SAMPLE: fixture(), LOGIC_APP: portable, LOGIC_CREATE: logic_example(),
                LOGIC_LICENSE: (HERE.parent/'App'/LOGIC_LICENSE).read_bytes()}
+    for page in ('00-先读我.md', AGENT_GUIDE_FILENAME, existing, cpr_topic):
+        if not all(key in entries[page] for key in (b'registry_check', b'mixer_check')):
+            raise ValueError('Missing track registry guidance in ' + page)
     for page in ('00-先读我.md',AGENT_GUIDE_FILENAME):
         if not all(term in entries[page].decode('utf8') for term in
-                   (saved_topic.replace(' ','%20'),'reaper.render','reaper_render','kind=pattern','patterns_skipped')):
+                   (saved_topic.replace(' ','%20'),'reaper.render','reaper_render','EXTENSIONS','OSARA','kind=pattern','patterns_skipped')):
             raise ValueError('Missing saved native project instructions in '+page)
         if '('+logic_guide+')' not in entries[page].decode('utf8'):
             raise ValueError('Missing Logic readback guide in '+page)

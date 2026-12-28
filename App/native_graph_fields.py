@@ -77,7 +77,10 @@ def _root(g,p,end):
     p=g.object(p+26,end,expected=('MTrackList',))
     p=_properties(g,p,end)+6
     for typ in ('FNPath','PPool','MMarkerTrackEvent','MTempoTrackEvent','MSignatureTrackEvent','MAutoFadeSetting'):
+        start=p
         p=g.object(p,end,expected=(typ,),nullable=typ=='MMarkerTrackEvent')
+        if typ=='MMarkerTrackEvent' and g.uint(start,g.width,end):
+            g.registry_marker=g._entries[g._owner][-1][2]
     registry_start=p
     count=g.uint(p,2,end)
     p+=2
@@ -121,8 +124,12 @@ def _node_list(g,kind,p,end):
     p=_domain(g,g.text_end(p,end),end)
     if kind in ('MTrackList','MAutomationNode'):
         p+=2
+    if kind=='MAutomationNode':
+        first=len(g._entries[g._owner])
     p=_list(g,p,end)
     if kind=='MAutomationNode':
+        # Keep the typed list separate from the optional trailer reference.
+        g.automation_ranges[g._owner]=(first,len(g._entries[g._owner]))
         p=g.object(p,end,nullable=True)
         p+=2
     need(p==end,'Unrecognized list node trailer')

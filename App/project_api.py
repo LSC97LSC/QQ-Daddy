@@ -302,7 +302,7 @@ def transfer_project(q):
     from app import transfer
 
     bool_options = ('bake_fades', 'static_only', 'presets_only')
-    fields = {'op', 'source', 'format', 'output_dir', 'reuse_media_map', 'song_template', 'song_template_sha256', 'song_source_sha256','als_template','als_template_sha256','als_source_sha256', *bool_options}
+    fields = {'op', 'source', 'format', 'output_dir', 'reuse_media_map', 'song_template', 'song_template_sha256', 'song_source_sha256','als_template','als_template_sha256','als_source_sha256','logic_stacks', *bool_options}
     extra = q.keys() - fields
     if extra:
         raise ValueError('Unknown transfer field: ' + ', '.join(sorted(extra)))
@@ -316,13 +316,16 @@ def transfer_project(q):
         if field in q and type(q[field]) is not bool:
             raise ValueError('Expected a boolean for ' + field)
 
+    if 'logic_stacks' in q and type(q['logic_stacks']) is not dict:
+        raise ValueError('logic_stacks requires a source fingerprint and confirmed ranges')
     source = Path(q['source']).resolve(strict=True)
     report = transfer(source, q.get('output_dir', source.parent), q['format'],
                       log=lambda message: None, bake_fades=q.get('bake_fades', False),
                       static_only=q.get('static_only', True), reuse_file=q.get('reuse_media_map'),
                       load_plugins=not q.get('presets_only', False), song_template=q.get('song_template'),
                       song_template_sha256=q.get('song_template_sha256'), song_source_sha256=q.get('song_source_sha256'),
-                      als_template=q.get('als_template'),als_template_sha256=q.get('als_template_sha256'),als_source_sha256=q.get('als_source_sha256'))
+                      als_template=q.get('als_template'),als_template_sha256=q.get('als_template_sha256'),als_source_sha256=q.get('als_source_sha256'),
+                      logic_stacks=q.get('logic_stacks'))
     return dict(version=VERSION, result=report)
 
 

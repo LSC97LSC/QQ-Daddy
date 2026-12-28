@@ -12,6 +12,8 @@
 
 从 Windows 安装根目录读本指南时，编号专题在 `Manuals` 子目录。若已收到同版本更新的 Agent ZIP，先解压，按新包内的入口和专题一起核对。
 
+用 `arrange_tracks` 新增轨道时，按[第 04 篇](04-已有工程离线操作.md#新增轨道时核对登记表)检查 `registry_check`。新增音频轨还要核对 `mixer_check` 和宿主重开后的推子、输入及输出连接。已登记的事件、自动化等也占编号。被拒写时禁止删登记或绕过检查。
+
 带离线处理的音频片段曾在旧版拒写，先读[第 04 篇的处理历史核对](04-已有工程离线操作.md#有离线处理历史的片段)。检查 `media_check`，分开记录文件引用、实际媒体和宿主重开结果。
 
 **编曲转录音工程、删轨、重排或跨工程移轨，先读[第 04 篇「录音工程整理」](04-已有工程离线操作.md)，再写 CPR。** `arrange_tracks` 要保留已有轨道，省略 ID 不能删轨。先查首个 MIDI Part 携带的共享声明和引用。无法确认时停在只读盘点，保留原件。禁用、隐藏的备份 MIDI 和和弦轨也要逐轨比对原件、写出副本、Cubase 打开后另存的文件。未做宿主验证要明说，发现丢失就停止交付。
@@ -25,11 +27,12 @@
 | 用户想做什么 | 先做这一步 | 做到哪一步才算有结果 |
 |---|---|---|
 | Ableton Live 处理已保存的 .als、片段试听或工程互转 | [第 18 篇 · Live 编排离线处理](18-Ableton%20Live%20编排离线处理.md)。先 summary，再按 track、clip、note 查询。无需实时扩展。als.notes、als.markers、als.preview 或 transfer | 先用 live_arrangement_check.py 自检。新文件回读后核对缺失媒体。设备和最终混音交给 Live |
+| 当前打开的 REAPER 工程、未保存的调音台和效果器 | [第 20 篇 · REAPER 实时控制](20-REAPER实时控制.md)。用 `--daw-mcp` 的 `host_status` 查 REAPER，`reaper_live_read` 确认工程和目标。只在明确要求时修改。 |
 | REAPER 新建工程、写音符、CC、混音、自动化、插件 | [第 16 篇 C、D](16-REAPER%20渲染与%20Cubase%20Pattern.md)。先运行 reaper_quickstart.py。纯文件用 reaper.create、summary、query、apply、reaper.events。装载和调参用 reaper.fx。 | 修改只写新副本，MIDI 是源片段 tick，包络用工程秒。改插件要重载核对并试听。 |
-| 已保存的 REAPER 工程要导出立体声 WAV | [第 16 篇 A](16-REAPER%20渲染与%20Cubase%20Pattern.md)。CLI `reaper.render` 或 MCP `reaper_render`。先 check，核对新路径、来源、时间范围和工程哈希，再 render。需要已安装的 REAPER。 | 核对 verification、实际帧数和首尾听感。独立进程只看保存版。 |
+| 已保存的 REAPER 工程要导出立体声 WAV | [第 16 篇 A](16-REAPER%20渲染与%20Cubase%20Pattern.md)。CLI `reaper.render` 或 MCP `reaper_render`。先 check，核对新路径、来源、时间范围和工程哈希，再 render。允许空 EXTENSIONS 和 OSARA 默认的两条未绑定监听记录。遇到未知块按第 16 篇 A 排查，切勿删块。需要已安装的 REAPER。 | 核对 verification、实际帧数和首尾听感。独立进程只看保存版。 |
 | Cubase 鼓轨、MIDI 轨或乐器轨有 Pattern | [第 16 篇 B](16-REAPER%20渲染与%20Cubase%20Pattern.md)。先看 summary.counts.pattern 和 query 的 kind=pattern，再查 midi_parts。 | 只能读片段位置，不能把 Pattern 算成已展开音符。迁徙检查 patterns_skipped。如需完整演奏，用工程副本转 MIDI 后重查。 |
 | Cubase / Nuendo 编排段落和点标记 | [第 04 篇](04-已有工程离线操作.md)。先查 track_tree、arranger_section、arranger_chain 与 marker。增删或改名点标记用离线 CLI 的 edit_markers。 | 用新文件回读段落、标记与非目标轨。空播放链也能有段落。宿主验证另记。 |
-| Logic 工程读取、Logic 转 Cubase / Nuendo 或 AU 清单 | 先读 [第 19 篇 · Logic 读取与复测](19-Logic原生工程读取与复测.md)。已有 CPR 或 NPR，用 logic.verify_transfer 逐轨核对。旧 CLI 读第 1.2 节，用 logic_recheck.py --target。d109 只读，插件不自动移植。 | 先核对源文件统计，转换后再查目标回读。 |
+| Logic 工程读取、Logic 转 Cubase / Nuendo 或 AU 清单 | 先读 [第 19 篇 · Logic 读取与复测](19-Logic原生工程读取与复测.md)。已有 CPR 或 NPR，用 logic.verify_transfer 核对 MIDI 片段静音、事件归属和 PCM 音频内容。已确认的堆栈范围可用 logic_stacks 转普通文件夹，见第 3.0 节。打开无声查 host_review。旧 CLI 读第 1.2 节，用 logic_recheck.py --target。d109 只读，插件不自动移植。 | 先查差异行，再核对 midi_part_mute_verified、pcm_verified 和可用范围。 |
 | 跨软件迁徙 RPP、Logic、SONG，或实时控制 Studio One / Fender Studio Pro | 先读 [第 17 篇 · 工程迁徙与实时控制](17-工程迁徙与实时控制.md)。迁徙用离线 transfer，查看 partial 和缺项。可用 daw_recheck.py 独立复测。实时先读 host_status，确认控制器、工程及通道组 | 核对音符、CC、弯音和 WAV。Mackie Control 只做过模拟回执测试，超时禁止自动重发。 |
 | Studio One / Fender Studio Pro 改原生 .song，或将 MIDI、CPR、NPR 等文件转成 .song | 读 [第 15 篇 · 原生 SONG](15-Studio%20One%20原生工程.md)。已有工程按目标查 track、tempo、audio、clip 或 note 的 writable。静音用 muted，音频起点与时长用拍，淡化用秒。新建需独立 .song 模板。仅迁徙音符时可用随包 QQ Daddy SONG.pyz。 | 只写副本并逐音回读。文件通过后在宿主另存重开，单独记录结果。 |
 | 在已有乐器轨或 MIDI 轨写音符、复制或移动片段 | 读 [第 14 篇 · 已有轨道写 MIDI 与工程自检](14-Cubase%20MIDI%20片段与诊断.md)。`python cpr_parts.py --source "工程.cpr"` 只读盘点。初次使用可用 `python cpr_parts.py --demo "片段练习"` | 练习得到 2 段、4 个音符、4 个 CC。处理作品时只另存，再回读目标及无关轨道 |
@@ -134,7 +137,7 @@ QQ Daddy 1.4.66 起，完整版和 Lite 都能在 FL Studio 关闭时生成原�
 4. **调用 MCP。** 客户端支持本地 MCP 时，添加 stdio 服务，command 选实际 CLI 路径，args 为 `["--daw-mcp"]`。已配置的服务可以直接用。没有内置 MCP 客户端但能启动本地进程时，下方给出完整的 Python 调用。MCP 使用一条持续连接上的工具名与 arguments，不能把 `render_segment` 当成 CLI 的 op。
 5. **核对工具。** `Agent接口索引.json` 内含本版从程序导出的工具名、必填字段、参数类型、支持的宿主和文件格式。实际执行以本机 `tools/list` 及宿主回执为准。工具缺失先检查命令、版本和连接。用户只要求离线工作时不要启动 DAW、设置 MIDI 或操作鼠标。
 
-当前实时适配包括 Cubase、Nuendo、Bitwig Studio、Ableton Live 和 FL Studio。Cubase 与 Nuendo 14 已验证部分混音与已有插件控制。实时装载空插槽需检查版本和 plugin_manager 回执，15、16 尚待真机验收。其余三款的实验适配有各自范围，详见「各宿主的准备与限制」。读取某种工程格式不能证明实时控制也已接通。
+当前实时适配包括 Cubase、Nuendo、Bitwig Studio、Ableton Live、FL Studio、Studio One、Fender Studio Pro 和 REAPER。[第 20 篇 · REAPER 实时控制](20-REAPER实时控制.md)说明如何复用已有脚本、断开及防止误写。Cubase 与 Nuendo 14 已验证部分混音与已有插件控制。实时装载空插槽需检查版本和 plugin_manager 回执，15、16 尚待真机验收。其余三款的实验适配有各自范围，详见「各宿主的准备与限制」。读取某种工程格式不能证明实时控制也已接通。
 
 **遇到 Kontakt / NOIRE，先分清音乐人要做哪件事。** Lite 和完整版使用相同的下列接口。
 
@@ -220,7 +223,7 @@ ACEP → DAWproject 的淡化有两种交付方式。先询问或依据任务判
 
 ## 编辑 Logic Pro 工程
 
-读取现有 Logic 工程、查 AU 或与 Cubase / Nuendo 双向转换，先读[第 19 篇](19-Logic原生工程读取与复测.md)。1.5.38 的便携工具与桌面版本共用 d109 读取器。只核对源计数时用第 19 篇的 --previous。已有转出的目标工程时，请按该篇第 1.2 节核对两份文件及逐轨内容。遇到 CC 为 0 或占位轨，先读 logic_diagnostics。转入 CPR / NPR 后核对 logic_transfer.counts 与 partial_reasons。识别出 d109 后请勿尝试写回源文件。独立 CC 轨没有音符也要保留。写入 Logic 及返回 CPR / NPR 后，按第 19 篇第 3.1 节分轨核对通道、时刻、数值及 logic_midi。
+读取现有 Logic 工程、查 AU 或与 Cubase / Nuendo 双向转换，先读[第 19 篇](19-Logic原生工程读取与复测.md)。1.5.44 的便携工具与桌面版本共用 d109 读取器。只核对源计数时用第 19 篇的 --previous。已有转出的目标工程时，请按该篇第 1.2 节核对两份文件及逐轨内容。遇到 CC 为 0 或占位轨，先读 logic_diagnostics。转入 CPR / NPR 后核对 logic_transfer.counts 与 partial_reasons。识别出 d109 后请勿尝试写回源文件。独立 CC 轨没有音符也要保留。写入 Logic 及返回 CPR / NPR 后，按第 19 篇第 3.1 节分轨核对通道、时刻、数值及 logic_midi。
 
 用户给了已保存的 `.logicx` 时，直接读取整个工程包。在 Mac 上 Finder 把它显示为一个文件，在 Windows 上通常显示为文件夹。要传入以 .logicx 结尾的绝对路径，包内应有 `Alternatives/000/ProjectData`。不要只复制 ProjectData。只改工程副本，原件保持不动。操作前让正在写盘的工程保存完成，核对正确版本与可用空间。目标父目录应存在，目标 .logicx 此前不能存在。外置音频仍需能访问原路径。
 
@@ -982,6 +985,7 @@ with subprocess.Popen([str(exe), "--daw-mcp"], stdin=subprocess.PIPE,
 
 - Cubase 与 Nuendo 14 使用 MIDI Remote 和双向专用端口。Windows 可复用 loopMIDI，macOS 可用 IAC。它只传命令和回执，音频由监听插件传递。14 实测能操作已有插件，未能实时往空插槽加载任意插件。15.0.20 起按 plugin_manager 实际回执提供实验性 list_slot_plugins 与 load_slot_plugin，目标限于空槽。仅有 accepted 时不可报告成功。15 和 16 尚未真机验收。
 - 新建 CPR 或 NPR 时，CLI 的 create_project 可用已保存的 template_project 与 template_track 载入兼容音源状态。音频轨或只有一个输出且插槽为空的音源模板轨可加 `"inserts":[{"name":"QQ Daddy","cid":"ABCDEF019182FAEB516E676151646164"}]`，效果器还可填绝对 preset 路径指向同 CID 的 .vstpreset。只使用已安装、经用户同意的可信插件。保存后校验文件不能代替宿主载入。不能把这一步称为给正在运行的 14 工程动态插入插件。
+- REAPER 7 现场操作先经 host_status 确认连接。首次由 reaper_live_setup 准备自带 Lua，在 REAPER 的动作列表载入并运行。已有动作直接复用。用 reaper_live_read 读取当前工程，支持推子、声像、静音、独奏、播放和停止，以及轨道效果器追加与公开参数调整。操作后回读，不自动保存。完成后 reaper_live_close 断开。详见[第 20 篇 · REAPER 实时控制](20-REAPER实时控制.md)。
 - Bitwig Studio 与 Ableton Live 用各自的本机扩展，详见随附连接说明。无需另开 Node、Python、loopMIDI。可试读宿主、轨道、音量、静音、独奏和 read_device_controls，写入只开放通道 volume。设备参数只读，Bitwig 仅返回当前远程控制页。FL Studio 试用脚本只映射混音器音量。三者通过模拟协议测试，均待对应 DAW 实机验证。请使用独立测试工程，关闭录音和自动化写入。
 - 逐音、CC 和事件编辑保留原有离线方式。VariAudio、AudioWarp 及插件未公开的私有控件仍无已验证的实时控制。要处理局部时间或音高，按 [07-Cubase AudioWarp 对轨与 VariAudio 修音.md](07-Cubase%20AudioWarp%20对轨与%20VariAudio%20修音.md) 先定位事件，再按权限选择宿主操作或交接。支持 DAWproject 交换文件的产品不能一概列为已实时接入。
 

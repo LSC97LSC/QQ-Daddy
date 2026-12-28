@@ -1,6 +1,8 @@
-# QQ Daddy 1.5.38 · Windows 与 macOS DAW MCP 联调包
+# QQ Daddy 1.5.44 · Windows 与 macOS DAW MCP 联调包
 
-涉及 RPP 双向迁徙、Logic 配速、SONG 模板音频或 Studio One / Fender Studio Pro 实时操作，先读 [第 17 篇 · 工程迁徙与实时控制](17-工程迁徙与实时控制.md)。已保存的文件优先走 CLI。只有用户明确要求控制正在运行的宿主时，才检查专用 MIDI 端口和控制器。
+涉及 RPP 双向迁徙、Logic 配速、SONG 模板音频或 Studio One / Fender Studio Pro 实时操作，先读 [第 17 篇 · 工程迁徙与实时控制](17-工程迁徙与实时控制.md)。已保存的文件优先走 CLI。控制已打开工程时按宿主选择连接方式。
+
+REAPER 7 现场操作先经 host_status 确认连接。首次由 reaper_live_setup 准备自带 Lua，在 REAPER 的动作列表载入并运行。已有动作直接复用。用 reaper_live_read 读取当前工程，支持推子、声像、静音、独奏、播放和停止，以及轨道效果器追加与公开参数调整。操作后回读，不自动保存。完成后 reaper_live_close 断开。无需网络或 MIDI 端口。详见 Agent ZIP [第 20 篇 · REAPER 实时控制](20-REAPER实时控制.md)。
 
 已保存的 REAPER 工程可用 `reaper_render` 调用独立宿主导出主输出。先 check 再 render。无需串接 MIDI 端口。仅查询 Cubase Pattern 位置用 `project_query`，`kind=pattern`。详见 Agent ZIP 第 16 篇。
 

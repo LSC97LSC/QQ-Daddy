@@ -4,6 +4,7 @@ from bisect import bisect_right
 from types import SimpleNamespace
 from collections import Counter
 import logic_project as lp
+import logic_media
 need=lp.need
 from logicx.projectdata import ProjectData, _u32 as u, KART_CHAN, KART_MASTER_CHAN
 
@@ -67,14 +68,18 @@ def pcm_header(path):
                     offset,block=struct.unpack('>II',f.read(8))
                     if offset>n-8 or block:return None
                     payload=n-8-offset
-                else:payload=n
+                    audio_at=start+8+offset
+                else:
+                    payload=n
+                    audio_at=start
             f.seek(start+n+(n%2 if start+n<end else 0))
         else:return None
         if not fmt or not payload or payload%(ch*(bits//8)):return None
         frames=payload//(ch*(bits//8))
         if expected is not None and frames!=expected:return None
         return SimpleNamespace(format=fmt,subtype='FLOAT' if floating else f'PCM_{bits}',
-                               samplerate=rate,channels=ch,frames=frames)
+                               samplerate=rate,channels=ch,frames=frames,data_offset=audio_at,
+                               sample_bytes=bits//8,big_endian=big and tag!=b'sowt')
 
 def extended(raw,pd):
     if raw[4:6]!=b'\xd1\x09':
@@ -161,6 +166,10 @@ def require_output(stats):
 
 def cautions(stats):
     out=[]
+    if stats.get('unicode_media_resolved'):
+        out.append(f"按 Unicode 等价的唯一文件名定位了 {stats['unicode_media_resolved']} 份包内媒体。")
+    if stats.get('metadata',{}).get('status')=='conflict':
+        out.append('Logic 元数据与当前编排的轨数或媒体清单不符。请确认保存版本、区域和媒体。')
     if stats.get('blocked'):
         b=stats['blocked']
         out.append(f"第 {b['ordinal']} 条位置记录 {b['type_hex']} 无法安全确认，仅显示已核实的前段。禁止转出。")
@@ -333,6 +342,8 @@ def _decode(pr,raw,pd):
         if any(x[1]=='cc' for x in data) and any(x[1]=='note' for x in data):stats['notes_with_cc_regions']+=1
         if not data:stats['empty_after_crop']+=1
     media={}
+    media_cache={}
+    name_keys=[]
     used={u(e,44) for _,e,_ in evs if e[0]==36}
     for _,b in getrecs(b'lFuA'):
         idx=u(b,8)>>16
@@ -343,10 +354,10 @@ def _decode(pr,raw,pd):
         need(not any(x in fn for x in '/\\:\0') and fn not in ('.','..'),'Invalid local media reference')
         info=None
         src=None
+        name_keys.append(logic_media.normalized(fn))
         if pr is not None:
-            src=pr/'Media'/'Audio Files'/fn
-            if (src.is_file() and not any(lp.link(x) for x in [src,src.parent,src.parent.parent])
-                    and src.resolve().is_relative_to(pr.resolve())):
+            src=logic_media.packaged_source(pr,fn,media_cache,stats)
+            if src is not None and src.resolve().is_relative_to(pr.resolve()):
                 try:
                     import soundfile as sf
                 except (ImportError,OSError):
@@ -389,6 +400,29 @@ def _decode(pr,raw,pd):
     stats.update(audio_sources=len(used),midi_parts=len(regions),audio_events=sum(len(t['audio']) for t in tracks.values()),
                  tempo_points=len(tempi),meter_points=len(meters),anchor_max_ms=max(anchor_err)*1000)
     need(sum(stats['visible_'+k] for k in ('cc','note','program','pitch_bend'))<=250000,'Oversized Logic arrangement')
+    # A region backlink is not a placement. Report possible unplaced MIDI on
+    # otherwise unresolved rows without inventing playback, CC or hierarchy.
+    placed={r[3] for r in regions}
+    if not stats.get('blocked'):
+        hints=Counter()
+        for cid,b in qe.items():
+            block=qv.get(cid)
+            if (cid in placed or mcount[cid]!=1 or qcount[cid]!=1 or not block or
+                    len(b)<300 or len(block)<68 or b[6]!=23 or block[6]!=23 or
+                    len(block)%16!=4 or not block.endswith(pd.NOTE_QSVE_TAIL)):
+                continue
+            d=(u16(b,52)+1)//2*2-6
+            if len(b)!=339+d or not u(b,120+d):continue
+            backlink=u16(b,272+d)
+            row=65536-backlink
+            # 0xffff can also mean unassigned. Do not infer row 1 from it.
+            if backlink==0xffff or row not in tracks or tracks[row]['parts'] or tracks[row]['audio']:continue
+            if block[43]<128 and block[36]&240 in (144,176,192,224):
+                hints[row]+=1
+        if hints:
+            stats['unplaced_midi_hints']=sum(hints.values())
+            stats['unplaced_midi_rows']=sorted(hints)
+    stats['metadata']=logic_media.metadata(pr,len(tracks),name_keys)
     from logic_audit import classify
     classify(tracks.values(),stats)
     return list(tracks.values()),[(t/2,b) for t,b in timeline],[(x//2,n,d) for x,n,d in meters],dict(stats),media

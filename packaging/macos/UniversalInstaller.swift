@@ -79,7 +79,7 @@ let resources="Contents/Resources"
 let resourceFolder="Install QQ Daddy Resources.app"
 let mainFolder="Install QQ Daddy.app"
 let plugs=["VST3/QQ Daddy.vst3","Components/QQ Daddy.component"]
-let version="1.5.38"
+let version="1.5.44"
 let cver="1.0.0"
 
 final class Installer {

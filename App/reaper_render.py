@@ -6,6 +6,7 @@ to the temporary job. Only a decoded, validated stereo WAV is published.
 import hashlib
 import math
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -107,6 +108,44 @@ def file_ref(arg, parent):
     return path, tail
 
 
+# Only the exact inactive pair observed in saved OSARA projects is covered.
+# Do not interpret active watchers, other extensions or their private data.
+_DEFAULT_WATCHER = 'WATCHER NONE TYPE 0 FOLLOW 0 LEVEL 0 HOLD 0 NOTIFY 1 1'.split()
+
+
+def _extension_block(source, lines):
+    """Consume one top-level EXTENSIONS, retaining its lines in the render copy."""
+    def token():
+        for raw in source:
+            line = raw.removesuffix('\r')
+            lines.append(line)
+            text = line.strip(' \t')
+            if text:
+                need(len(text) <= 1024 and re.fullmatch(r'[ -~\t]+', text),
+                     'Unsupported EXTENSIONS data in RPP')
+                return text
+        raise ValueError('Unclosed EXTENSIONS block in RPP')
+
+    def unexpected(text, context):
+        tag = text.split()[0]
+        label = tag if re.fullmatch(r'<?[A-Za-z][A-Za-z0-9_]{0,63}', tag) else 'unknown record'
+        raise ValueError(f'Unsupported {context} entry in RPP: {label}. Keep the original project and render in REAPER.')
+
+    first = token()
+    if first == '>':
+        return 'empty'
+    if first != '<OSARA_PEAKWATCHER':
+        unexpected(first, 'EXTENSIONS')
+    for _ in range(2):
+        need(token().split() == _DEFAULT_WATCHER,
+             'Unsupported OSARA_PEAKWATCHER in RPP. Expected two default WATCHER NONE entries. Keep OSARA enabled and render in REAPER.')
+    for context in ('OSARA_PEAKWATCHER', 'EXTENSIONS'):
+        end = token()
+        if end != '>':
+            unexpected(end, context)
+    return 'osara_peakwatcher_default'
+
+
 def inspect_rpp(raw, parent):
     # Preserve track, envelope, routing and FX chunks. Never inherit a saved
     # destination, wildcard, secondary output format, stem or normalise option.
@@ -117,7 +156,9 @@ def inspect_rpp(raw, parent):
     closed = False
     data = raw.decode('utf-8-sig')
     need('\x00' not in data and '\r' not in data.replace('\r\n',''),'Invalid RPP text')
-    for line in data.split('\n'):
+    extension = None
+    source = iter(data.split('\n'))
+    for line in source:
         line = line.rstrip('\r')
         tok = line.strip().split(None,1)
         if not tok:
@@ -128,7 +169,20 @@ def inspect_rpp(raw, parent):
         if key.startswith('<'):
             name = key[1:]
             need(name and (level or name=='REAPER_PROJECT'), 'Expected a single REAPER project')
-            if level==1 and name.upper().startswith('RENDER'):
+            tag = name.upper()
+            if tag == 'EXTENSIONS':
+                need(level==1 and extension is None and line.strip(' \t')=='<EXTENSIONS',
+                     'Expected a single top-level EXTENSIONS block without arguments in RPP')
+                lines.append(line)
+                extension = _extension_block(source, lines)
+                continue
+            need(tag != 'OSARA_PEAKWATCHER', 'OSARA_PEAKWATCHER must be inside EXTENSIONS in RPP')
+            # RENDER_QUEUE must be rejected before the generic RENDER* filter.
+            if tag in ('RENDER_QUEUE','REAPER_PROJECT_QUEUE','REAPER_PROJECT_BAY'):
+                raise ValueError(f'Unsupported {tag} block in RPP. Use a standalone project without a queue or project bay.')
+            need(not (tag=='SOURCE' and arg.upper().startswith(('RPP','PROJECT'))),
+                 'Unsupported subproject SOURCE in RPP. Render subprojects in REAPER first.')
+            if level==1 and tag.startswith('RENDER'):
                 skip = level+1
             stack.append(name)
             if skip:
@@ -139,9 +193,6 @@ def inspect_rpp(raw, parent):
                 item = {}
             if name in FX:
                 plugins.add(name)
-            need(name not in ('EXTENSIONS','REAPER_PROJECT_BAY','RENDER_QUEUE','REAPER_PROJECT_QUEUE')
-                 and not (name=='SOURCE' and arg.upper().startswith(('RPP','PROJECT'))),
-                 'Unsupported extension, project queue or subproject in RPP')
         elif key=='>':
             need(level and not arg,'Malformed RPP block close')
             name = stack.pop()
@@ -159,6 +210,8 @@ def inspect_rpp(raw, parent):
             raise ValueError('Expected a REAPER project header')
         elif skip:
             continue
+        elif key.upper() in ('EXTENSIONS','OSARA_PEAKWATCHER','RENDER_QUEUE','REAPER_PROJECT_QUEUE','REAPER_PROJECT_BAY'):
+            raise ValueError(f'Unsupported or malformed {key.upper()} entry in RPP')
         elif level==1 and key.upper().startswith('RENDER'):
             continue
         elif level==1 and key=='SAMPLERATE':
@@ -178,7 +231,10 @@ def inspect_rpp(raw, parent):
             item[key] = value
         lines.append(line)
     need(closed and not stack and tracks and items and math.isfinite(end), 'Missing tracks/items or incomplete RPP')
-    return lines,files,plugins,missing,dict(tracks=tracks,items=items,project_rate=rate,item_end=end)
+    meta = dict(tracks=tracks,items=items,project_rate=rate,item_end=end)
+    if extension is not None:
+        meta['extension_block'] = extension
+    return lines,files,plugins,missing,meta
 
 
 def make_copy(lines, folder, a, b, rate):

@@ -1,14 +1,14 @@
 # 19　Logic Pro 工程读取与迁徙
 
-适用 QQ Daddy 1.5.38 完整版和 Lite。先分清用户想查源工程、生成新工程，还是只想把诊断报告交给开发者。合成复测不用作品。处理真实作品先确认已保存的源文件，离线读取不需要打开 Logic、配置 MIDI Remote 或操作鼠标。
+适用 QQ Daddy 1.5.44 完整版和 Lite。先分清用户想查源工程、生成新工程，还是只想把诊断报告交给开发者。合成复测不用作品。处理真实作品先确认已保存的源文件，离线读取不需要打开 Logic、配置 MIDI Remote 或操作鼠标。
 
 | 用户的目标 | 第一步 | 结束条件 |
 |---|---|---|
 | 从 CPR 或 NPR 转入 Logic | 读第 3.1 节，用同版桌面 CLI | 分轨核对音符、CC 和弯音，别漏纯控制轨 |
-| 对比上次的 CPR / NPR | 读第 1.2 节，用 logic.verify_transfer 或旧 CLI 加专用脚本 | 逐轨查事件、音频位置、速度和拍号 |
+| 对比上次的 CPR / NPR | 读第 1.2 节，用 logic.verify_transfer 或旧 CLI 加专用脚本 | 逐轨查片段静音、事件归属、音频内容、速度和拍号 |
 | 只复测一份工程 | 按第一节运行 logic_recheck.py | 把结果 ZIP 交还本机用户，停止 |
 | 看轨道、音符、控制器或音频 | 按第二节读 summary，再用 query | 说明读到了什么、哪里不完整 |
-| 转 Cubase 或 Nuendo | 用 1.5.38 桌面版 CLI，完成第二节再按第三节转出 | 新目录、事件核对和宿主验证情况 |
+| 转 Cubase 或 Nuendo | 用 1.5.44 桌面版 CLI，完成第二节再按第三节转出 | 新目录、事件核对和宿主验证情况 |
 | 问插件能否一起迁移 | 按第四节查 au | 给出待核对项，不自动套用状态 |
 
 ## 1　只读复测
@@ -48,7 +48,7 @@ python3 -I -S -B logic_recheck.py --logic "/绝对路径/原工程.logicx" --pre
 
 如果要确认某个音符或弯音是否迁到正确的位置，请同时核对源编排和上次输出的 CPR 或 NPR。先和用户确认两份文件是对应的原件。下列检查只读文件，不会新建工程。支持能完整定位目标的 d109 编排及对应的 QQ Daddy 原始转出结构。
 
-**已安装 1.5.38 的桌面 CLI** 可以直接运行 `--project-api`，传入以下 JSON。路径要换成实际绝对路径。只检查用户指定的这一对文件时可以省略两个指纹字段。要核对上一次转出，必须把原转换结果中的 source_sha256 和 output_sha256 分别填入请求里的 source_sha256 和 target_sha256，并检查返回的 both_hashes_supplied。
+**已安装 1.5.44 的桌面 CLI** 可以直接运行 `--project-api`，传入以下 JSON。路径要换成实际绝对路径。只检查用户指定的这一对文件时可以省略两个指纹字段。要核对上一次转出，必须把原转换结果中的 source_sha256 和 output_sha256 分别填入请求里的 source_sha256 和 target_sha256，并检查返回的 both_hashes_supplied。
 
 ~~~json
 {"op":"logic.verify_transfer","source":"/实际路径/原工程.logicx","target":"/实际路径/Project.cpr"}
@@ -65,10 +65,15 @@ python3 -I -S -B logic_recheck.py --logic "/实际路径/原工程.logicx" --pre
 | status | 该怎么做 |
 |---|---|
 | events_match | 说明受检事件逐轨一致。记录 MIDI 数、音频区域、速度和拍号核对结果。 |
-| limited_match | 说明已识别部分一致，同时列出来源的堆栈、解析或精度限制。 |
+| limited_match | 只报告实际核过的部分，列出未核实的音频、片段、元数据、堆栈或精度限制。 |
 | differences | 查 different_rows 的行号和不同字段。另看 tempo_match、meter_match 和 audio_geometry_match。总数不变也可能出现差异。 |
 
-按编排行号匹配同名轨，保留重复事件。按每四分音符 960 刻度对照通道与起点，以及音符的音高、力度和时长，CC 的编号与值，弯音值和程序号。音频核对位置、源偏移、时长与静音，时间容差 0.05 毫秒。这里只核对编排，不核对波形内容、音色、轨道自动化、子拍残差、MIDI 片段静音和宿主回放。no_region_stack_rows 列出未识别到区域且有堆栈提示的行，subtick_rows 标出需要检查子拍精度的行。不要据此删除占位轨。
+**核对已有工程时，按下面四步判断，不能只比事件总数。** 旧版没有的新字段按未核实处理。
+
+1. 先查 track_names_match、placeholder_names_matched 和 no_region_rows。按编排行号、轨道类型和原名逐行匹配，重名轨保留各自的事件。logic_diagnostics.metadata 独立比较 MetaData.plist 的轨数和使用中的媒体文件名。conflict 表示清单有差异，absent 或 unavailable 表示无可用的独立记录。unplaced_midi_rows 只标出带有未放置 MIDI 数据线索的行。未确认实际发声前，不要把它写入或删除占位轨。
+2. 查 midi_parts.status、midi_part_mute_verified 和 midi_part_events_verified。逐个比起点、长度、源偏移、静音、事件数和事件所属片段。用 960 PPQ 核对通道、位置、音高、力度、时长、CC 编号和值、弯音和程序号。零力度音符会单独写成力度 1 的静音片段，核对按这一规则展开。片段相符不代表轨道的静音、独奏和自动化相符。
+3. 查 audio_geometry_match、pcm_verified 和 pcm。音频区域的时间、源偏移与时长差必须小于源采样率下的半个采样，静音必须相同。null 表示缺少必要信息。脚本在本机对比包内 WAV 或 AIFF 与原始转出目录 Audio/Audio-0001.wav 等文件的采样率、声道、位深、帧数和全部采样内容。按区域计数，共用文件复用一次核对结果。different 表示查到差异，unavailable 表示没有核实，见 unchecked_rows。若这一类对象本来就没有，相关布尔值为 false，按不适用处理。
+4. 发现 differences 就按 different_rows 指定的源行号查字段，保留原件，停止交付。即使文件级通过，仍需在目标宿主核对音色、堆栈层级、自动化、路由和回放。subtick_audio_rows 与 subtick_midi_rows 只表示原位置字段有未解释的细分，不能混同于 960 转 480 PPQ 后可精确保留的半刻度。新转换保留原值到本机转换结果的 logic_transfer.unresolved_placement_fields，回传包不含这些值。
 
 ## 2　先核对源文件
 
@@ -89,7 +94,7 @@ python3 -I -S -B logic_recheck.py --logic "/实际路径/原工程.logicx" --pre
 ### 遇到“空轨很多”或“CC 为 0”
 
 1. 读 `logic_diagnostics.scan_complete`。若为 false，直接报告中断位置，`no_region_count` 为 null。只在成功扫描的范围内计数。
-2. 读 `no_region_rows`。这些是源编排中未识别到区域的行号，从 1 开始。转入 CPR 或 NPR 时会保留 MIDI 占位行。查 `query(kind=track)` 的 `values.arrange_row` 和 `content`，把纯控制轨、只有程序切换的轨、带区域却没有可见事件的轨和未发现区域的轨分开。堆栈标记和共用通道只是线索，可以重叠，不能据此删轨。
+2. 读 `no_region_rows`。这些是源编排中未识别到区域的行号，从 1 开始。默认保留 MIDI 占位行。确认堆栈成员后参见第 3.0 节。查 `query(kind=track)` 的 `values.arrange_row` 和 `content`，把纯控制轨、只有程序切换的轨、带区域却没有可见事件的轨和未发现区域的轨分开。堆栈标记和共用通道只是线索，可以重叠，不能据此删轨。
 3. 读 `cc`。raw 是解码出的 CC 总数，in_regions 是区域内的数量，包含静音区域中的 muted，区域外的 outside 不写入。by_controller 只统计区域内的 CC 编号。例子中若 raw 为 4、outside 为 2、muted 为 1，目标文件应读到 2 个 CC，其中 1 个在静音区域。
 4. 看到 `none_detected` 只说“可识别的 MIDI 区域未检出 CC”。`outside_only` 表示发现的 CC 全在区域外，`partial_scan` 表示扫描中断，`unresolved` 表示还存在未解码内容。轨道自动化不属于这里的 MIDI CC。即使找到部分 CC，也要检查 `opaque_records`。
 
@@ -107,9 +112,37 @@ python3 -I -S -B logic_recheck.py --logic "/实际路径/原工程.logicx" --pre
 - 对 d109 → CPR / NPR，先读迁徙说明，再逐项看 `logic_transfer.counts` 中的 in_regions 和 readback。音符、CC、弯音、程序切换和音频区域逐项相符后，仍须列出 `partial_reasons` 中的裁切、跳过、精度变化等具体问题。complete 仅指已识别编排范围内的文件核对通过，不能担保占位轨原先为空或混音相同。
 - readback_verified 只证明文件回读。Logic、Cubase 或 Nuendo 实际打开、播放、重存和听感需单独验证。重点检查首拍、剪口、静音、尾音、音量、路由、堆栈和音源。
 
+### 3.0　先决定是否保留堆栈层级
+
+通常直接转。没有区域的行默认以同名 MIDI 占位保留，转换标记为 partial。这里的 empty_tracks 是未识别到区域的行数，包含有堆栈标记的行。不能据此删轨、合并鼓组、补音符或把编排报为完全还原。
+
+只有确认了堆栈成员才使用以下选项。此功能适用于 1.5.44 起的桌面 CLI 和 d109 编排，完整版、Lite 用法相同。GUI 仍用默认的平铺排列。不要把选项发给实时 MCP 或便携读取器。
+
+1. 在已保存的 Logic 副本确认堆栈已展开、所有成员都能对应到源编排行号。用户正在别的工程工作时不要切换现场。已有可靠的源端核对记录也可以使用，不能按轨名、相邻鼓轨或下一个堆栈推断边界。
+2. 读 summary 的 source_sha256 和 logic_diagnostics.no_region_stack_rows，再按 query 的 arrange_row 逐行对照。行号从 1 开始，包含表头，不计目标宿主额外显示的系统通道。下例假设第 3 行是已核实的表头，成员为第 4 到 8 行。last_row 含末行。用实际绝对路径、指纹和行号替换示例值。
+
+```json
+{"op":"transfer","source":"/work/In.logicx","output_dir":"/work/Out","format":"cpr","logic_stacks":{"source_sha256":"<本次 summary 的源指纹>","ranges":[{"header_row":3,"last_row":8}]}}
+```
+
+3. 转 Nuendo 把 format 改为 npr。多个堆栈可以并列或完整嵌套。范围交叉、越界、遗漏内部表头、源版本改变、表头有区域、存在共享通道或未放置 MIDI 线索都要先查明。不要绕过拒写。边界不明时保留平铺顺序并报告限制。
+4. 这只把已确认的表头替换为普通文件夹，保持行数和成员顺序。不会创建求和总线、重建多输出、自动挂载音源或指定硬件端口。核对 result.logic_transfer.host_review.folder_ranges 与 placeholder_rows。复核时原样带上本次的 logic_stacks 和源、目标指纹。
+
+```json
+{"op":"logic.verify_transfer","source":"/work/In.logicx","target":"/work/Out/实际新目录/Project.cpr","source_sha256":"<本次 summary 的源指纹>","target_sha256":"<转换返回的 output_sha256>","logic_stacks":{"source_sha256":"<本次 summary 的源指纹>","ranges":[{"header_row":3,"last_row":8}]}}
+```
+
+5. 先看 status。layout_mismatch 要查是否漏传范围，再查 different_track_types 或 different_folder_rows。folder_layout_verified=true 表示目标层级符合所给范围。limited_match 仍须列出限制。核对文件夹以外的音符、CC、弯音、片段及 PCM。目标工程和同级 Audio 目录一起保留。
+
+### 能打开但听不到时
+
+- 先查看迁徙说明和 host_review。all_audio_regions_muted_rows 表示这一行全部音频区域原来就静音。轨道按钮可以没亮。不要替用户解静音或移动片段填空。
+- midi_rows 按源行列出事件通道和未静音区域的有效音符数。检查 different_rows 的 midi_output_selector 和 midi_parts.channel_selector_unchecked_rows。通道选择、是否分配乐器、声音能否送出要分别核实。纯控制轨可以没有音符。
+- 授权后在副本核对音源、MIDI 输出、音频输出总线、实际设备及启用的 Control Room。保存后重开核对层级，再试听同一段。没有宿主证据时把播放标成未验证，明确哪些行仍需查明。
+
 ## 3.1　Cubase 或 Nuendo 转 Logic，再转回去
 
-用 1.5.38 桌面 CLI 的 `--project-api -`，逐条发送 JSON。把示例路径换成本机绝对路径。只处理已保存的副本，不需要接通实时 MIDI。仅做合成自检时见第一节。
+用 1.5.44 桌面 CLI 的 `--project-api -`，逐条发送 JSON。把示例路径换成本机绝对路径。只处理已保存的副本，不需要接通实时 MIDI。仅做合成自检时见第一节。
 
 1. 先查询原件。分别把 kind 换为 note、cc、pitch_bend，按 next_offset 翻完。按轨道 ID 或来源索引记录总数、通道和位置。同名轨要分开记，整条轨没有音符也可能有表情、踏板或弯音。
 2. 核对文件未变，保存第一步的 source_sha256，完成后与 result.source_sha256 比较。transfer 不接受 source_sha256 入参。目标目录放到工程包外。读返回值 result.project，路径不能凭文件名推测。

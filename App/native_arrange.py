@@ -122,24 +122,94 @@ def next_id(used, start):
     return start
 
 
-def mixer_routes(a):
+def _field(owner, name):
+    field = owner.find("*[@name='" + name + "']") if owner is not None else None
+    return field.get('value') if field is not None else None
+
+
+def _level(attrs):
+    volume = attrs.find("member[@name='Volume']")
+    value, anchor = _field(volume, 'Value'), _field(volume, 'AnchorValue')
+    if value is None or anchor is None:
+        return None
+    return float(value), float(anchor)
+
+
+def _project_unity(a, tree, channels):
+    """Use a saved unity pair, never a dB offset or an uncalibrated fader law."""
+    levels = [_level(channel) for channel in channels]
+    values = {v[0] for v in levels if v is not None and v[1] == 0}
+    source = 'mixer'
+    if not values:
+        # The input/output faders can both be trimmed. Only use direct audio
+        # device records as witnesses, never sends, automation or effect slots.
+        from native_mixer import _trackinfo
+        source = 'audio_tracks'
+        for item in tree.by_body.values():
+            if item.kind != 'audio':
+                continue
+            attrs = _trackinfo(a.archive, *item.row[2:4])[1]
+            level = _level(attrs)
+            if level is not None and level[1] == 0:
+                values.add(level[0])
+    need(len(values) == 1 and next(iter(values)) in (24517, 25856),
+         'Cannot verify a unique supported 0 dB fader value for this project')
+    return int(values.pop()), source
+
+
+def mixer_routes(a, tree):
     root, *_ = _devices(a.mapping)
     mixer = root.find("member[@name='VST Mixer']")
     need(mixer is not None, 'Cannot find the saved mixer')
-    def buses(group):
-        return [int(x.get('value')) for x in mixer.findall(
-            "list[@name='" + group + "']/item/member[@name='OwnInputBus']/int[@name='Bus UID']")]
-    outputs = buses('Output Channels')
-    named = [bus.find("int[@name='Bus UID']") for bus in mixer.findall(
-        "list[@name='Output Channels']/item/member[@name='OwnInputBus']")
-        if any(n.get('value') == 'Stereo Out' for n in bus.findall("string[@name='Name']"))]
-    if len(outputs) != 1 and len(named) != 1:
-        raise ValueError('New audio tracks require an unambiguous main output bus')
-    inputs = buses('Input Channels')
-    return outputs[0] if len(outputs) == 1 else int(named[0].get('value')), inputs[0] if len(inputs) == 1 else -1
+    inputs = mixer.findall("list[@name='Input Channels']/item")
+    outputs = mixer.findall("list[@name='Output Channels']/item")
+    buses = [channel.find("member[@name='OwnInputBus']") for channel in outputs]
+    named = [bus for bus in buses if _field(bus, 'Name') == 'Stereo Out']
+    need(len(buses) == 1 or len(named) == 1, 'New audio tracks require an unambiguous main output bus')
+    output = _field(buses[0] if len(buses) == 1 else named[0], 'Bus UID')
+    need(output is not None and int(output) > 0, 'Missing main output bus ID')
+    # The track consumes the input channel's OutputBus, never its hardware
+    # OwnInputBus or a mono child. Keep ambiguous inputs disconnected.
+    source = -1
+    if len(inputs) == 1:
+        bus = inputs[0].find("member[@name='OutputBus']")
+        if bus is not None and _field(bus, 'Bus Type') == '12':
+            layout = [e.get('value') for e in bus.findall(
+                "member[@name='Output Arrangement']/list[@name='Type']/item")]
+            if layout == ['1', '2']:
+                uid = _field(bus, 'Bus UID')
+                own = _field(inputs[0].find("member[@name='OwnInputBus']"), 'Bus UID')
+                need(uid is not None and int(uid) > 0 and int(uid) != int(output)
+                     and (own is None or int(uid) != int(own)), 'Invalid stereo input bus ID')
+                source = int(uid)
+    unity, evidence = _project_unity(a, tree, inputs + outputs)
+    return dict(output=int(output), input=source, unity=unity, evidence=evidence)
 
 
-def add_audio_channel(a, item, duration, score, mixer):
+def verify_new_audio(a, tree, graph, plan):
+    if not plan.mixer:
+        return {}
+    from native_mixer import _trackinfo
+    expected = plan.mixer
+    devices = []
+    for node, uid in expected['audio']:
+        track = tree.by_body[graph.written_sizes[node]+a.width]
+        need(track.kind == 'audio', 'New mixer channel is not on its intended audio track')
+        attrs = _trackinfo(a.archive, *track.row[2:4])[1]
+        need(_level(attrs) == (expected['unity'], 0), 'Saved audio fader differs from project unity')
+        for key, field, value in [('InputBusValue', 'Value', expected['input']),
+                                  ('OutputBusValue', 'Value', expected['output']),
+                                  ('OwnInputBus', 'Bus UID', uid)]:
+            actual = _field(attrs.find("member[@name='" + key + "']"), field)
+            need(actual is not None and int(actual) == value, 'Saved audio routing mismatch: ' + key)
+        devices.append(track.id)
+    return dict(mixer_check=dict(tracks=devices, unity_value=expected['unity'],
+                                 unity_source=expected['evidence'], fader_db=0,
+                                 input_bus=expected['input'], output_bus=expected['output'],
+                                 saved_fields_verified=True, host_verified=False))
+
+
+def add_audio_channel(a, item, duration, score, mixer, tree):
     keys(item, 'type name events muted')
     name = text(item.get('name'))
     muted = item.get('muted', False)
@@ -149,13 +219,14 @@ def add_audio_channel(a, item, duration, score, mixer):
     events = sorted((_audio(e) for e in items), key=lambda e: e['start'])
     need(all(e['start']+e['duration'] <= duration + 1e-7 for e in events),
          'The added audio would exceed the saved project length')
-    channel = track(name, 0, [event(e['path'],e['name'],e['start'],e['duration'],e['offset'],e['enabled'],
-                                    e['fade_in'],e['fade_out']) for e in events], muted=muted)
-    attrs = channel.find("obj[@name='Track Device']/member[@name='DeviceAttributes']")
     if not mixer:
+        mixer.update(mixer_routes(a, tree))
         mixer['runtime'] = field_ids(a.mapping, 'RuntimeID')
         mixer['buses'] = field_ids(a.mapping, 'Bus UID')
-        mixer['output'], mixer['input'] = mixer_routes(a)
+        mixer['audio'] = []
+    channel = track(name, 0, [event(e['path'],e['name'],e['start'],e['duration'],e['offset'],e['enabled'],
+                                    e['fade_in'],e['fade_out']) for e in events], muted=muted, fader=mixer['unity'])
+    attrs = channel.find("obj[@name='Track Device']/member[@name='DeviceAttributes']")
     for n in attrs.iter('int'):
         if n.get('name') == 'RuntimeID':
             n.set('value', str(next_id(mixer['runtime'], int(n.get('value')))))
@@ -164,7 +235,9 @@ def add_audio_channel(a, item, duration, score, mixer):
     attrs.find("member[@name='OutputBusValue']/int[@name='Value']").set('value', str(mixer['output']))
     attrs.find("member[@name='InputBusValue']/int[@name='Value']").set('value', str(mixer['input']))
     val(channel, 'Length', duration)
-    return score.track(channel), dict(type='audio', name=name, muted=muted)
+    node = score.track(channel)
+    mixer['audio'].append((node, int(bus.get('value'))))
+    return node, dict(type='audio', name=name, muted=muted)
 
 
 class Layout:
@@ -226,7 +299,7 @@ class Layout:
                 desc = dict(type='folder', name=name, children=child_desc)
                 self.added.append(obj)
             elif item.get('type') == 'audio':
-                obj, desc = add_audio_channel(self.a, item, self.duration, self.score, self.mixer)
+                obj, desc = add_audio_channel(self.a, item, self.duration, self.score, self.mixer, self.tree)
                 self.added.append(obj)
             else:
                 raise ValueError('Use an existing track ID or a new folder/audio track')
@@ -236,35 +309,101 @@ class Layout:
         return nodes, expected
 
 
-def add_registration(a, graph, tree, added, raw):
-    if not added:
-        return
-    ar, w = a.archive, a.width
-    p, at = graph.track_registry
-    ids, mapped = set(), set()
-    for i in range(p+2, at, 2+w):
-        identifier = ar.uint(i, 2, at)
-        address = ar.uint(i+2, w, at)
-        need(identifier and identifier not in ids and address+w in tree.by_body and address not in mapped,
-             'Unknown or duplicate saved track-ID registry entry')
+def _saved_registry(graph, tree):
+    """Decode only direct references to known, reachable arrangement objects."""
+    lo, end = graph.track_registry
+    w = graph.width
+    count = graph.uint(lo, 2, end)
+    need(end-lo == 2 + count*(2+w), 'Invalid saved track-ID registry length')
+    entries, ids, seen, extra = [], set(), set(), set()
+    for i in range(lo+2, end, 2+w):
+        identifier = graph.uint(i, 2, end)
+        address = graph.uint(i+2, w, end)
+        node = graph.by_size.get(address)
+        need(identifier and identifier not in ids, 'Zero or duplicate saved track-ID registry ID')
+        need(node is not None and 0 < address < lo and node not in seen,
+             'Unknown or duplicate saved track-ID registry reference')
         ids.add(identifier)
-        mapped.add(address)
-    need(len(ids)+len(added) <= 65535, 'Track-ID registry is full')
-    tail = []
-    first = max(ids, default=0)+1
+        seen.add(node)
+        entries.append((identifier, node))
+        if address+w not in tree.by_body:
+            extra.add(node)
+
+    # A host save can register parts and automation in addition to tracks.
+    # A class name alone is insufficient: require the track's own list or
+    # the dedicated MRoot marker field. Never accept pool or plugin objects.
+    auxiliary = {}
+    if extra:
+        for node in extra:
+            auxiliary[node.kind] = auxiliary.get(node.kind, 0) + 1
+        extra.discard(graph.registry_marker)
+        for body in tree.by_body:
+            if not extra:
+                break
+            track = graph.by_body[body]
+            slots = graph._entries.get(track, ())
+            for index, (_, _, child) in enumerate(slots):
+                if child.kind == 'MAutomationNode':
+                    first, last = graph.automation_ranges[child]
+                    expected = 'MAutomationTrackEvent'
+                elif index == 0 and child.kind == 'MListNode':
+                    if track.kind == 'MAudioTrackEvent':
+                        expected = 'MAudioEvent'
+                    elif track.kind in ('MMidiTrackEvent','MInstrumentTrackEvent','MDrumTrackEvent'):
+                        expected = 'MMidiPartEvent'
+                    else:
+                        continue
+                    # The time-domain slots preceding the list can only be clocks.
+                    first, last = 0, len(graph._entries.get(child, ()))
+                else:
+                    continue
+                for slot in range(first, last):
+                    event = graph._entries[child][slot][2]
+                    if event.kind == expected:
+                        extra.discard(event)
+        need(not extra, 'Unsupported or detached saved track-ID registry object: ' +
+             ', '.join(sorted({n.kind for n in extra})))
+    return entries, auxiliary
+
+
+def add_registration(graph, tree, added):
+    if not added:
+        return None
+    entries, auxiliary = _saved_registry(graph, tree)
+    original = len(entries)
+    ids = {identifier for identifier, _ in entries}
+    need(original+len(added) <= 65535, 'Track-ID registry is full')
+    # Reserve every ID, including those of non-track objects. Never renumber.
+    cursor = max(ids, default=0)
     for node in added:
-        if first > 65535:
-            first = 1
-        while first in ids:
-            first += 1
-        ids.add(first)
-        tail.extend((pack('H', first), node))
-        first += 1
-    # Preserve IDs and references already in the file, including nonconsecutive host IDs.
-    entries = []
-    for i in range(p+2, at, 2+w):
-        entries.extend((raw[i:i+2], graph.by_size[ar.uint(i+2, w, at)]))
-    graph.replace_range(p, at, [pack('H', len(ids)), *entries, *tail])
+        cursor = cursor % 65535 + 1
+        while cursor in ids:
+            cursor = cursor % 65535 + 1
+        ids.add(cursor)
+        entries.append((cursor, node))
+    # Serialize object identities, never their former offsets.
+    lo, end = graph.track_registry
+    parts = [pack('H', len(entries))]
+    for identifier, node in entries:
+        parts.extend((pack('H', identifier), node))
+    graph.replace_range(lo, end, parts)
+    return original, entries, auxiliary
+
+
+def verify_registration(graph, check, tree, plan):
+    if plan is None:
+        return {}
+    original, expected, auxiliary = plan
+    saved, found_auxiliary = _saved_registry(check, tree)
+    need(len(saved) == len(expected) and auxiliary == found_auxiliary,
+         'Saved track-ID registry membership changed')
+    for (identifier, node), (actual, target) in zip(expected, saved):
+        relocated = graph.written_sizes.get(node)
+        need(identifier == actual and relocated is not None and node.kind == target.kind
+             and check.by_size.get(relocated) is target,
+             'Saved track-ID registry object changed for ID ' + str(identifier))
+    return dict(registry_check=dict(existing=original, added=len(saved)-original, total=len(saved),
+                                    auxiliary=auxiliary, references_verified=True))
 
 
 def update_pool(a, graph, media, destination, raw):
@@ -430,11 +569,11 @@ def arrange(q):
             nodes = keep_system_slots(tree.roots, nodes, graph)
             lo, hi = listing_range(a, root, re_)
             graph.replace_range(lo, hi, [pack('I', len(nodes)), *nodes])
-            add_registration(a, graph, tree, plan.added, raw)
+            registry = add_registration(graph, tree, plan.added)
             if not ((batch or add_cc or edit_parts) and source.parent==dest.parent):
                 update_pool(a, graph, plan.score.media, dest, raw)
                 fix_relative_audio_paths(a, graph, dest, raw)
-            arrangement = graph.render()
+            arrangement = graph.render(keep_offsets=registry is not None)
             with tempfile.NamedTemporaryFile(prefix='.qq-folders-', suffix=dest.suffix, dir=dest.parent, delete=False) as out:
                 temp = Path(out.name)
                 a.write_arrangement(out, arrangement)
@@ -445,6 +584,8 @@ def arrange(q):
                 from native_processing import verify_saved
                 media_check = verify_saved(graph, checked)
                 readback = TrackTree(check)
+                registry_check = verify_registration(graph, checked, readback, registry)
+                mixer_check = verify_new_audio(check, readback, graph, plan)
                 need(readback.visible(False) == expected, 'Saved hierarchy, order, names or channel mutes differ')
                 def verify_names(group,targets):
                     visible=[t for t in group if not t.protected]
@@ -464,7 +605,7 @@ def arrange(q):
         else:
             os.link(temp, dest)
         if add_cc or edit_parts:return dict(destination=str(dest),sha256=output_sha,verified=True,**cc_info,**media_check)
-        return dict(destination=str(dest), sha256=output_sha, tracks=readback.visible(), renamed=len(plan.renamed), verified=True, **cc_info, **media_check)
+        return dict(destination=str(dest), sha256=output_sha, tracks=readback.visible(), renamed=len(plan.renamed), verified=True, **cc_info, **media_check, **registry_check, **mixer_check)
     finally:
         if temp is not None:
             temp.unlink(missing_ok=True)

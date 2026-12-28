@@ -4,22 +4,10 @@ from collections import Counter
 from pathlib import Path
 from native_events import need
 from logic_reader import probe, require_output, readiness, cautions, gaps
-from logic_audit import describe, reading_notes, audit_transfer, receipt, status_text
+from logic_audit import describe, reading_notes, audit_transfer, receipt, status_text, export_parts
+from logic_media import stamp
 import logic_project as lp
 from logicx.projectdata import _u32 as u
-
-def export_parts(parts):
-    """Retain zero-velocity notes silently without changing surrounding events."""
-    result=[]
-    for part in parts:
-        silent=[];normal=[]
-        for tick,k,ch,a,b,d in part['events']:
-            if k=='note' and b==0:
-                silent.append((tick,k,ch,a,1,d))
-            else:normal.append((tick,k,ch,a,b,d))
-        if normal or not silent:result.append(dict(part,events=normal))
-        if silent:result.append(dict(part,events=silent,muted=True))
-    return result
 
 def exchange(session,arr):
     from migration_in import clock
@@ -82,16 +70,20 @@ def copy_audio(src,new):
     end=src.stat()
     need(start.st_size==end.st_size and start.st_mtime_ns==end.st_mtime_ns,'Source media changed')
 
-def convert(p,parent,target,log,original,arr):
+def convert(p,parent,target,log,original,arr,logic_stacks=None):
+    from logic_audit import confirmed_folders, review_rows
     from migration import VERSION,digest
     import rich_native
     tracks,tempos,meters,stats,media=arr
     require_output(stats)
+    folders=confirmed_folders(tracks,stats,logic_stacks,original)
+    review=review_rows(tracks,folders)
     source=summary(p,arr)
     need(source['source_sha256']==original,'Source has changed')
     parent.mkdir(parents=True,exist_ok=True)
     folder=Path(tempfile.mkdtemp(prefix='QQ Daddy - '+target.upper()+' - ',dir=parent))
     converted={}
+    stamps={f['path']:stamp(f['path']) for f in media.values()}
     if media:(folder/'Audio').mkdir()
     for i,(k,f) in enumerate(media.items(),1):
         new=folder/'Audio'/('Audio-%04d.wav'%i)
@@ -100,17 +92,31 @@ def convert(p,parent,target,log,original,arr):
     for t in tracks:
         t['type']='midi' if not t['audio'] else 'audio'
         t['parts']=export_parts(t['parts'])
-        for ev in t['audio']:ev['path']=converted[ev['key']]
+        for ev in t['audio']:
+            ev['path']=converted[ev['key']]
+            # Match the independent verifier's tolerance for this source.
+            ev['_verification_seconds']=min(.00005,.5/ev['sample_rate'])
         if t['audio']:t['events']=t['audio']
     log('正在写入速度图、拍号和分片，并回读逐条核对…')
     warnings=['文件级核对只覆盖编排、速度、拍号和可识别的媒体。请另行核对轨道静音、独奏及乐器分配。',
-              '未重建堆栈层级、音源、插件、混音、轨道自动化或路由。']
+              '未自动推断堆栈层级，未重建音源、插件、混音、轨道自动化或路由。']
     warnings.extend(cautions(stats))
     dest=folder/('Project.'+target)
-    verified=rich_native.write(dest,tracks,tempos[0][1],warnings.append,tempos,meters)
+    verified=rich_native.write(dest,tracks,tempos[0][1],warnings.append,tempos,meters,folder_ends=folders)
     need(digest(p)==original,'Logic project changed')
+    need(all(stamp(path)==value for path,value in stamps.items()),'Logic 音频在转换期间发生变化。请勿使用本次输出。')
     count={k:v for k,v in source.items() if k in ('audio_events','midi_notes','midi_cc','midi_bends','midi_programs','midi_tracks','audio_tracks','empty_tracks')}
-    audit=audit_transfer(source,verified,len(converted))
+    audit=audit_transfer(source,verified,len(converted),review)
+    # Keep raw placement evidence local. Do not round unknown fractions or discard them from the receipt.
+    audit['unresolved_placement_fields']=[
+        dict(row=t['id'],kind=kind,placement=p['idx']+1,raw=p['subtick_raw'],
+             whole_tick_960=p['start_tick'] if kind=='audio' else int(2*p['start']))
+        for t in tracks for kind,items in (('midi',t['parts']),('audio',t['audio']))
+        for p in items if p.get('subtick_raw')]
+    # One placement may split into two parts when it contains silent zero-velocity notes.
+    audit['unresolved_placement_fields']=list({p['placement']:p for p in audit['unresolved_placement_fields']}.values())
+    audit['midi_parts_verified']=sum(len(t['parts']) for t in tracks)
+    audit['midi_part_mute_verified']=bool(audit['midi_parts_verified'])
     partial=bool(audit['partial_reasons'])
     result=dict(**count,**verified,version=VERSION,source=str(p),source_sha256=original,format=target,
                 status='partial' if partial else 'complete',partial=partial,logic_transfer=audit,

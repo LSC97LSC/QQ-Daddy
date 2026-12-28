@@ -149,7 +149,9 @@ def conversion_slot():
 
 @conversion_slot()
 def transfer(source, parent, target, log=print, bake_fades=False, static_only=True, reuse_file=None,load_plugins=True,
-             song_template=None,song_template_sha256=None,song_source_sha256=None,als_template=None,als_template_sha256=None,als_source_sha256=None):
+             song_template=None,song_template_sha256=None,song_source_sha256=None,als_template=None,als_template_sha256=None,als_source_sha256=None,logic_stacks=None):
+    if logic_stacks is not None and (Path(source).suffix.lower()!='.logicx' or target not in ('cpr','npr')):
+        raise ValueError('logic_stacks requires Logic to CPR/NPR')
     if target=='als':
         if bake_fades or reuse_file or song_template:raise ValueError('Only ALS template supported')
         from live_export import transfer as save_als
@@ -166,7 +168,7 @@ def transfer(source, parent, target, log=print, bake_fades=False, static_only=Tr
     ext = Path(source).suffix.lower()
     import migration
     if migration.needs_general(Path(source),target):
-        return migration.transfer(source,parent,target,log,bake_fades=bake_fades)
+        return migration.transfer(source,parent,target,log,bake_fades=bake_fades,logic_stacks=logic_stacks)
     if target == 'acep':
         if ext in PROJECT_TYPES:
             return read_native(source, parent, log, bake_fades, static_only,load_plugins=load_plugins)

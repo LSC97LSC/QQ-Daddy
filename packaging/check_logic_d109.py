@@ -56,7 +56,7 @@ for v in ['field','badff','unknown','alias','missing','multiple']:
             r=call('transfer',output_dir=str(w/'out'),format=fmt)
             if 'verified_counts' not in r: print(list(r.keys()));r=r['result']
             assert r['logic_diagnostics']==diag and r['partial']
-            assert r['logic_transfer']['partial_reasons']==dict(skipped_ff=5,subtick_fields=61,zero_velocity=58)
+            assert r['logic_transfer']['partial_reasons']==dict(skipped_ff=5,subtick_fields=61,zero_velocity=58,placeholder_rows=diag['no_region_count'])
             print(fmt,r.get('verified_counts'),flush=True)
             assert r['verified_counts']==dict(note=8006,cc=15622,program=2,audio=100)
             assert r['tracks']==305 and not r['host_open_verified'] and r['pcm_verified']==23

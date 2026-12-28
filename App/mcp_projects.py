@@ -22,6 +22,8 @@ def tool(name,desc,props,required,edit=False):
 TOOLS = {t['name']:t for t in [
     tool('project_formats','List supported local file formats separately from live DAW control.',{},[]),
     tool('reaper_render','Render a trusted saved local RPP master using a separate installed REAPER instance. '
+         'Preserves an empty EXTENSIONS block or the two default OSARA_PEAKWATCHER entries. '
+         'For other extensions, keep the source intact and use native REAPER export. '
          'Check first (no launch), then render with the same settings, source_sha256, trusted=true and a NEW destination WAV. '
          'Stereo PCM_24. Seconds from project zero. End defaults to last item, add tail explicitly. '
          'Verify plug-ins and routing separately. No live control or MIDI bridge.',

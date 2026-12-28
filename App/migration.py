@@ -121,7 +121,7 @@ def _publish_exchange(pending,dest,source,original,log):
             time.sleep(delays[attempt])
 
 
-def transfer(p,parent,target,log,*,bake_fades=False):
+def transfer(p,parent,target,log,*,bake_fades=False,logic_stacks=None):
     import logic_import
     p=Path(p).resolve(strict=True)
     parent=Path(parent).resolve()
@@ -145,7 +145,8 @@ def transfer(p,parent,target,log,*,bake_fades=False):
         if fmt(p)=='logicx' and target in ('cpr','npr'):
             import logic_arrangement
             arr=logic_arrangement.probe(p,original)
-            if arr:return logic_arrangement.convert(p,parent,target,log,original,arr)
+            if arr:return logic_arrangement.convert(p,parent,target,log,original,arr,logic_stacks)
+            need(logic_stacks is None,'Confirmed folders require a recognized Logic d109 arrangement')
         s.target=target
         s.read()
         tracks=list(s.rows.values())
