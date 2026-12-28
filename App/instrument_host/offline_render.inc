@@ -1,0 +1,247 @@
+// Dedicated one-shot offline processor. Interprocess data travels over pipes only.
+// The process owns every plugin instance and never opens an audio device.
+#include "public.sdk/source/vst/hosting/eventlist.h"
+#include "pluginterfaces/vst/ivstprocesscontext.h"
+#include <cstdio>
+#include <cstdint>
+#include <cstring>
+#include <future>
+#include <thread>
+#include <sstream>
+#ifdef _WIN32
+#include <io.h>
+#include <fcntl.h>
+#else
+#include <unistd.h>
+#endif
+
+namespace {
+template<class T> T take() {
+    T v{};
+    check(std::fread(&v, sizeof(v), 1, stdin)==1, "Incomplete render input");
+    return v;
+}
+struct NotePoint { uint32_t at, pitch, velocity, id, channel; };
+struct Change { ParamID id; double value; std::string name; };
+
+void renderOffline(FILE* pipe, const fs::path& modulePath, const std::string& cid) {
+    auto magic=take<uint32_t>();
+    bool inspect=magic==0x31504451;
+    check(inspect || magic==0x31524451, "Unknown render protocol");
+    auto rate=take<uint32_t>(), frames=take<uint32_t>(), isSynth=take<uint32_t>();
+    auto stateBytes=take<uint32_t>(), eventCount=take<uint32_t>(), changeCount=take<uint32_t>();
+    auto tempo=take<double>(), start=take<double>();
+    check(rate>=8000 && rate<=192000 && frames>0 && frames<=rate*65 &&
+          stateBytes<=256*1024*1024 && eventCount<=200000 && changeCount<=128 &&
+          std::isfinite(tempo) && tempo>0 && tempo<=1000 && std::isfinite(start) && start>=0 &&
+          isSynth<=1, "Invalid render limits");
+    std::vector<char> data(stateBytes);
+    check(std::fread(data.data(),1,stateBytes,stdin)==stateBytes,"Missing preset data");
+    std::vector<NotePoint> notes;
+    for (uint32_t i=0;i<eventCount;i++) {
+        NotePoint n{take<uint32_t>(),take<uint32_t>(),take<uint32_t>(),take<uint32_t>(),take<uint32_t>()};
+        check((!i || n.at>=notes.back().at) && n.at<frames && n.pitch<128 && n.velocity<128 &&
+              n.channel<16 && n.id<200000,"Invalid MIDI event");
+        notes.push_back(n);
+    }
+    std::vector<Change> changes;
+    for (uint32_t i=0;i<changeCount;i++) {
+        auto id=take<uint32_t>(); auto value=take<double>(); auto size=take<uint32_t>();
+        check(size>0 && size<=512 && std::isfinite(value) && value>=0 && value<=1,"Invalid parameter edit");
+        std::string name(size,' ');
+        check(std::fread(name.data(),1,size,stdin)==size,"Invalid parameter label");
+        changes.push_back({id,value,name});
+    }
+    std::vector<float> audio(2*frames,0.f);
+    if (!isSynth && !inspect) check(std::fread(audio.data(),sizeof(float),audio.size(),stdin)==audio.size(),"Incomplete audio");
+    std::string why;
+    auto module=VST3::Hosting::Module::create(modulePath.u8string(),why);
+    if (!module) throw std::runtime_error("VST3 load failed: "+why);
+    auto host=owned(new HostApplication);
+    const auto& factory=module->getFactory();
+    factory.setHostContext(host);
+    PluginContextFactory::instance().setPluginContext(host);
+    for (const auto& info:factory.classInfos()) {
+        if (info.category()!=kVstAudioEffectClass || info.ID().toString()!=cid) continue;
+        PlugProvider provider(factory,info,true);
+        check(provider.initialize(),"Failed to initialize VST3");
+        auto c=owned(provider.getComponent()); auto ctrl=owned(provider.getController());
+        check(c && ctrl,"VST3 component/controller unavailable");
+        FUnknownPtr<IAudioProcessor> proc(c.get());
+        check(bool(proc) && proc->canProcessSampleSize(kSample32)==kResultTrue,"VST3 lacks float32 processing");
+        if (!data.empty()) {
+            MemoryStream preset(data.data(),data.size());
+            auto uid=FUID::fromTUID(info.ID().data());
+            check(PresetFile::loadPreset(&preset,uid,c,ctrl),"VST3 rejected saved state");
+            pump(isSynth?700:60);
+        }
+        if(inspect) {
+            auto count=ctrl->getParameterCount();
+            check(count>=0 && count<=262144,"Unexpected parameter count");
+            std::ostringstream out;
+            out << "QDP1[";
+            bool first=true;
+            for(int32 i=0;i<count;i++) {
+                ParameterInfo pi{};
+                if(ctrl->getParameterInfo(i,pi)!=kResultOk || !pi.title[0] ||
+                   (pi.flags & ParameterInfo::kIsHidden)) continue;
+                auto value=ctrl->getParamNormalized(pi.id);
+                if(!std::isfinite(value)) continue;
+                String128 display{};
+                ctrl->getParamStringByValue(pi.id,value,display);
+                if(!first) out << ',';
+                first=false;
+                out << "{\"id\":" << pi.id << ",\"name\":" << quote(utf8(pi.title,128))
+                    << ",\"value\":" << std::setprecision(17) << value
+                    << ",\"display\":" << quote(utf8(display,128))
+                    << ",\"unit\":" << quote(utf8(pi.units,128))
+                    << ",\"read_only\":" << ((pi.flags & ParameterInfo::kIsReadOnly)?"true":"false") << "}";
+            }
+            out << "]";
+            auto json=out.str();
+            check(std::fwrite(json.data(),1,json.size(),pipe)==json.size(),"Output pipe unavailable");
+            return;
+        }
+        const int32 size=512;
+        // Sample-based instruments need wall-clock time for streaming. No physical output.
+        const auto mode=isSynth?kRealtime:kOffline;
+        ProcessSetup setup{mode,kSample32,size,double(rate)};
+        check(proc->setupProcessing(setup)==kResultOk,"VST3 rejected offline processing");
+        for (auto dir:{kInput,kOutput}) {
+            auto num=c->getBusCount(kAudio,dir);
+            check(num>=0 && num<=256,"Unexpected bus count");
+            for(int b=0;b<num;b++) c->activateBus(kAudio,dir,b,b==0);
+        }
+        if (isSynth) {
+            check(c->getBusCount(kEvent,kInput)>0,"No VST3 note input");
+            c->activateBus(kEvent,kInput,0,true);
+        }
+        HostProcessData block;
+        check(block.prepare(*c,size,kSample32),"Cannot allocate VST3 audio buffers");
+        check(block.numOutputs>=1 && block.outputs[0].numChannels==2 &&
+              (isSynth || (block.numInputs>0 && block.inputs[0].numChannels==2)),
+              "Requires a stereo main bus");
+        block.processMode=mode;
+        ProcessContext context{};
+        context.sampleRate=rate;
+        context.state=ProcessContext::kPlaying | ProcessContext::kTempoValid | ProcessContext::kProjectTimeMusicValid;
+        context.tempo=tempo;
+        block.processContext=&context;
+        EventList events(4096),outEvents(1024);
+        ParameterChanges parameters(int32(changes.size()+1)),outParams(256);
+        block.inputEvents=&events; block.outputEvents=&outEvents;
+        block.inputParameterChanges=&parameters; block.outputParameterChanges=&outParams;
+        check(c->setActive(true)==kResultOk,"VST3 activation failed");
+        proc->setProcessing(true);
+        try {
+            for (auto& change:changes) {
+                bool matched=false;
+                for (int32 i=0;i<ctrl->getParameterCount();i++) {
+                    ParameterInfo pi{};
+                    if(ctrl->getParameterInfo(i,pi)!=kResultOk || pi.id!=change.id) continue;
+                    check(!(pi.flags & (ParameterInfo::kIsReadOnly|ParameterInfo::kIsHidden)) &&
+                          utf8(pi.title,128)==change.name,"Parameter label changed or read-only");
+                    matched=true; break;
+                }
+                check(matched && ctrl->setParamNormalized(change.id,change.value)==kResultOk,
+                      "VST3 parameter not found or rejected");
+                int32 index=0;
+                auto queue=parameters.addParameterData(change.id,index);
+                check(queue && queue->addPoint(0,change.value,index)==kResultOk,"Parameter queue failed");
+            }
+            if(isSynth) pump(4800);
+            const uint32_t delay=proc->getLatencySamples();
+            check(delay<=rate*5,"VST3 latency exceeds five seconds");
+            // Keep the main thread available for sampler loading and controller messages.
+            auto processing=std::async(std::launch::async,[&] {
+                auto origin=std::chrono::steady_clock::now();
+                size_t next=0;
+                for(uint32_t pos=0;pos<frames+delay;pos+=size) {
+                    int32 count=std::min<uint32_t>(size,frames+delay-pos);
+                    block.numSamples=count;
+                    context.projectTimeSamples=std::llround(start*rate)+pos;
+                    context.projectTimeMusic=(start+double(pos)/rate)*tempo/60;
+                    events.clear(); outEvents.clear(); outParams.clearQueue();
+                    while(next<notes.size() && notes[next].at<pos+count) {
+                        const auto n=notes[next++];
+                        Event e{}; e.busIndex=0; e.sampleOffset=int32(n.at-pos);
+                        e.ppqPosition=(start+double(n.at)/rate)*tempo/60;
+                        if(n.velocity) {
+                            e.type=Event::kNoteOnEvent;
+                            e.noteOn.channel=int16(n.channel); e.noteOn.pitch=int16(n.pitch);
+                            e.noteOn.velocity=n.velocity/127.f; e.noteOn.noteId=int32(n.id);
+                        } else {
+                            e.type=Event::kNoteOffEvent;
+                            e.noteOff.channel=int16(n.channel); e.noteOff.pitch=int16(n.pitch);
+                            e.noteOff.noteId=int32(n.id);
+                        }
+                        check(events.addEvent(e)==kResultOk,"MIDI block is too dense");
+                    }
+                    for(int i=0;i<block.numInputs;i++){
+                        auto& bus=block.inputs[i];bus.silenceFlags=0;
+                        for(int ch=0;ch<bus.numChannels;ch++){
+                            auto buf=bus.channelBuffers32[ch];
+                            std::fill_n(buf,count,0.f);
+                            if(!isSynth && i==0)
+                                for(int j=0;j<count && pos+j<frames;j++) buf[j]=audio[2*(pos+j)+ch];
+                        }
+                    }
+                    for(int i=0;i<block.numOutputs;i++) {
+                        auto& bus=block.outputs[i];bus.silenceFlags=0;
+                        for(int ch=0;ch<bus.numChannels;ch++) std::fill_n(bus.channelBuffers32[ch],count,0.f);
+                    }
+                    check(proc->process(block)==kResultOk,"Offline VST3 block failed");
+                    if(isSynth) std::this_thread::sleep_until(origin+std::chrono::microseconds(1000000LL*(pos+count)/rate));
+                    parameters.clearQueue();
+                    for(int j=0;j<count;j++) if(pos+j>=delay) {
+                        for(int ch=0;ch<2;ch++) {
+                            float v=block.outputs[0].channelBuffers32[ch][j];
+                            check(std::isfinite(v),"Non-finite VST3 audio");
+                            audio[2*(pos+j-delay)+ch]=v;
+                        }
+                    }
+                }
+            });
+            while(processing.wait_for(std::chrono::milliseconds(3))!=std::future_status::ready) pump(4);
+            processing.get();
+            check(proc->getLatencySamples()==delay,"VST3 latency changed during render");
+            check(std::fwrite("QDR1",1,4,pipe)==4 && std::fwrite(&delay,4,1,pipe)==1 &&
+                  std::fwrite(audio.data(),sizeof(float),audio.size(),pipe)==audio.size() &&
+                  std::fflush(pipe)==0,"Output pipe unavailable");
+        } catch(...) {
+            proc->setProcessing(false); c->setActive(false); throw;
+        }
+        proc->setProcessing(false); c->setActive(false);
+        block.unprepare();
+        return;
+    }
+    throw std::runtime_error("No matching VST3 class");
+}
+static int pipeRender(const fs::path& module,const std::string& cid) {
+#ifdef _WIN32
+    auto hr=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
+    _setmode(_fileno(stdin),_O_BINARY);
+    int handle=_dup(_fileno(stdout));
+    _dup2(_fileno(stderr),_fileno(stdout));
+    auto pipe=_fdopen(handle,"wb");
+    if(pipe) _setmode(_fileno(pipe),_O_BINARY);
+#else
+    auto handle=dup(STDOUT_FILENO);
+    dup2(STDERR_FILENO,STDOUT_FILENO);
+    auto pipe=fdopen(handle,"wb");
+#endif
+    int result=0;
+    try {
+        check(pipe!=nullptr,"Missing pipe");
+        renderOffline(pipe,module,cid);
+    } catch(const std::exception& e) {
+        std::fprintf(stderr,"Render failed: %s\n",e.what());
+        result=1;
+    }
+    if (pipe) std::fclose(pipe);
+#ifdef _WIN32
+    if (SUCCEEDED(hr)) CoUninitialize();
+#endif
+    return result;
+}
+}

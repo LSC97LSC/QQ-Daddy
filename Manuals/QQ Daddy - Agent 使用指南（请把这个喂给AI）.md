@@ -1,12 +1,35 @@
 # QQ Daddy · Agent 使用指南
 
-这份指南写给第一次使用 QQ Daddy 的 AI Agent，目的是让你按音乐人的要求，在后台读取、创建和修改 DAW 工程，并核对交付的结果。
+这份指南供 AI Agent 接手音乐人的 DAW 任务。读完开头，先确定用户要处理的是磁盘文件、当前打开的工程，还是一段声音，再选对应接口。按用户指定的轨道、时间和参数工作，音乐上的取舍由音乐人决定。
 
-音乐人告诉你想改哪条轨、哪个参数、改成什么样。这份指南教你找到对应的工程文件和对象、调用 QQ Daddy、读回结果。音乐人只让你查看时，就报告查到的内容；要求修改时，将改动写入新副本，交付可打开的文件。音色、节奏和混音的取舍由音乐人决定。
+**音乐人只需把本版的 `请把这个喂给agent.zip` 拖给你，再说明目标。** 解压后先读本文件。ZIP 内有可核对的示例和调用说明，通用 CLI 在本机安装目录或单独的 MCP 文件夹中。只做 Logic 任务时也可以直接使用本包内的 Python 工具。若你只能读附件、没有本地工具权限，可以准备请求，明确告知哪些步骤还没执行。收到资料本身不代表用户要求你修改工程、回放或录音。
 
-例如，用户说「给我一个带旋律的 Cubase 工程」，你可以通过本机的 QQ Daddy CLI 直接写出含 MIDI 音符的 CPR，再从中读回音高和时间，无需启动 Cubase。用户要听乐器经过效果器之后的实际声音时，再进入宿主监听流程。只有网页对话、无法调用 CLI 的 Agent，可以准备请求，并明确告知用户哪一步仍需在本机执行。
+### 先选任务，再选接口
 
-**音乐人只需把本版的 `请把这个喂给agent.zip` 整个拖给 Agent，再说想做什么。** Agent 收到后解压，在本指南所在目录运行 CLI。用 `--project-api 读取音符.json` 可从随包的 `Melody.cpr` 读回三颗音符（MIDI 60、64、67）。要生成自己的工程，复制 `request.json`，将 `destination` 改为用户电脑上新的绝对路径，按要求填写音符，再用同一 CLI 执行和回读。下节也有从零开始的完整命令。
+| 音乐人说的话 | 你从这里开始 | 做完如何确认 |
+|---|---|---|
+| “把我的 Logic 工程改一下” | 先看「编辑 Logic Pro 工程」。已有 .logicx 用 `project_query` 读取，另存修改。Mac 可直接用 ZIP 内的 `QQ Daddy Logic.pyz` | 确认音符和目标轨，再用 Logic 验收副本。无需打开 Cubase |
+| “从零写一个有旋律的 Cubase 工程” | CLI 的 `create_project`，参考 `request.json`。目标扩展名用 .cpr 或 .npr。普通 MIDI 不需要音源，指定音色可使用已保存的乐器模板 | 用 `query` 读回轨名、音高、起止和力度 |
+| “看一下已保存的工程，改拍速、音符、CC 或音量自动化” | CLI 的 `summary`、`query`、`apply`、`set_tempo_map`。也可用 MCP 的 `project_formats`、`project_query`、`project_apply_copy` | 只改可写字段，保存到新路径。回读改动和需要保留的内容 |
+| “迁徙工程、把录音转成 MIDI，或核对 ARA 卷帘” | CLI 的 `transfer`、`transcribe`。独立 .qqscore 用 `score.read`、`score.edit`。ARA 按目标事件核对，详见「在 Cubase 事件中验收 QQ Daddy 谱面」 | 检查转换报告、源事件、谱面修订和导出结果。音频识别需要安装相应资源 |
+| “看看保存的 Kontakt 用了什么音色，改公开旋钮” | CLI 的 `instrument.list` → `instrument.parameters` → `instrument.set`。用实际实例返回的 track_id、cid 和参数编号 | 回读新文件里的同一实例。不猜音色名称或私有面板参数 |
+| “现在就把我打开的 Cubase 里这条轨调一下” | MCP 的 `list_hosts` → `host_status` → `list_channels` → `read_channel`。已有音源用 `instrument_parameters`，已有插入效果器用 `list_inserts`、`insert_parameters` | 确认宿主、目标轨、插件、参数和旧值后再写，检查 verified 并重新读取。超时先回读 |
+| “别播放，先听听加这个效果会怎样” | MCP 的 `render_sources` → `render_chain` → `render_parameters` → `render_segment`。先做原版 A，再只改预听副本做 B | `compare_renders` 看差异，`listen_render` 取音，最后 `release_render`。明确这是用已保存资料独立渲染的单轨 |
+| “我要听现在 Cubase 里处理完的实际声音” | MCP 的 `list_audio_taps` 确认监听点。信号正在经过时用 `measure_audio` 测量，`listen_audio` 取音 | 核对实际路由。没有监听点就说明缺口。只看到电平时，不声称已经听过音频 |
+
+**先分清三种编号。** 已保存文件使用 CLI 回读的对象 ID。实时控制使用当前宿主返回的 target、tag 和 revision 等字段。独立渲染使用 `render_parameters` 返回的原生 id 和 name。即便是同一款 Kontakt，也不能把三处编号互换。
+
+### 第一次调用
+
+只处理 Logic 时可以直接跳到「编辑 Logic Pro 工程」，以下为通用 CLI 的接入步骤。
+
+1. **定位程序。** 优先采用音乐人指定的对应版本，或查看 ZIP 原来所在目录的 `mcp.json` 里配置的 command，核对实际存在的 `QQ Daddy CLI.exe` 和同目录的 `_internal`。移动过文件夹后用新的绝对路径。不要把解压目录当成安装目录。Windows 可用下方示例中的查找逻辑。只有独立 MCP 包时，缺少识别模型不影响以下测试。不要用 `--check-runtime` 判断工程接口是否可用。
+2. **先读一遍工程样本。** 在解压目录打开 PowerShell，把 `$qq` 设为上一步找到的程序绝对路径。运行 `& $qq --project-api ".\读取音符.json"`。成功时返回 version 和 items，三项的 values.pitch 应为 60、64、67。这个 `Melody.cpr` 只有普通 MIDI，用它验证读写。需要试听时用随包的 `试听示例.wav`。
+3. **调用 CLI。** 一次传一个带 op 的 UTF-8 JSON 对象。可执行 `& $qq --project-api "请求文件的完整路径"`，也可用 `--project-api -` 从标准输入读一个请求。例子 `{"op":"instrument.help"}` 可列出离线音源操作。创建工程先复制 `request.json`，为 destination 填写尚不存在的绝对路径。
+4. **调用 MCP。** 客户端支持本地 MCP 时，添加 stdio 服务，command 选实际 CLI 路径，args 为 `["--daw-mcp"]`。已配置的服务可以直接用。没有内置 MCP 客户端但能启动本地进程时，下方给出完整的 Python 调用。MCP 使用一条持续连接上的工具名与 arguments，不能把 `render_segment` 当成 CLI 的 op。
+5. **核对工具。** `Agent接口索引.json` 内含本版从程序导出的工具名、必填字段、参数类型、支持的宿主和文件格式。实际执行以本机 `tools/list` 及宿主回执为准。工具缺失先检查命令、版本和连接。用户只要求离线工作时不要启动 DAW、设置 MIDI 或操作鼠标。
+
+当前实时适配包括 Cubase、Nuendo、Bitwig Studio、Ableton Live 和 FL Studio。Cubase 与 Nuendo 14 已验证部分混音与已有插件控制。实时装载空插槽需检查版本和 plugin_manager 回执，15、16 尚待真机验收。其余三款的实验适配有各自范围，详见「各宿主的准备与限制」。读取某种工程格式不能证明实时控制也已接通。
 
 **遇到 Kontakt / NOIRE，先分清音乐人要做哪件事。** Lite 和完整版使用相同的下列接口。
 
@@ -14,9 +37,66 @@
 |---|---|---|
 | 新建含指定音色的 CPR | 给 `create_project` 的乐器轨提供 `template_project` 和 `template_track`。模板须已保存所需音色；普通 MIDI 轨可直接写音符。 | 离线写文件，无需端口。 |
 | 读已保存工程中 Kontakt 公开的旋钮 | `instrument.list` 找实例，再用其 `track_id` 调 `instrument.parameters`。如需指定模块，传与该实例 CID 匹配的 `.vst3` 路径。 | 离线加载插件状态，无需端口。 |
-| 在正在运行的 Cubase / Nuendo 里读写当前音源参数 | 先发 `{"op":"instrument.live.ports"}`。检查 Agent 的发送端口出现在 outputs、返回端口出现在 inputs，再在宿主选中乐器轨，用 `instrument.live.parameters` 核对目标。 | Windows 可使用 loopMIDI；macOS 可使用 IAC。安装或启动 loopMIDI 之后仍要检查端口和宿主的 MIDI Remote 脚本。详情见「首次配置端口」。 |
+| 在正在运行的 Cubase / Nuendo 里读写当前音源参数 | 使用 `--daw-mcp`，调用 host_status、read_channel 和 instrument_parameters。按真实实例名、参数 tag 与值核对。 | Windows 可使用 loopMIDI；macOS 可使用 IAC。安装或启动 loopMIDI 之后仍要检查端口和宿主的 MIDI Remote 脚本。详情见「首次配置端口」。 |
 
-## 先看这里：直接把旋律写成 Cubase / Nuendo 工程
+## 编辑 Logic Pro 工程
+
+用户给了已保存的 `.logicx` 时，直接读取整个工程包。在 Mac 上 Finder 把它显示为一个文件，在 Windows 上通常显示为文件夹。要传入以 .logicx 结尾的绝对路径，包内应有 `Alternatives/000/ProjectData`。不要只复制 ProjectData。只改工程副本，原件保持不动。操作前让正在写盘的工程保存完成，核对正确版本与可用空间。目标父目录应存在，目标 .logicx 此前不能存在。外置音频仍需能访问原路径。
+
+### 选择一个本机入口
+
+- Windows 的 QQ Daddy 1.4.63 完整版与 Lite 版 CLI 均提供这些工具。使用已有的 `--daw-mcp` 或 `--project-api`。只做 Logic 离线任务，无需 MIDI 端口或监听插件。
+- Mac 上若没有对应 CLI，可从这个 ZIP 解压 `QQ Daddy Logic.pyz`，使用本机 Python 3.10 或更新版本。无需 pip。先运行 `python3 "QQ Daddy Logic.pyz" --version`。MCP 客户端添加本地 stdio 服务时，command 设为本机 python3 的绝对路径，args 设为 `["/实际目录/QQ Daddy Logic.pyz","--daw-mcp"]`。用 `tools/list` 确认 7 个工具。这个便携入口只处理已保存的 Logic 工程和 DAWproject 导入。
+- 无 MCP 客户端时，每次运行 `python3 "QQ Daddy Logic.pyz" --project-api "请求.json"`。Windows 可改用 `& $qq --project-api "请求.json"`。下面给出的请求带 op，供 CLI 使用。调用 MCP 时把 op 换成表中工具名，arguments 只传其余字段。
+
+| 用户的目标 | MCP 工具 | CLI 的 op |
+|---|---|---|
+| 看当前工程支持哪些内容 | `project_summary` | `summary` |
+| 查轨道、片段、音符或速度 | `project_query` | `query` |
+| 改已有音符、名称或固定速度 | `project_apply_copy` | `apply` |
+| 新增或删除 MIDI 音符 | `logic_edit_notes` | `logic.notes` |
+| 从零创建带 MIDI 的 Logic 工程 | `logic_create` | `logic.create` |
+| 把 DAWproject 转成 Logic 工程 | `logic_import` | `logic.import` |
+
+另有 MCP 的 `project_formats` 列出格式。便携入口对 .dawproject 只提供导入和导入前的哈希查询。
+
+### 例子一　将一枚音符升高半音
+
+1. 先用 `{"op":"summary","source":"/Users/me/Music/Song.logicx"}`。检查 counts 和 warnings。source_sha256 对应包内的主 ProjectData。看到缺轨提示时，不能把没读到的内容说成不存在。
+2. 调用下方查询。kind 可用 track、region、note、audio_region、tempo。可用 limit 和 offset 分页。track 填回读的轨名或 track_id，重名时用 ID。每个四分音符为 960 tick，start_tick 从工程起点算起，第一拍是 0。第 2 小节第 1 拍在 4/4 拍时是 3840。
+
+```json
+{"op":"query","source":"/Users/me/Music/Song.logicx","kind":"note","track":"Piano","limit":50}
+```
+
+3. 核对音乐人指定的音符。假设返回 pitch 为 60 且 writable 内有 pitch，才可按要求改为 61。下例中的哈希、id 和原值必须来自同一次回读，不能照抄。修改多个音符时放入同一 changes 数组。
+
+```json
+{"op":"apply","source":"/Users/me/Music/Song.logicx","source_sha256":"<本次查询哈希>","destination":"/Users/me/Music/Song-edit.logicx","changes":[{"id":"<音符ID>","parameter":"pitch","expect":60,"value":61}]}
+```
+
+4. 对新的 destination 重新 query，确认目标位置、音高、时长、力度和相关轨道。重新排序会改变音符 ID。若返回 verified=true，说明文件结构及目标数据已回读。logic_open_verified=false 表示还没有在 Logic Pro 中确认载入和播放。告诉音乐人副本路径、改了什么、未验证的部分。不要自动替换原件。
+
+### 例子二　在一个片段里增删音符
+
+先查询 kind=region，只在 editable_notes 为 true 的片段操作。用 region 的 id 指定新增位置，删除项用已有 note 的 id。下面假设该片段覆盖工程第 3840 tick，按实际需求保留 insert、delete 中的一项或两项。
+
+```json
+{"op":"logic.notes","source":"/Users/me/Music/Song.logicx","source_sha256":"<本次查询哈希>","destination":"/Users/me/Music/Song-notes.logicx","insert":[{"region_id":"<片段ID>","start_tick":3840,"duration_ticks":480,"pitch":64,"velocity":85}],"delete":["<要删除的音符ID>"]}
+```
+
+### 例子三　创建工程与导入
+
+- 复制随包的 `新建Logic工程.json`，只把 destination 改成用户指定的全新 .logicx 绝对路径。按上面 CLI 示例调用，再查询新工程，示例应含音高 60、64、67。正式创作时再按用户要求填写 tracks、notes 和 bpm。音源、音色与效果器需在 Logic Pro 里核对。
+- 导入前先对 .dawproject 做 summary，然后调用 `{"op":"logic.import","source":"/Users/me/Music/Cue.dawproject","source_sha256":"<源文件哈希>","destination":"/Users/me/Music/Cue.logicx"}`。这一版面向 4/4 的编排、MIDI 与有时间映射的内嵌 PCM WAV。循环请先展开。核对 warnings、音轨分配、速度和各片段起点。其他格式不能直接填进 logic.import。
+
+### 适用范围
+
+这是实验性的离线能力。仅写入识别可靠的单一 000 版本。多备选工程、未知版本和不支持的结构会限制为只读或拒绝处理。纯音符片段支持 pitch、velocity、start_tick、duration_ticks。固定速度可改 bpm，多段速度图只读。音频片段位置只读。已有受支持的轨道和片段可用简单英文名称重命名。新建或导入遇到中文等名称时会使用兼容别名，并在包内 `Media/QQ Daddy/Names.json` 保留原文。工程路径可使用中文。不要把自动化、AU 私有参数、复杂路由或音色还原当作已验证功能。当前没有实时接管运行中 Logic Pro 的接口。
+
+转换使用 [daw2logic](https://github.com/audiohacking/daw2logic) 和 Jon Kubis 的 [LogicProFormatWriter](https://github.com/jonkubis/LogicProFormatWriter)。作者、版本和 MIT 许可见同包 `Logic-THIRD-PARTY.txt`。
+
+## 直接把旋律写成 Cubase / Nuendo 工程
 
 **用户说“给我写段旋律，做成 Cubase 工程”时，交付物是一个含可编辑 MIDI 音符的 `.cpr` 文件。** 由 Agent 根据要求编写音符，再用 QQ Daddy 的 `create_project` 直接写到磁盘。Nuendo 用同一接口，目标后缀改为 `.npr`。这一步无需启动 Cubase、Nuendo 或 QQ Daddy 的图形界面，也无需配置 MCP、loopMIDI 或 ARA。已经打开的 DAW 可以继续使用，Agent 另存文件即可。
 
@@ -35,8 +115,10 @@
     $qq = $null
     foreach ($path in ($candidates | Select-Object -Unique)) {
         if (!$path -or !(Test-Path -LiteralPath $path -PathType Leaf)) { continue }
-        $state = & $path --check-runtime
-        if (($LASTEXITCODE -eq 0) -and (($state | ConvertFrom-Json).edition -eq $expectedEdition)) {
+        $product = (Get-Item -LiteralPath $path).VersionInfo.ProductName
+        if ($product -ne $expectedEdition) { continue }
+        $state = '{"op":"instrument.help"}' | & $path --project-api -
+        if (($LASTEXITCODE -eq 0) -and ($state | ConvertFrom-Json).version) {
             $qq = $path
             break
         }
@@ -313,7 +395,7 @@ def change_automation_point(project, track, lane_id, point_id, normalized_value,
 |---|---|
 | 列出某轨当前音色有哪些参数、各是多少 | `instrument.list` 找到目标轨，再用 `instrument.parameters` 查询该实例 |
 | 按旋钮名称修改已保存的工程 | 精确匹配离线查询返回的名称，使用该行的 VST3 ParamID 调 `instrument.set`，然后从输出文件回读 |
-| 在打开的工程里立即看见变化 | 查询 `instrument.live.parameters`。先在同一实例核实实时槽位与实际旋钮的对应关系，再用 `instrument.live.set`。见下方 Claire 实测 |
+| 在打开的工程里立即看见变化 | 优先使用 MCP 的 instrument_parameters、set_instrument_parameter 读写当前实例。旧映射页仅供兼容。见下方 Claire 实测 |
 | 换了 Kontakt 音色或换成其他 VST3 音源 | 对新的轨道和预置重新枚举。参数名称、编号和可写性都取自本次返回 |
 
 ### 从已保存的工程读参数，再按名称修改
@@ -356,7 +438,9 @@ def change_automation_point(project, track, lane_id, point_id, normalized_value,
 - **其他 Windows 配置** 如已提供微软 MIDI Services 控制台，可使用 `{"op":"instrument.live.configure","host":"Cubase","layout":"paired","create_system_pair":true}` 建立专用端口对并安装脚本。旧系统使用适合当前用途的虚拟 MIDI 端口。
 - **macOS** 在「音频 MIDI 设置 → MIDI 工作室 → IAC 驱动程序」使设备联机、建立两条总线，再使用 `buses` 请求配置实际端口名。读取已保存工程的参数可以跳过端口配置。
 
-## DAW 开着时，怎样把当前工程交给 Agent
+## DAW 开着时，如何交付离线副本
+
+以下流程适用于用户明确要处理保存的版本。要调整当前打开的工程，请直接看「从一个 MCP 入口操作 DAW」。
 
 1. **音乐人先保存。** 在 DAW 里保存当前工程，窗口可以继续开着。把这次保存的工程路径交给 Agent。Agent 在后台读取磁盘上的这个版本；保存之后又做的改动，需要再次保存才能读到。本版支持的文件格式见下表。
 2. **Agent 另存修改版。** 用户只要求查看时，直接报告读到的内容。用户要求修改时，通常保留原件，另存一个容易区分的新工程。例如，原件叫 `配乐.cpr`，修改版叫 `配乐-钢琴修订-02.cpr`。从新文件回读修改结果，把它的**完整路径**发给音乐人。
@@ -383,6 +467,7 @@ def change_automation_point(project, track, lane_id, point_id, normalized_value,
 
 | DAW | 给 QQ Daddy 的文件 | Agent 可以交付什么 |
 |---|---|---|
+| Apple Logic Pro | 已解压的 `.logicx` 工程包、`.dawproject` 导入 | 实验性离线创建、查询、修改和增删音符，支持部分名称及固定速度。保存到新工程。 |
 | ACE Studio | `.acep` | 转为 Cubase `.cpr`、Nuendo `.npr` 或 Steinberg 轨道存档 `.xml`。反向可从这三种 Steinberg 文件建立 ACE 工程。保留情况看回执 |
 | Steinberg Cubase | `.cpr` | 可离线查询与修改支持的 MIDI、CC、轨道、混音及自动化字段，在新副本中回读；可与 ACE 双向迁徙。QQ Daddy ARA 可在事件内编辑。另有 Cubase 14 的 DAWproject 途径 |
 | Steinberg Nuendo | `.npr` | 同一套 Steinberg 原生工程接口，输出新的 NPR；可与 ACE 双向迁徙，并在事件内使用 ARA。Nuendo 15 另有 DAWproject 途径 |
@@ -397,7 +482,7 @@ def change_automation_point(project, track, lane_id, point_id, normalized_value,
 
 **另外四款软件有厂商记录的交换入口。** Steinberg **Cubasis 3.7.1**、**VST Live 2.2** 和 **n-Track Studio 10.2.2** 列在 DAWproject 1.0 的支持名册里。**Fender Studio** 也能导出 DAWproject。拿到这些软件生成的 `.dawproject` 时可走同一个文件接口。这四款的原生工程读写和 QQ Daddy 插件宿主实测均未确认，Fender Studio 与 Fender Studio Pro 是两个产品。[DAWproject 官方支持名册](https://github.com/bitwig/dawproject#daw-support) · [Fender Studio 的导出说明](https://www.fender.com/articles/fender-studio/from-riff-to-release-studio-one-pro-guide)
 
-`transfer` 当前接受的方向是 **ACEP → CPR / NPR / Steinberg XML**、**CPR / NPR / Steinberg XML → ACEP**。ALS、FLP、RPP、MMP、MMPZ、Ardour 和 DAWproject 走 `summary / query / apply`，生成同格式的新副本。Studio One .song 和 Bitwig .bwproject 的新增入口支持只读查询。Fender Studio Pro 可由用户用原生 .song 试验，普通版可用原文件或会话文件夹做格式诊断。Fender 两个产品尚缺原件验证。Logic Pro .logicx 和 Pro Tools .ptx 也没有已验证的原生编辑入口。MIDI 和 WAV 可交换音乐内容，不能据此承诺整个工程的路由或插件可还原。[Bitwig 与 Studio One 的交换说明](https://www.bitwig.com/stories/transferring-projects-between-bitwig-studio-and-other-daws-333/) · [Nuendo 的交换范围](https://www.steinberg.help/r/nuendo/15.0/en/cubase_nuendo/topics/exchanging_files_with_other_applications/exchanging_files_with_other_applications_dawproject_files_c.html) · [Fender Studio Pro 的格式说明](https://support.presonus.com/hc/en-us/articles/38331471997325-Fender-Unlimited-Site-Licenses-FAQ-s)
+`transfer` 当前接受的方向是 **ACEP → CPR / NPR / Steinberg XML**、**CPR / NPR / Steinberg XML → ACEP**。ALS、FLP、RPP、MMP、MMPZ、Ardour 和 DAWproject 走 `summary / query / apply`，生成同格式的新副本。Studio One .song 和 Bitwig .bwproject 的新增入口支持只读查询。Fender Studio Pro 可由用户用原生 .song 试验，普通版可用原文件或会话文件夹做格式诊断。Fender 两个产品尚缺原件验证。Logic Pro .logicx 的离线接入见「编辑 Logic Pro 工程」。Pro Tools .ptx 尚无已验证的原生编辑入口。MIDI 和 WAV 可交换音乐内容，不能据此承诺整个工程的路由或插件可还原。[Bitwig 与 Studio One 的交换说明](https://www.bitwig.com/stories/transferring-projects-between-bitwig-studio-and-other-daws-333/) · [Nuendo 的交换范围](https://www.steinberg.help/r/nuendo/15.0/en/cubase_nuendo/topics/exchanging_files_with_other_applications/exchanging_files_with_other_applications_dawproject_files_c.html) · [Fender Studio Pro 的格式说明](https://support.presonus.com/hc/en-us/articles/38331471997325-Fender-Unlimited-Site-Licenses-FAQ-s)
 
 ## 试用原生工程读取
 
@@ -408,6 +493,8 @@ def change_automation_point(project, track, lane_id, point_id, normalized_value,
 ~~~
 
 ## 找到接口，先做一次只读调用
+
+以下检查适用于装有模型的主程序。独立 MCP 文件夹请用开头的示例工程核对。
 
 Windows 默认路径为 `D:\Program Files\QQ Daddy\QQ Daddy CLI.exe`。用户可能选过其他目录。下面的 PowerShell 会先查安装登记，再用默认目录。示例直接查询分轨模型，不打开主窗口，不下载模型。
 
@@ -471,6 +558,96 @@ printf '%s\n' '{"op":"stems.models"}' | "$qq" --project-api -
 - **用户说“看刚在 ARA 里改的音符”**：目标是工程中对应音频事件保存的 QQ Daddy 状态。普通 MIDI 轨的 `query` 可能读到先前导出的快照。`score.read` 接收 `.qqscore`，不能直接传 `.cpr`。离线时按目标事件绑定定位已保存的 ARA 状态并核对谱面修订；只有外部旧谱面、无法确认事件归属时，报告缺口。无须额外插入通道插件或点「连接当前谱面」。
 - **已有工程归档读取器时**：在已定位的 QQ Daddy ARA 文档流内识别 `QQSCORE1`（UTF-8 JSON）或 `QQSCOREZ`（gzip）。按文档流边界校验存储载荷的 SHA-256；压缩格式再校验解压长度。`qq-project-scores-1` 容器用 `regions[].modification` 对应目标事件的 modification ID，读取其 `score.revision` 和 `score.notes`。旧式单谱面可直接保存为根对象。若文件只有会话标识且没有完整谱面，改用确切对应的 `.qqscore` 或下述活动会话。1.4.39 的公共 CLI 没有把任意 CPR 直接传给 `score.read` 的一步命令。
 - **Windows 宿主已打开时**：运行 `& $qq --prism-live panels` 和 `& $qq --prism-live sessions`。对照轨道、事件和区间，从已就绪的会话取 `session_id`，调用 `& $qq --prism-live snapshot <session_id>` 读取当前音符、工程时间与 `base`。要把修订交回原轨，核对音符绑定在该事件上，保存并回读目标工程。按轮次保留修改前后谱面、逐音差异和确认过的版本。
+
+## 不播放工程，先在内存里试听一个片段
+
+### 无需启动宿主的 MCP 实例
+
+如果客户端已提供 MCP 工具，直接按下列顺序调用即可。以解压后的 `试听示例.wav` 为 source 的绝对路径，调用 `render_sources`。把返回的 source_sha256 和 items 中的 track_id 传给 `render_segment`，另传同一路径、start=0、seconds=1。这个样本是一秒钟的合成测试音，不含音乐人的工程或录音。预期 48000 帧、峰值约 −18.06 dBFS、RMS 约 −21.07 dBFS。通过 `release_render` 释放本次 handle，再查 `render_status`。独立新会话的 bytes 应回到 0。
+
+只有命令行的 Agent 可用下列 Python 3 标准库示例。先将环境变量 `QQ_DADDY_CLI` 设为已核实的程序绝对路径，工作目录选解压目录。该示例只测量示例音频，无需声卡、MIDI 端口、QQ Daddy 监听插件或额外安装 MCP 库。
+
+```python
+import json, os, subprocess
+from pathlib import Path
+
+exe = Path(os.environ["QQ_DADDY_CLI"])
+sample = Path("试听示例.wav").resolve(strict=True)
+with subprocess.Popen([str(exe), "--daw-mcp"], stdin=subprocess.PIPE,
+                      stdout=subprocess.PIPE) as process:
+    def rpc(method, params, number):
+        msg = dict(jsonrpc="2.0", method=method, params=params)
+        if number is not None:
+            msg["id"] = number
+        process.stdin.write((json.dumps(msg) + "\n").encode("utf-8"))
+        process.stdin.flush()
+        if number is None:
+            return
+        res = json.loads(process.stdout.readline())
+        if res.get("id") != number or "error" in res:
+            raise RuntimeError(res.get("error", "回执编号不匹配"))
+        value = res["result"]
+        if value.get("isError"):
+            raise RuntimeError(value["content"][0]["text"])
+        return value
+
+    def call(number, name, **args):
+        return rpc("tools/call", dict(name=name, arguments=args), number)["structuredContent"]
+
+    try:
+        hello = rpc("initialize", dict(protocolVersion="2025-06-18", capabilities={},
+                    clientInfo=dict(name="preview-check", version="1")), 1)
+        print(hello["serverInfo"])
+        rpc("notifications/initialized", {}, None)
+        tools = {t["name"] for t in rpc("tools/list", {}, 2)["tools"]}
+        if not {"render_sources", "render_segment", "release_render", "render_status"} <= tools:
+            raise RuntimeError("请核对实际 CLI 版本和 MCP 入口")
+        src = call(3, "render_sources", source=str(sample))
+        clip = call(4, "render_segment", source=str(sample), source_sha256=src["source_sha256"],
+                    track_id=src["items"][0]["track_id"], start=0, seconds=1)
+        try:
+            print(clip["frames"], clip["metrics"])
+        finally:
+            print(call(5, "release_render", handle=clip["handle"]))
+        print(call(6, "render_status"))
+    finally:
+        process.stdin.close()
+```
+
+要听一段声音，在释放前调用 `listen_render`，传同一 handle、offset 和 seconds。上例中的 call 只取结构化数据，若需音频应直接用 `rpc("tools/call", {"name":"listen_render","arguments":{"handle":clip["handle"],"seconds":1}}, 40)`，从返回的 content 取 type 为 audio 的块。其 data 是 Base64 编码的 WAV，交给支持音频输入的客户端。不要在日志里打印整段音频。
+
+### 如何选择声音来源
+
+当音乐人想知道“加这个效果会怎样”，可先对**已保存的单轨或音频文件**做 A/B 试听。QQ Daddy 会在独立进程里加载这台电脑上的音源和效果器，把选定区间放进内存。Cubase 可以关闭，播放头不会移动。无需安装 QQ Daddy 监听 VST3、连接 MIDI 端口或先做 host_status 检查。仅选择音乐人信任的本机工程、预置和插件。第三方音源仍需本机有对应版本、授权和采样库。
+
+如果问题是“我刚才在 Cubase 里改完，现在总线里究竟是什么声音”，需要在目标通道实际出声时从对应监听点取音。用 `list_audio_taps` 确认宿主和位置，再按用户授权用 `measure_audio` 或 `listen_audio`。没有信号来源时，说明无法核实当前工程的实际输出。不要因此自行播放、录音、插入插件或保存工程。
+
+### 给 Agent 的操作顺序
+
+三个入口 `--daw-mcp`、`--cubase-mcp`、`--nuendo-mcp` 都提供以下工具。整次试听保持同一条 stdio 连接，不传 host。
+
+1. 用 `render_sources` 传 source，填本机已保存的 CPR、NPR、WAV、AIFF 或 FLAC 绝对路径。读取 source_sha256，在 items 核对名字、类型和 track_id。重名先确认，列表支持 offset 和 limit。单个音频文件的 track_id 为 audio。
+2. 后续固定传 source、source_sha256、track_id。用 `render_chain` 检查插件名、slot、cid。chain 取 dry 时保留乐器，跳过已存插入。取 saved 时包含能还原的推子前串联立体声 VST3。音源为 -1，已存插槽从 0 起。若要模拟另加效果，在 effects 传对象数组，每项含本机已确认的 cid，可选本机 .vstpreset 的绝对路径 preset，最多四项，从 100 号槽起。QQ Daddy 监听插件无需参与。只使用 Steinberg 本机插件缓存能唯一对应的类。
+3. 在相同链上调用 `render_parameters`，加 slot 和可选的 query，例如 Color。只使用本次返回的原生 id 和完整 name，跳过 read_only。宿主实时接口的编号不能照搬。插件实例可能需要几十秒加载。
+4. 用 `render_segment` 传 start 和 seconds，单位为工程起点或文件起点后的秒数。长度 0.05 到 30 秒，默认提前 1 秒准备音源和效果器，preroll 可设 0 到 10 秒。保留返回的 handle 作为 A。B 沿用同一时间、源文件和准备时长，按用户意图添加 effects 或 changes。每项 changes 必须同时传 slot、cid、id、name、value，value 是 0 到 1 的归一化值。改动只作用于这次预听，原工程和当前宿主均保持原样。
+5. 用 `compare_renders` 传 before 和 after 两个 handle，看原始浮点信号的电平和差分。可用 `listen_render` 传 handle、offset、seconds 取回其中最多 4 秒的立体声 WAV，offset 相对于片段开头。超出满刻度时试听编码会衰减，参考 encoding_gain。只看指标时不要传音频给模型。检查 silent 和 warnings，静音不能证明插件没有影响。不同采样轮替也会产生差异，必要时重复一次未改参数的对照。
+6. 在清理步骤中对所有 handle 调用 `release_render`，包括部分失败的情况。最后一次听取也可带 release=true。用 `render_status` 确认缓存。每个服务进程最多保留 4 段，每段创建 180 秒后自动清理，连接退出时进程释放内存。QQ Daddy 不保存试听音频文件。已经返回给客户端的音频由客户端管理，清理缓存不能撤回。
+
+例如给同一段音频的预听副本加一个效果，先按实际路径查询，再将下面字段换成回读结果。A 省略 effects 和 changes，B 使用下面的请求体。参数名和数值只说明格式，具体处理由音乐人决定。
+
+```json
+{
+  "source": "D:/Audio/example.wav",
+  "source_sha256": "<render_sources 返回的哈希>",
+  "track_id": "audio",
+  "start": 12,
+  "seconds": 3,
+  "effects": [{"cid": "<已安装效果器的 32 位 CID>"}],
+  "changes": [{"slot": 100, "cid": "<同一 CID>", "id": 123, "name": "Output Gain", "value": 0.5}]
+}
+```
+
+**如何说明试听结果**　明确标为“按已保存状态独立渲染的单轨预听”。固定 48 kHz 立体声，音源按时间推进，效果器补偿其报告的固定延迟。此路径不含未保存改动、完整 CC 和自动化、通道推子、编组、发送或母线。乐器按 MIDI 通道 1 发送音符，节拍同步效果按片段准备起点附近的固定速度处理。没有完整复现 ARA、宿主拉伸和复杂剪辑的保证。遇到缺失媒体、侧链或无法加载的插件，说明限制，不能自行跳过后声称听到了真实混音。
 
 ## 根据监听任务选择 QQ Daddy、QQ Host 或 QQ ChainScope
 
@@ -539,6 +716,28 @@ printf '%s\n' '{"op":"stems.models"}' | "$qq" --project-api -
 
 先从活动会话取得会话 ID 和修订号。时间以工程秒为单位，音高使用 MIDI 音高编号，查询范围选实际有演奏的地方。比对该事件的音符数、音高、起止时间、力度，再检查同一修订同一位置的 PITCH 数据。报告分开写明离线文件回读、宿主重开后卷帘读回及屏幕叠加观察结果。仅通过文件校验时，写“已写入，宿主显示待验”。插件报告 `binding_mismatch` 时，对照返回的来源、修改对象与归档编号。
 
+## 从一个 MCP 入口操作 DAW
+
+此章供需要控制**正在运行的工程**或通过 MCP 处理已保存工程的 Agent 使用。先分清用户要求的目标。用户要求改当前打开的工程时，离线副本不能替代实时改动。用户只要求查看时，先用只读工具，不选轨、不播放、不取音、不写入。不要为联机控制使用屏幕截图、鼠标或模拟按键。
+
+在 Agent 的 MCP 客户端中添加本地 stdio 服务。程序选本版 `QQ Daddy CLI.exe` 的完整路径，参数只有 `--daw-mcp`。这会同时提供多个 DAW 的工具。完整版和 Lite 共用连接设置，任选一套入口。若已有可用的原生 MCP 或兼容扩展，优先复用，不要启动两套控制器，不要同时向同一参数写入。只接 Steinberg 时还可选 `--cubase-mcp` 或 `--nuendo-mcp`，单宿主入口省略 host。
+
+1. 联机操作先调 `list_hosts({})` 看适配器，再用 `host_status({"host":"Cubase"})` 核对真实回执。工具清单不代表宿主在线。文件名不可见时别声称知道工程名。多工程或同名轨道下若不能唯一确认目标，先向用户澄清。
+2. `list_channels({"host":"Cubase","offset":0})` 按 next_offset 翻页。用 `read_channel` 加 host 和 index 读取当前值。先看 capabilities、轨道名、自动化写入状态。上限为映射的前 64 路，列表未出现的通道不要靠猜。
+3. 改音量用 `set_channel`，输入 host、index、name、target、parameter、before、revision、value。后三个数值中，before 和 revision 来自刚读的 values.volume.value 和 values.volume.revision，value 是 0 至 1 的目标值。parameter 填 volume。不同 DAW 的归一化关系不同。Cubase、Nuendo 已选通道可用 `set_selected_volume_db` 输入 db。不要猜测分贝换算。
+4. 若需切换 Steinberg 的选中轨，先确认允许改变选区且没有录音，部分宿主会随选择自动预备录音。用 `select_channel` 传 host、index、name、target 以及 values.selected 对应的 before、revision。换轨后重读。调音源用 `instrument_parameters`，调效果器先用 `list_inserts`，再用 `insert_parameters` 加 slot。索引从零开始。每页五项，按 next_offset 查找。用 `inspect_selected` 可只读检查对象路径。
+5. 写旋钮时，以音源为例，设 p 为本次 instrument_parameters 返回页、r 为用户指定的那行。调用 `set_instrument_parameter` 时传 `host, track=p.track, plugin=p.plugin, target=p.target, index=r.index, tag=r.tag, name=r.name, before=r.value, value=目标归一化值`。效果器用 `set_insert_parameter`，另传 slot。必须检查 verified、parameter.display 和新读到的值。恢复用最新读数重新生成请求，将 value 设为记录的原值。超时可能已经生效，禁止盲目重发。换工程、换音色、重连、修改后都重读。
+6. Kontakt 的公开参数会随音色变化。Claire 实测能读写 Color、Dynamic、Mic Blend。仅当名称、单位、显示值和当前实例一致才调整。旧的 instrument.live.parameters 是映射页，曾将 Color 显示为 Attack。优先使用直读实例的 MCP 工具。空白、保留槽位和私有面板均不承诺可写。
+7. 需要核对当前宿主实际输出时，先经用户同意确认回放范围和监听点。把 QQ Daddy VST3 放到要听的音源或效果器之后。要听最终音量就用推子后的监听点，要听总混音就用输出总线上的监听点。用 `monitor_hosts` 看本机登记的宿主进程名，用 `list_audio_taps` 核实在线实例，按返回的 source 精确取音。其他宿主请用实际进程名，不能只猜产品名。用 `measure_audio` 看峰值、RMS、静音及过载，用 `listen_audio` 取 0.05 至 4 秒的双声道或单声道 WAV。客户端若不接受 audio 块，可读电平。采样从接到请求后的下一段开始。播放和停止会影响用户监听，先核对授权，用 read_transport 回执生成 set_transport。比较时固定监听点、相同乐句和路由，一次只改一项，重新取样，再由用户决定保留或恢复。静音、错轨或只有参数回执都不能证明听到目标。录音内容可能会进入 Agent 上下文。
+8. 对保存的工程，改用 `project_formats`、`project_summary`、`project_query`、`project_apply_copy`，无需 host 和 MIDI。使用绝对路径。编辑须传 source、source_sha256、destination 和 changes 数组，每项填 id、parameter、expect 和 value。仅改 writable 字段，目标必须是不存在的同后缀新文件。Studio One 的 .song、Bitwig 的 .bwproject 只读。.dawproject 的读写只涉及文件内可映射字段，不能实时控制导出它的 DAW。
+
+### 各宿主的准备与限制
+
+- Cubase 与 Nuendo 14 使用 MIDI Remote 和双向专用端口。Windows 可复用 loopMIDI，macOS 可用 IAC。它只传命令和回执，音频由监听插件传递。14 实测能操作已有插件，未能实时往空插槽加载任意插件。15.0.20 起按 plugin_manager 实际回执提供实验性 list_slot_plugins 与 load_slot_plugin，目标限于空槽。仅有 accepted 时不可报告成功。15 和 16 尚未真机验收。
+- 新建 CPR 或 NPR 时，CLI 的 create_project 可用已保存的 template_project 与 template_track 载入兼容音源状态。音频轨或只有一个输出且插槽为空的音源模板轨可加 `"inserts":[{"name":"QQ Daddy","cid":"ABCDEF019182FAEB516E676151646164"}]`，效果器还可填绝对 preset 路径指向同 CID 的 .vstpreset。只使用已安装、经用户同意的可信插件。保存后校验文件不能代替宿主载入。不能把这一步称为给正在运行的 14 工程动态插入插件。
+- Bitwig Studio 与 Ableton Live 用各自的本机扩展，详见随附连接说明。无需另开 Node、Python、loopMIDI。可试读宿主、轨道、音量、静音、独奏和 read_device_controls，写入只开放通道 volume。设备参数只读，Bitwig 仅返回当前远程控制页。FL Studio 试用脚本只映射混音器音量。三者通过模拟协议测试，均待对应 DAW 实机验证。请使用独立测试工程，关闭录音和自动化写入。
+- 逐音、CC 和事件编辑保留原有离线方式。VariAudio、AudioWarp 及插件未公开的私有控件仍无已验证的实时控制。支持 DAWproject 交换文件的产品不能一概列为已实时接入。
+
 ## 实时 MIDI 的连接、回执与登录
 
 只在用户需要操作正在运行的 Cubase 或 Nuendo 时建立实时连接。在主程序的问号说明里打开“实时 MIDI 连接”，或向 `--project-api` 提交以下请求。离线读写工程、创建 MIDI、读取已保存的音源预置可直接执行。
@@ -552,4 +751,4 @@ printf '%s\n' '{"op":"stems.models"}' | "$qq" --project-api -
 | 查看 Windows 登录设置 | `{"op":"instrument.live.login"}` |
 | 启用静默登录或恢复原设置 | `{"op":"instrument.live.login","enabled":true}` 或 `{"op":"instrument.live.login","enabled":false}` |
 
-Windows 的 `loopmidi_running` 只表示后端进程。分别看 `tx_visible`、`rx_visible` 和 `host_ack`。回执来自运行中宿主对本次请求标识的响应。使用其他虚拟 MIDI 后端时以端口和宿主回执为准。macOS 可在“音频 MIDI 设置”中启用 IAC 并建立两个专用总线。首次配置脚本后，在对应宿主重新载入 MIDI Remote。选中乐器轨后再读 `instrument.live.parameters`，确认目标音源、参数名和当前值，再用 `instrument.live.set` 修改并回读。超时后先查询再决定是否重试。
+Windows 的 `loopmidi_running` 只表示后端进程。分别看 `tx_visible`、`rx_visible` 和 `host_ack`。回执来自运行中宿主对本次请求标识的响应。使用其他虚拟 MIDI 后端时以端口和宿主回执为准。macOS 可在“音频 MIDI 设置”中启用 IAC 并建立两个专用总线。首次配置脚本后，在对应宿主重新载入 MIDI Remote。选中乐器轨后优先用 MCP 的 instrument_parameters 核对目标音源、参数名和当前值，再用 set_instrument_parameter 修改并回读。超时后先查询再决定是否重试。

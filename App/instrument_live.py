@@ -126,23 +126,47 @@ def exchange(cfg, request):
         writer.open_port(tx.index(cfg['tx']))
         writer.send_message(PREFIX+[1]+list(encoded)+[247])
         until=time.monotonic()+4.0
+        first = None
+        fragments = []
         while time.monotonic()<until:
             event=reader.get_message()
             if not event:
                 time.sleep(.01)
                 continue
             data=event[0]
-            if data[:6]!=PREFIX+[2] or data[-1:]!=[247]:
+            if data[-1:]!=[247]:
+                continue
+            if data[:6]==PREFIX+[3] and len(data)>32 and bytes(data[8:32])==request['id'].encode('ascii'):
+                index,total=data[6:8]
+                need(1<=total<=64 and index==len(fragments) and len(data)<=593, 'Bad MIDI fragment')
+                fragments.append(bytes(data[32:-1]))
+                if len(fragments)<total:
+                    continue
+                payload=b''.join(fragments)
+                fragments=[]
+            elif data[:6]==PREFIX+[2]:
+                payload=bytes(data[6:-1])
+            else:
                 continue
             try:
-                response=json.loads(bytes(data[6:-1]).decode('ascii'))
+                response=json.loads(payload.decode('ascii'))
             except (ValueError,UnicodeError):
+                continue
+            if not isinstance(response,dict) or not isinstance(response.get('result'),dict):
                 continue
             if response.get('id')!=request['id'] or response.get('host')!=cfg['host']:
                 continue
             result=response['result']
             need('error' not in result,result.get('error',''))
-            return dict(scope='running_host',host=cfg['host'],**result)
+            reply = dict(scope='running_host',host=cfg['host'],**result)
+            if request.get('action') != 'hello':
+                return reply
+            # Parallel versions can share the same buses. Never choose the quickest responder.
+            need(first is None,'Multiple DAWs answered. Leave one version on these ports.')
+            first = reply
+            until = time.monotonic()+.10
+        if first is not None:
+            return first
         raise ValueError('No matching MIDI Remote reply. Check host, adapter and port directions. After a write timeout, read again before retrying.')
     finally:
         writer.close_port()
@@ -170,6 +194,10 @@ def live_status(host):
         if result['tx_visible'] and result['rx_visible']:
             response=exchange(cfg,dict(action='get',offset=0))
             result.update(host_ack=True,track=response.get('track'),plugin=response.get('plugin'))
+            from daw_mcp import handshake
+            info=handshake(cfg)
+            result.update(mcp_available=True, app=info['app'], app_version=info['version'],
+                          mapping_active=info.get('active',False))
     except (OSError,RuntimeError,ValueError,ImportError) as exc:
         result['detail']=str(exc)
     return result
@@ -198,7 +226,10 @@ def execute(q):
     if op=='parameters':
         offset=q.get('offset',0)
         need(type(offset) is int and 0<=offset<256,'offset must be 0..255')
-        return exchange(cfg,dict(action='get',offset=offset))
+        page=exchange(cfg,dict(action='get',offset=offset))
+        page.update(parameter_source='mapped_bank',
+                    warning='Mapped labels may differ from the actual VST3 instance. For Kontakt use MCP instrument_parameters.')
+        return page
     need(type(q.get('index')) is int and 0<=q['index']<256,'Invalid remote bank index')
     need(all(type(q.get(k)) in (int,float) and 0<=q[k]<=1 for k in ('before','value')),
          'before and value must be normalized to 0..1')

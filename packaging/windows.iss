@@ -1,4 +1,4 @@
-#ifndef Payload
+﻿#ifndef Payload
   #error Specify /DPayload=<portable folder>
 #endif
 #ifndef AraBundle
@@ -10,12 +10,12 @@
 [Setup]
 AppId={{82903194-D52C-4127-ACA4-CC925EC33C11}
 AppName=QQ Daddy
-AppVersion=1.4.60
+AppVersion=1.4.63
 AppPublisher=Qing Audio
-VersionInfoVersion=1.4.60.0
+VersionInfoVersion=1.4.63.0
 DefaultDirName=D:\Program Files\QQ Daddy
 DisableDirPage=no
-UsePreviousAppDir=no
+UsePreviousAppDir=yes
 DefaultGroupName=QQ Daddy
 UsePreviousGroup=no
 UninstallDisplayIcon={app}\QQ Daddy.exe
@@ -23,12 +23,10 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=admin
 OutputDir={#Destination}
-OutputBaseFilename=QQ-Daddy-1.4.60-Windows-x64-Setup
+OutputBaseFilename=QQ-Daddy-1.4.63-Windows-x64-Setup
 Compression=lzma2/fast
 SolidCompression=no
-DiskSpanning=yes
-DiskSliceSize=850000000
-SlicesPerDisk=1
+ArchiveExtraction=full
 CloseApplications=no
 RestartApplications=no
 WizardStyle=modern
@@ -40,6 +38,12 @@ SetupIconFile=..\App\assets\qq-ai-daddy.ico
 Name: "chinesesimplified"; MessagesFile: "Inno\ChineseSimplified.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 [CustomMessages]
+chinesesimplified.CheckingStems=正在检查分轨资源
+english.CheckingStems=Checking stem resources
+chinesesimplified.KeepStems=检查完成后会复用已有的兼容资源。大文件校验可能需要几分钟。
+english.KeepStems=Compatible resources will be reused. Checking large files may take a few minutes.
+chinesesimplified.MissingParts=分轨资源缺失或校验失败。请把以下文件放入安装器旁的 StemResources 文件夹，再继续。升级时请先确认选择了原安装目录。
+english.MissingParts=Missing or damaged stem resources. Check the install location or put these files in StemResources beside Setup before continuing.
 chinesesimplified.HostBusy=请先保存工程，退出正在运行的 DAW 或 QQ Daddy，再继续安装。
 english.HostBusy=Save your project and close the running DAW or QQ Daddy before continuing.
 chinesesimplified.RuntimeFailed=QQ Daddy 未通过运行检查。
@@ -52,14 +56,9 @@ english.LegacyPortableFailed=Setup could not remove the earlier ACE-DAW portable
 Name: "{app}\Scores"; Permissions: users-modify; Flags: uninsneveruninstall
 Name: "{app}\Models\Song"; Permissions: users-modify
 [Files]
-Source: "{#Payload}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "{#StemEngine}\*"; DestDir: "{app}\Stem Engine"; Excludes: "__pycache__\*,*.pyc,*.pyo,*.lib,*.pdb,*.exp,*.obj,*.a,Lib\site-packages\torch\include\*,Lib\site-packages\torch\share\cmake\*,Lib\site-packages\triton\backends\*"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "{#SongModels}\5c90dfd2-34c22ccb.th"; DestDir: "{app}\Models\Song"; Flags: ignoreversion
-Source: "{#SongModels}\BS-Rofo-SW-Fixed.ckpt"; DestDir: "{app}\Models\Song"; Flags: ignoreversion
-Source: "{#SongModels}\BS-Rofo-SW-Fixed.yaml"; DestDir: "{app}\Models\Song"; Flags: ignoreversion
-Source: "{#SongModels}\htdemucs_6s.yaml"; DestDir: "{app}\Models\Song"; Flags: ignoreversion
-Source: "{#SongModels}\mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956_config.yaml"; DestDir: "{app}\Models\Song"; Flags: ignoreversion
-Source: "{#SongModels}\mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt"; DestDir: "{app}\Models\Song"; Flags: ignoreversion
+Source: "{#StemInclude}\qqd-verify.txt"; Flags: dontcopy
+#include AddBackslash(StemInclude) + "stem-files.iss"
+Source: "{#Payload}\*"; DestDir: "{app}"; Excludes: "\Models\DrumSep5\*,\Models\DrumSep6\*,\Models\Song\*,\Stem Engine\*"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#AraBundle}\Contents\x86_64-win\QQ Daddy.vst3"; DestDir: "{commoncf64}\VST3\QQ Daddy.vst3\Contents\x86_64-win"; Flags: ignoreversion
 Source: "{#AraBundle}\Contents\Resources\moduleinfo.json"; DestDir: "{commoncf64}\VST3\QQ Daddy.vst3\Contents\Resources"; Flags: ignoreversion
 [Icons]
@@ -72,6 +71,7 @@ Root: HKA; Subkey: "Software\Classes\.qqscore"; ValueType: string; ValueData: "Q
 Root: HKA; Subkey: "Software\Classes\QingAudio.QQScore"; ValueType: string; ValueData: "QQ Daddy Score"; Flags: uninsdeletekey
 Root: HKA; Subkey: "Software\Classes\QingAudio.QQScore\shell\open\command"; ValueType: string; ValueData: """{app}\QQ Score Editor.exe"" ""%1"""
 [Code]
+#include AddBackslash(StemInclude) + "stem-code.iss"
 function DesktopFolder(Param: String): String;
 begin
   { Upgrade an existing personal link in place. }
@@ -81,6 +81,13 @@ begin
     Result := ExpandConstant('{autodesktop}');
 end;
 
+var StemProgress: TOutputMarqueeProgressWizardPage;
+
+procedure InitializeWizard;
+begin
+  StemProgress := CreateOutputMarqueeProgressPage(CustomMessage('CheckingStems'), CustomMessage('KeepStems'));
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   WMI, Jobs: Variant;
@@ -88,18 +95,18 @@ begin
   Result := '';
   WMI := CreateOleObject('WbemScripting.SWbemLocator');
   WMI := WMI.ConnectServer('.', 'root\CIMV2');
-  Jobs := WMI.ExecQuery('SELECT Name FROM Win32_Process WHERE Name LIKE ''Cubase%.exe'' OR Name LIKE ''Nuendo%.exe'' OR Name=''QQ AI Daddy.exe'' OR Name=''QQ AI Daddy CLI.exe'' OR Name=''QQ Daddy.exe'' OR Name=''QQ Daddy CLI.exe'' OR Name=''ACE-DAW-Transfer.exe'' OR Name=''ACE-DAW-CLI.exe'' OR Name=''QQ Score Editor.exe'' OR Name=''PrismBridgeWorker.exe''');
+  Jobs := WMI.ExecQuery('SELECT Name FROM Win32_Process WHERE Name LIKE ''Cubase%.exe'' OR Name LIKE ''Nuendo%.exe'' OR Name LIKE ''QQ Host%.exe'' OR Name LIKE ''QQHost%.exe'' OR Name LIKE ''Studio One%.exe'' OR Name LIKE ''ACE Studio%.exe'' OR Name LIKE ''REAPER%.exe'' OR Name LIKE ''Ableton Live%.exe'' OR Name LIKE ''Bitwig%.exe'' OR Name=''FL64.exe'' OR Name=''PluginDoctor.exe'' OR Name=''QQ AI Daddy.exe'' OR Name=''QQ AI Daddy CLI.exe'' OR Name=''QQ Daddy.exe'' OR Name=''QQ Daddy CLI.exe'' OR Name=''ACE-DAW-Transfer.exe'' OR Name=''ACE-DAW-CLI.exe'' OR Name=''QQ Score Editor.exe'' OR Name=''PrismBridgeWorker.exe''');
   if Jobs.Count > 0 then
-    Result := CustomMessage('HostBusy');
-end;
-
-procedure RetireStockModel(const Leaf, Digest: String);
-var
-  P: String;
-begin
-  P := ExpandConstant('{app}\Models\Song\') + Leaf;
-  if FileExists(P) then
-    if CompareText(GetSHA256OfFile(P), Digest) = 0 then DeleteFile(P);
+    Result := CustomMessage('HostBusy')
+  else begin
+    StemProgress.Show;
+    try
+      StemProgress.Animate;
+      Result := CheckStemFiles;
+    finally
+      StemProgress.Hide;
+    end;
+  end;
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
@@ -117,10 +124,6 @@ begin
     RaiseException(CustomMessage('LegacyMsiFailed'));
   if not Exec(CLI, '--finish-legacy-upgrade', '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
     RaiseException(CustomMessage('LegacyPortableFailed'));
-  RetireStockModel('3_HP-Vocal-UVR.pth', '7d3f9be265b2f2c3d684f23a9905674627c2552e0f6b5f36325cef8dc1f0ff6b');
-  RetireStockModel('4_HP-Vocal-UVR.pth', '295d1e1e3a52c17a040a4a6fe390214ad8ca0797f091b7c6d8db97d247a27271');
-  RetireStockModel('5_HP-Karaoke-UVR.pth', 'fe00891defbb61f4261500af22f7624f1a3df8dc75fa3998d1aece02e6be4537');
-  RetireStockModel('6_HP-Karaoke-UVR.pth', '4ce7eaaa9e56f09366b788aebf6d3a72aec8145692c56f1e090e4e7e2d7ce65f');
   { Exact legacy program files only. Existing scores and other files stay in place. }
   if FileExists(ExpandConstant('{app}\QQ Daddy.exe')) then begin
     DeleteFile(ExpandConstant('{app}\QQ AI Daddy.exe'));

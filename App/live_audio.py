@@ -53,10 +53,12 @@ def hosts():
             continue
 
 
-def list_taps():
+def list_taps(host_filter=None):
     result = []
     for host, rec in hosts():
         try:
+            if host_filter is not None and not host_filter(rec.get('host','')):
+                continue
             for tap in request(rec, "LIST"):
                 result.append(dict(host=rec["host"], source=host + "/" + tap["id"],
                                    name=tap["name"], rate=tap["rate"], channels=tap["channels"]))
@@ -77,8 +79,12 @@ def read_tap(source, seconds):
     return request(rec, f"LISTEN {tap} {round(seconds * 1000)}", seconds)
 
 
-def audio_content(source, seconds):
+def audio_content(source, seconds, *, metrics_only=False):
     rate, channels, raw = read_tap(source, seconds)
+    return encode_window(source,rate,channels,raw,metrics_only=metrics_only)
+
+
+def encode_window(source, rate, channels, raw, *, metrics_only=False):
     samples = array.array("f")
     samples.frombytes(raw)
     if sys.byteorder != "little":
@@ -86,6 +92,15 @@ def audio_content(source, seconds):
     if any(not math.isfinite(s) for s in samples):
         raise ValueError("Channel contains non-finite audio")
     peak = max(abs(s) for s in samples)
+    def db(v):
+        return round(20*math.log10(v), 3) if v else None
+    rms=math.sqrt(math.fsum(x*x for x in samples)/len(samples))
+    info = dict(source=source,rate=rate,channels=channels,frames=len(samples)//channels,
+                seconds=len(samples)/channels/rate,host_peak=peak,sample_peak_dbfs=db(peak),
+                rms_dbfs=db(rms),silent=peak==0,near_silent=peak<1e-5,
+                overs=sum(abs(x)>1 for x in samples))
+    if metrics_only:
+        return [{"type":"text","text":json.dumps(info)}]
     # Keep relative channel level and dynamics, including a known gain for floating-point overs.
     gain = 1 / max(1, peak)
     pcm = array.array("h", (round(s * gain * 32767) for s in samples))
@@ -95,8 +110,7 @@ def audio_content(source, seconds):
     with wave.open(memory, "wb") as out:
         out.setparams((channels, 2, rate, 0, "NONE", ""))
         out.writeframes(pcm.tobytes())
-    info = dict(source=source, rate=rate, channels=channels, frames=len(samples)//channels,
-                host_peak=peak, encoding_gain=gain)
+    info.update(encoding_gain=gain)
     return [{"type":"text","text":json.dumps(info)},
             {"type":"audio","mimeType":"audio/wav","data":base64.b64encode(memory.getvalue()).decode("ascii")}]
 
@@ -111,6 +125,7 @@ TOOLS = [
 
 
 def serve():
+    from product_edition import current
     for line in sys.stdin.buffer:
         req = {}
         try:
@@ -122,7 +137,7 @@ def serve():
                 offered = req.get("params",{}).get("protocolVersion")
                 version = offered if offered in ("2024-11-05","2025-03-26","2025-06-18","2025-11-25") else "2025-06-18"
                 result = dict(protocolVersion=version,capabilities={"tools":{}},
-                              serverInfo={"name":"QQ Daddy Live Audio","version":"1.4.37"})
+                              serverInfo={"name":"QQ Daddy Live Audio","version":current.version})
             elif method == "ping":
                 result = {}
             elif method == "tools/list":

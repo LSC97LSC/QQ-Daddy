@@ -20,6 +20,7 @@ datas=[(str(app/'templates'),'templates'),(str(app/'assets/qq-ai-daddy.ico'),'as
        (str(root/'packaging/legacy-1.4.11-files.json'),'.')]
 if not lite:
     datas.append((str(app/'Models'/'MSST'),'Models/MSST'))
+datas.extend([(str(app/'logicx/data'),'logicx/data'),(str(app/'daw2logic/fixtures'),'daw2logic/fixtures'),(str(app/'Logic-THIRD-PARTY.txt'),'.')])
 datas.append((str(app/'instrument_host/QQ_Daddy_Remote.js'),'instrument_host'))
 datas.append((str(app/'instrument_host/LoginBackground.vbs'),'instrument_host'))
 datas.append((str(app/'instrument_host/Steinberg-MIT.txt'),'instrument_host'))

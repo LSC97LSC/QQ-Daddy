@@ -47,6 +47,12 @@ class _Grid:
 
 class _DeviceFields(_Fields):
     """Parse field boundaries while retaining legacy narrow strings and opaque plugin bytes."""
+    def fields(self, parent, depth=0):
+        start = self.pos
+        super().fields(parent,depth)
+        if parent.get('name')=='InsertFolder':
+            self.locations[parent]=(start,self.pos)
+
     def text(self):
         at = self.pos
         raw = bytes(self.take(self.num(4)))
@@ -161,7 +167,12 @@ def _instrument(a, row):
     f.fields(attrs)
     midi_tail = (pack('H', 3) + string('All MIDI Inputs', False) + bytes(2)
                  + string('All MIDI Inputs', False) + bytes(20) + bytes([255]) * a.width)
-    need(bytes(a.view[f.pos:stop]) == midi_tail, 'Template uses an unsupported MIDI input or device trailer')
+    # Cubase/Nuendo 14 also serialize the All MIDI Inputs trailer with a
+    # first 32-bit word of 1 (Kontakt 8 / Claire). Preserve this exact form.
+    stored_tail = bytes(a.view[f.pos:stop])
+    alternative = midi_tail[:-20-a.width] + pack('I', 1) + midi_tail[-16-a.width:]
+    need(stored_tail in (midi_tail, alternative), 'Template uses an unsupported MIDI input or device trailer')
+    midi_tail = stored_tail
     slot = attrs.find("./member[@name='Synth Slot']")
     plugin = None if slot is None else slot.find("./member[@name='Plugin']")
     has_synth = attrs.find("./int[@name='hasVSTi']")
@@ -186,6 +197,58 @@ def _instrument(a, row):
                      state_sha256=states, output_count=output_count,
                      configured_output_indices=active)
     return name, begin, f.pos, midi_tail, attrs, f, signature
+
+
+def _insert_specs(items):
+    from plugin_state import cid, envelope, make_preset, parse_preset, MAX_STATE
+    need(isinstance(items,list) and len(items)<=14,'Expected at most 14 pre-fader inserts')
+    result=[]
+    for row in items:
+        keys(row,'name cid preset')
+        uid=cid(text(row.get('cid')))
+        if 'preset' in row:
+            preset=path_value(row['preset'],('.vstpreset',))
+            need(preset.stat().st_size<=MAX_STATE,'Preset too large')
+            raw=preset.read_bytes()
+            need(parse_preset(raw)[0]==uid,'Preset class differs from the requested VST3')
+        else:
+            raw=make_preset(uid,{b'Comp':b'',b'Cont':b''})
+        result.append(dict(name=text(row.get('name')),cid=uid,enabled=True,bypassed=False,preset=envelope(raw)))
+    return result
+
+
+def _populate_inserts(folder,plugins,used):
+    from plugin_xml import write_inserts
+    need(folder is not None and folder.find('.//member[@name="Plugin"]') is None,
+         'Expected an empty insert rack. Existing template inserts cannot be overwritten')
+    slots=folder.findall('list[@name="Slot"]/item')
+    need(len(slots)>=len(plugins),'Insufficient insert slots')
+    old_ids=[s.find('int[@name="RuntimeID"]') for s in slots[:len(plugins)]]
+    need(all(n is not None for n in old_ids),'Missing insert slot ID')
+    write_inserts(folder,plugins)
+    slots=folder.findall('list[@name="Slot"]/item')
+    # Retain the slot IDs and allocate a distinct instance for each VST3.
+    for old,slot in zip(old_ids,slots):
+        slot.find('int[@name="RuntimeID"]').set('value',old.get('value'))
+        for runtime in slot.findall('member[@name="Plugin"]//int[@name="RuntimeID"]'):
+            uid=max(used|{1000000})+1
+            need(uid<2147483647,'No free plugin instance ID')
+            used.add(uid)
+            runtime.set('value',str(uid))
+
+
+def _verify_inserts(channel,plugins):
+    from plugin_state import parse_preset,from_envelope
+    actual=channel.findall('member[@name="InsertFolder"]/list[@name="Slot"]/item/member[@name="Plugin"]')
+    need(len(actual)==len(plugins),'Saved insert count differs')
+    for node,want in zip(actual,plugins):
+        uid,chunks=parse_preset(from_envelope(want['preset']))
+        need(node.find('member[@name="Plugin UID"]/string[@name="GUID"]').get('value')==uid and
+             node.find('string[@name="Plugin Name"]').get('value')==want['name'],'Saved insert identity differs')
+        for tag,key in [(b'Comp','audioComponent'),(b'Cont','editController')]:
+            saved=node.find(f'bin[@name="{key}"]')
+            need((None if saved is None else bytes.fromhex(saved.text or ''))==chunks.get(tag),
+                 'Saved insert state differs')
 
 
 def _load_instrument(spec, name, output_bus, reserved):
@@ -233,6 +296,19 @@ def _load_instrument(spec, name, output_bus, reserved):
              'Template mixer IDs overlap another track; use a distinct saved instrument channel')
         reserved[0].update(ids)
         reserved[1].update(buses)
+        if spec.get('inserts'):
+            # One output may appear twice in the serialized device. Require the
+            # same empty rack in both representations, never replace a chain.
+            racks=[ch.find('member[@name="InsertFolder"]') for ch in channels]
+            need(all(x in f.locations for x in racks),'Missing insert rack boundaries')
+            start,end=f.locations[racks[0]]
+            need(all(bytes(a.view[lo:hi])==bytes(a.view[start:end])
+                     for lo,hi in (f.locations[r] for r in racks)), 'Use a single-output instrument template')
+            _populate_inserts(racks[0],spec['inserts'],reserved[0])
+            encoded=fields(racks[0])
+            for rack in racks:
+                start,end=f.locations[rack]
+                updates[start]=(end,encoded)
         data = bytearray(a.view[begin:fields_end])
         for lo,(hi,raw) in sorted(updates.items(), reverse=True):
             data[lo-begin:hi-begin] = raw
@@ -316,7 +392,8 @@ def _prepare(layout):
                 keys(item, 'type name children')
                 current['children'] = visit(item.get('children', []), depth + 1)
             elif kind == 'audio':
-                keys(item, 'type name events muted')
+                keys(item, 'type name events muted inserts')
+                current['inserts']=_insert_specs(item.get('inserts',[]))
                 muted = item.get('muted', False)
                 need(type(muted) is bool, 'muted must be a boolean')
                 current['muted'] = muted
@@ -326,9 +403,10 @@ def _prepare(layout):
                 for ev in current['events']:
                     duration = max(duration, ev['start'] + ev['duration'])
             elif kind in ('midi', 'instrument'):
-                accepted = 'type name notes' + (' template_project template_track' if kind == 'instrument' else '')
+                accepted = 'type name notes' + (' template_project template_track inserts' if kind == 'instrument' else '')
                 keys(item, accepted)
                 if kind == 'instrument':
+                    current['inserts']=_insert_specs(item.get('inserts',[]))
                     current.update(template_project=str(path_value(item.get('template_project'), ('.cpr', '.npr'))),
                                    template_track=text(item.get('template_track')))
                 notes = item.get('notes', [])
@@ -379,6 +457,9 @@ def _verify(path, destination, tracks, bpm, meter):
                 continue
             items = list(a.events(attrs,limit))
             if spec['type']=='audio':
+                if spec.get('inserts'):
+                    from native_mixer import _trackinfo
+                    _verify_inserts(_trackinfo(a.archive,s,e)[1],spec['inserts'])
                 need(audio_mute_state(a, row) is spec['muted'], 'Saved audio track mute mismatch')
                 need(len(items)==len(spec['events']), 'Audio event count mismatch')
                 for (kind,b,z,mode,period),ev in zip(items,spec['events']):
@@ -402,6 +483,9 @@ def _verify(path, destination, tracks, bpm, meter):
                              'MIDI pitch/velocity/time readback mismatch')
                 if spec['type']=='instrument':
                     _,_,_,_,device,_,signature=_instrument(a,row)
+                    if spec.get('inserts'):
+                        for ch in _channel_outputs(device):
+                            _verify_inserts(ch,spec['inserts'])
                     need(signature==spec['instrument'],'Saved VSTi identity, output layout or state differs')
                     need(all(int(ch.find("member[@name='OutputBusValue']/int[@name='Value']").get('value'))
                              ==_main_output(global_root) for ch in _channel_outputs(device)),
@@ -442,6 +526,8 @@ def create_from_request(q):
             ev = [event(x['path'],x['name'],x['start'],x['duration'],x['offset'],x['enabled'],x['fade_in'],x['fade_out'])
                   for x in spec['events']]
             channel = track(spec['name'], 0, ev, muted=spec['muted'])
+            if spec.get('inserts'):
+                _populate_inserts(channel.find('.//member[@name="InsertFolder"]'),spec['inserts'],reserved[0].copy())
             for element in channel.findall(".//int[@name='RuntimeID']"):
                 identifier=int(element.get('value'))
                 need(identifier not in reserved[0], 'Mixer ID overlaps an instrument template')
@@ -486,6 +572,8 @@ def create_from_request(q):
         if s['type'] == 'folder':
             return dict(type='folder', name=s['name'], children=[describe(child) for child in s['children']])
         result = dict(name=s['name'], type=s['type'], events=len(s.get('events', [])), notes=len(s.get('notes', [])))
+        if s.get('inserts'):
+            result['inserts']=[dict(name=p['name'],cid=p['cid']) for p in s['inserts']]
         result.update((key, s[key]) for key in ('muted', 'instrument') if key in s)
         return result
 

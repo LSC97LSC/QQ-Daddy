@@ -184,6 +184,8 @@ static void run(const fs::path& dir, const fs::path& modulePath, const std::stri
     throw std::runtime_error("The VST3 module does not contain the preset class ID");
 }
 
+#include "offline_render.inc"
+
 #ifdef _WIN32
 int wmain(int argc, wchar_t** argv) {
 #else
@@ -191,6 +193,7 @@ int main(int argc, char** argv) {
 #endif
     if (argc != 4) return 2;
     fs::path dir(argv[1]);
+    if (dir=="--render") return pipeRender(fs::path(argv[2]),fs::path(argv[3]).u8string());
 #ifdef _WIN32
     auto hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
 #endif

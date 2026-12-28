@@ -1,0 +1,234 @@
+"""Per-stdio-session independent renders. Never start the transport, DAW or audio device."""
+import json
+import math
+import secrets
+import sys
+import threading
+import time
+from contextlib import redirect_stdout
+
+from mcp_projects import PATH, TEXT, tool
+import offline_audio as oa
+from native_events import need
+
+RATE=48000
+MAX_CLIPS=4
+TTL=180
+_store={}
+_lock=threading.RLock()
+
+
+def number(lo,hi,kind='number'):
+    return dict(type=kind,minimum=lo,maximum=hi)
+
+
+def obj(properties,required):
+    return dict(type='object',properties=properties,required=required,additionalProperties=False)
+
+
+def sequence(spec,n):
+    return dict(type='array',items=spec,maxItems=n)
+
+
+PAGE=dict(offset=number(0,1000000,'integer'),limit=number(1,100,'integer'))
+CID=dict(type='string',pattern='^[A-Fa-f0-9]{32}$')
+SLOT=number(-1,103,'integer')
+SOURCE=dict(source=PATH,source_sha256=dict(type='string',pattern='^[a-fA-F0-9]{64}$'),track_id=TEXT)
+OPTIONS=dict(**SOURCE,chain=dict(type='string',enum=['dry','saved'],default='dry'),
+             effects=sequence(obj(dict(cid=CID,preset=PATH),['cid']),4))
+EDIT=dict(slot=SLOT,cid=CID,id=number(0,4294967295,'integer'),name=TEXT,value=number(0,1))
+HANDLE=dict(type='string',minLength=32,maxLength=32)
+
+TOOLS={t['name']:t for t in [
+    tool('render_sources','Start here for silent independent rendering. List tracks and SHA256 of a local saved '
+         'CPR/NPR or WAV/AIFF/FLAC. Does not access the running DAW.',dict(source=PATH,**PAGE),['source']),
+    tool('render_chain','Inspect saved track and preview chain without launching plugins. Default dry includes '
+         'the instrument. Set chain=saved to include supported enabled inserts. effects adds local VST3s by CID.',
+         OPTIONS,list(SOURCE)),
+    tool('render_parameters','Load one trusted local VST3 in a separate process. Get its native parameter IDs, '
+         'names and normalized values. Use the same chain and effects as render_chain. No live writes.',
+         dict(**OPTIONS,slot=SLOT,query=TEXT,**PAGE),[*SOURCE,'slot']),
+    tool('render_segment','Render a saved track or audio file independently into RAM at 48 kHz stereo. '
+         'Times in seconds. Use trusted files/plugins only. No host playback. Optional normalized changes apply '
+         'to this preview only. Return metrics and handle valid for 180 seconds in this session. Release after use.',
+         dict(**OPTIONS,start=number(0,864000),seconds=number(.05,30),preroll=number(0,10),
+              changes=sequence(obj(EDIT,list(EDIT)),128)),[*SOURCE,'start','seconds'],True),
+    tool('listen_render','Return up to 4 seconds from a RAM handle as PCM16 WAV, offset in seconds. '
+         'release=true also discards the entire clip after encoding. No sound device.',
+         dict(handle=HANDLE,offset=number(0,30),seconds=number(.05,4),release=dict(type='boolean')),['handle'],True),
+    tool('compare_renders','Compare aligned RAM previews of the same source, track, start and length. '
+         'Returns before, after, level deltas and difference signal metrics.',
+         dict(before=HANDLE,after=HANDLE),['before','after']),
+    tool('render_status','Check RAM usage and time remaining for this session. No host access.',{},[]),
+    tool('release_render','Wipe and release one preview in this session immediately.',dict(handle=HANDLE),['handle'],True)
+]}
+
+
+def validate(arg,schema):
+    import re
+    kind=schema['type']
+    if kind=='object':
+        need(type(arg) is dict and set(schema['required'])<=arg.keys()<=schema['properties'].keys(),
+             'Unexpected or missing arguments. Check the tool schema.')
+        for k,v in arg.items():validate(v,schema['properties'][k])
+    elif kind=='array':
+        need(type(arg) is list and len(arg)<=schema['maxItems'],'Invalid array length')
+        for v in arg:validate(v,schema['items'])
+    elif kind=='boolean':
+        need(type(arg) is bool,'Expected a boolean')
+    elif kind=='string':
+        need(type(arg) is str and schema.get('minLength',1)<=len(arg)<=schema.get('maxLength',4096)
+             and ('pattern' not in schema or re.fullmatch(schema['pattern'],arg))
+             and ('enum' not in schema or arg in schema['enum']),'Invalid text, identifier or option')
+    else:
+        need(type(arg) in ((int,) if kind=='integer' else (int,float)) and
+             schema['minimum']<=arg<=schema['maximum'],'Number outside permitted range')
+
+
+def metrics(buf):
+    import numpy as np
+    peak=float(np.max(np.abs(buf)))
+    rms=float(np.sqrt(np.mean(np.square(buf,dtype=np.float64))))
+    def db(x):
+        return round(20*math.log10(x),4) if x else None
+    return dict(sample_peak_dbfs=db(peak),rms_dbfs=db(rms),silent=peak==0,near_silent=peak<1e-5,
+                overs=int(np.count_nonzero(np.abs(buf)>1)))
+
+
+def discard(key):
+    with _lock:
+        item=_store.pop(key,None)
+        if item is None:return 0
+        item['timer'].cancel()
+        item['pcm'].fill(0)
+        return item['pcm'].nbytes
+
+
+def purge():
+    for key in list(_store):
+        if _store[key]['until']<=time.monotonic():discard(key)
+
+
+def retain(audio,identity):
+    with _lock:
+        purge()
+        need(len(_store)<MAX_CLIPS,'Release a previous preview first')
+        key=secrets.token_hex(16)
+        timer=threading.Timer(TTL,discard,(key,))
+        timer.daemon=True
+        _store[key]=dict(pcm=audio,identity=identity,until=time.monotonic()+TTL,timer=timer)
+        timer.start()
+        return dict(handle=key,expires_in_seconds=TTL,bytes=audio.nbytes)
+
+
+def lookup(key):
+    need(key in _store,'Preview expired, released or from another MCP session')
+    return _store[key]
+
+
+def stored(name,a):
+    with _lock:
+        purge()
+        if name=='render_status':
+            return dict(count=len(_store),max_count=MAX_CLIPS,bytes=sum(v['pcm'].nbytes for v in _store.values()),
+                        handles=[dict(handle=k,expires_in_seconds=max(0,round(v['until']-time.monotonic(),2)))
+                                 for k,v in _store.items()]),[]
+        if name=='compare_renders':
+            x,y=lookup(a['before']),lookup(a['after'])
+            need(x['identity']==y['identity'],'Choose the same saved source, media, track, start, length and preroll')
+            before,after=metrics(x['pcm']),metrics(y['pcm'])
+            def delta(k):
+                if before[k] is not None and after[k] is not None:return round(after[k]-before[k],4)
+            return dict(before=before,after=after,difference=metrics(y['pcm'].astype('float64')-x['pcm']),
+                        rms_delta_db=delta('rms_dbfs'),peak_delta_db=delta('sample_peak_dbfs')),[]
+        key=a['handle']
+        if name=='release_render':
+            amount=discard(key)
+            return dict(released=bool(amount),bytes=amount),[]
+        from live_audio import encode_window
+        start=round(a.get('offset',0)*RATE)
+        buf=lookup(key)['pcm'][start:start+round(a.get('seconds',1)*RATE)]
+        need(len(buf)>0,'Start lies outside the preview')
+        info,wav=encode_window(key,RATE,2,buf.astype('<f4',copy=False).tobytes())
+        data=json.loads(info['text'])
+        data.pop('host_peak',None)
+        data.update(scope='independent_preview',offset=start/RATE,released=False)
+        if a.get('release'):data['released']=bool(discard(key))
+        return data,[wav]
+
+
+def page(rows,a):
+    offset=a.get('offset',0)
+    return dict(total=len(rows),offset=offset,items=rows[offset:offset+a.get('limit',50)])
+
+
+def execute(name,a):
+    validate(a,TOOLS[name]['inputSchema'])
+    if name in ('listen_render','render_status','release_render','compare_renders'):
+        return stored(name,a)
+    path=oa.local(a['source'],oa.SOURCES)
+    digest=oa.fingerprint(path)
+    meta=dict(scope='independent_preview',source_sha256=digest,live_host=False)
+    if name=='render_sources':
+        return dict(meta,**page(oa.track_index(path),a)),[]
+    need(digest==a['source_sha256'].lower(),'Source changed. Repeat render_sources.')
+    track=next((t for t in oa.track_index(path) if t['track_id']==a['track_id']),None)
+    need(track,'Track not found. Repeat render_sources.')
+    specs=oa.plan(path,track,a.get('chain','dry'))+oa.effects(a.get('effects',[]))
+    slots={s['slot']:s for s in specs}
+    need(len(slots)==len(specs),'Duplicate slot')
+    import hashlib
+    chain=[dict(slot=s['slot'],name=s['name'],cid=s['cid'],
+                preset_sha256=hashlib.sha256(s['state']).hexdigest() if s['state'] else None) for s in specs]
+    meta.update(track=track,chain=chain)
+    if name=='render_chain':return meta,[]
+    if name=='render_parameters':
+        need(a['slot'] in slots,'Invalid slot for this chain')
+        rows=oa.execute_stage(slots[a['slot']],None,[],RATE,1,0,120,[],inspect=True)
+        query=a.get('query','').casefold()
+        return dict(meta,slot=a['slot'],**page([r for r in rows if query in r['name'].casefold()],a)),[]
+    with _lock:
+        purge()
+        need(len(_store)<MAX_CLIPS,'Release a previous preview first')
+    changes={}
+    for edit in a.get('changes',[]):
+        slot=edit['slot']
+        need(slot in slots and edit['cid'].upper()==slots[slot]['cid'],'Wrong plugin or slot')
+        targets=changes.setdefault(slot,{})
+        need(edit['id'] not in targets,'Duplicate edit')
+        targets[edit['id']]=edit
+    import numpy as np
+    start=round(a['start']*RATE)
+    n=round(a['seconds']*RATE)
+    pre=min(start,round(a.get('preroll',1)*RATE))
+    first=start-pre
+    audio,notes,bpm,warnings=oa.material(path,track,first,n+pre,RATE)
+    need(oa.fingerprint(path)==digest,'Source changed while reading')
+    need(np.isfinite(audio).all(),'Non-finite source audio')
+    # Match external media and preroll as well as the project file for A/B comparisons.
+    media=hashlib.sha256(memoryview(audio).cast('B')).hexdigest()
+    for stage,report in zip(specs,chain):
+        edits=list(changes.get(stage['slot'],{}).values())
+        audio,delay=oa.execute_stage(stage,audio,notes,RATE,n+pre,first/RATE,bpm,edits)
+        report.update(compensated_latency=delay,requested_changes=edits,
+                      processing='paced_in_memory' if stage['slot']==-1 else 'offline')
+    buf=audio[pre:].copy()
+    level=metrics(buf)
+    if level['silent']:warnings.append('No signal. Verify time range, media and instrument loading before interpreting this preview.')
+    meta.update(start=start/RATE,seconds=n/RATE,preroll=pre/RATE,rate=RATE,channels=2,frames=n,
+                metrics=level,warnings=warnings)
+    meta.update(retain(buf,(str(path),digest,track['track_id'],start,n,pre,media)))
+    return meta,[]
+
+
+def response(request):
+    result=dict(jsonrpc='2.0',id=request['id'])
+    try:
+        p=request['params']
+        with redirect_stdout(sys.stderr):
+            data,media=execute(p['name'],p.get('arguments',{}))
+        text=json.dumps(data,ensure_ascii=False,allow_nan=False)
+        result['result']=dict(content=[dict(type='text',text=text)]+media,structuredContent=data)
+    except Exception as exc:
+        result['result']=dict(isError=True,content=[dict(type='text',text=str(exc) or 'Preview unavailable')])
+    return result

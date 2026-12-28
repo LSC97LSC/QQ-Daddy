@@ -1,5 +1,8 @@
 """Optional per-user live connection settings for either desktop edition."""
 import os
+import json
+from pathlib import Path
+import sys
 import queue
 import threading
 import tkinter as tk
@@ -37,6 +40,20 @@ def open_connections(parent, language):
     managed = False
     if os.name == 'nt':
         boot.grid(row=3,columnspan=2,pady=(12,0),sticky='w')
+    def copy_mcp():
+        cli = Path(sys.executable).with_name('QQ Daddy CLI.exe' if os.name=='nt' else 'QQ Daddy CLI')
+        if not getattr(sys,'frozen',False):
+            cli = Path(sys.executable)
+        args = [] if getattr(sys,'frozen',False) else [str(Path(__file__).with_name('qq_ai_daddy.py'))]
+        servers = {'qq-daddy-daw':dict(command=str(cli),args=args+['--daw-mcp'])}
+        win.clipboard_clear()
+        win.clipboard_append(json.dumps(dict(mcpServers=servers),ensure_ascii=False,indent=2))
+        copied.set(tr('Copied the local DAW MCP configuration. Merge them into your agent settings.',
+                      '已复制统一的本地 DAW MCP 入口。请合并到 Agent 的 MCP 配置中。'))
+    copied = tk.StringVar(win)
+    ttk.Button(body,text=tr('Copy DAW MCP configuration','复制 DAW MCP 配置'),
+               command=copy_mcp).grid(row=4,columnspan=2,sticky='w',pady=(10,0))
+    ttk.Label(body,textvariable=copied,wraplength=420).grid(row=5,columnspan=2,sticky='w')
     channel = queue.Queue()
     busy = False
     def run(action):
@@ -84,6 +101,11 @@ def open_connections(parent, language):
             ('host_ack',tr('DAW replied','已收到宿主回执')))]
         if os.name=='nt': rows.insert(0,'loopMIDI  '+(tr('running','运行中') if data.get('loopmidi_running') else tr('not detected','未检测到')))
         if 'tx' in data: rows.extend([data['tx'],data['rx']])
+        if data.get('mcp_available'):
+            rows.append('MCP  '+data['app']+' '+data['app_version']+'  '+tr('Active project','工程已激活') if data.get('mapping_active') else tr('MCP connected. Check project mapping.','MCP 已连接，请检查工程映射。'))
+        else:
+            rows.append(tr('Live MCP unverified. Offline CPR/NPR editing stays available.',
+                           '尚未确认 MCP 实时连接。仍可离线读写 CPR 和 NPR。'))
         if data.get('detail'): rows.append(data['detail'])
         if not data.get('host_ack'):
             rows.append(tr('Use two dedicated buses. After configuring, reload the MIDI Remote script in the DAW.',

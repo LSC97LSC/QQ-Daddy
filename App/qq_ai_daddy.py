@@ -6,6 +6,12 @@ import sys
 def main():
     sys.path.insert(0, str(Path(__file__).resolve().parent / 'prism'))
     args = sys.argv[1:]
+    if args == ['--daw-mcp']:
+        from mcp_hosts import serve
+        return serve()
+    if args in (['--cubase-mcp'], ['--nuendo-mcp']):
+        from daw_mcp import serve
+        return serve('Cubase' if args[0] == '--cubase-mcp' else 'Nuendo')
     if args == ['--setup-instrument-remote']:
         from instrument_live import setup_defaults
         setup_defaults()

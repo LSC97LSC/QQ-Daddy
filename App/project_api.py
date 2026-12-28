@@ -284,6 +284,11 @@ def execute(q):
     if isinstance(op, str) and op.startswith('instrument.'):
         from instrument_api import execute as saved_instrument
         return dict(version=VERSION, **saved_instrument(q))
+    if op in ('logic.create','logic.import','logic.notes') or (
+            op in ('query','summary','apply') and isinstance(q.get('source'),str)
+            and Path(q['source']).suffix.lower()=='.logicx'):
+        from logic_project import execute as logic_execute
+        return logic_execute(q,VERSION)
     if op == 'transfer':
         return transfer_project(q)
     if isinstance(op, str) and op.startswith('score.'):

@@ -11,9 +11,29 @@ AGENT_GUIDE_FILENAME = 'QQ Daddy - Agent 使用指南（请把这个喂给AI）.
 AGENT_BUNDLE_FILENAME = '请把这个喂给agent.zip'
 
 
+def optional_downloads():
+    import json
+    catalog = json.loads((MANUALS.parent / 'App/Models/MSST/catalog.json').read_text(encoding='utf8'))
+    rows = [
+        ('vocals_big','人声优先','Vocals','Big Beta 5e'), ('pure_inst','纯伴奏优先','Instrumental','Inst v2'),
+        ('duality','人声与伴奏均衡','Vocals and instrumental','Duality v2'), ('song4','整曲四轨','Four stems','BS-RoFormer FT'),
+        ('cinema','对白、音乐、音效','Dialogue, music, effects','BandIt+'), ('denoise','降噪','Denoise','aufr33'),
+        ('denoise_strong','强降噪','Strong denoise','aufr33'), ('dry','去混响','Dereverb','anvuew'),
+        ('dry_soft','温和去混响','Gentle dereverb','anvuew'), ('echo','混响与回声','Reverb and echo','Fused'),
+        ('large_room','大空间混响','Large room reverb','Big Reverb'), ('crowd','现场人群','Crowd','aufr33 / viperx'),
+        ('breath','呼吸分离','Breaths','Breath'), ('breath_soft','温和呼吸分离','Gentle breaths','Breath Soft'),
+        ('voices','男声与女声','Male and female vocals','aufr33'), ('similarity','相似与差异','Similarity and difference','MDX23C Similarity')]
+    if {r[0] for r in rows} != set(catalog):
+        raise ValueError("Update the list of optional models in the guide")
+    return ''.join(f'<tr><td><span data-zh>{zh}</span><span data-en>{en}</span></td><td>{model}</td><td>{catalog[key]["bytes"]/1e6:.0f} MB</td></tr>' for key,zh,en,model in rows)
+
+
 def user_manual(lite, product, version):
     doc = (TEMPLATES / 'user-guide.html').read_text(encoding='utf-8')
+    doc = doc.replace('{{daw_tools}}', (TEMPLATES / 'daw-tools.html').read_text(encoding='utf8'))
     doc = re.sub(r'{{full}}(.*?){{/full}}', lambda m: '' if lite else m[1], doc, flags=re.S)
+    if not lite:
+        doc = doc.replace('{{model_rows}}', optional_downloads())
     doc = doc.replace('{{product}}', escape(product)).replace('{{version}}', escape(version))
     for key in ('home', 'transfer', 'score', 'stems'):
         if '{{' + key + '}}' not in doc:
@@ -74,6 +94,17 @@ def install_guide(kind, product, version):
                'Mac 将所选版本装入 /Applications/QQ Daddy.app。完整版与 Lite 共用此应用位置，使用前请退出音频宿主。']
         en += ['On macOS, check About This Mac and choose Apple Silicon or Intel. Open the matching PKG. For a split package, keep all parts together, unzip the Mac installer helper and run it.',
                'macOS installs the selected edition in /Applications/QQ Daddy.app. Both editions use this application path. Quit your audio host before installing.']
+        if product == 'QQ Daddy':
+            zh[1:1] = ['Windows 首次安装需同时取得本体安装器和 StemResources 文件夹。把两者放在同一目录，保持文件夹内的 ZIP 原样。将两者复制到离线电脑也可以安装。',
+                        '更新完整版先只下载本体，选择原目录，不要卸载旧版。兼容的资源会自动复用。提示缺件时，只取列出的文件放到安装器旁的 StemResources 文件夹，再重试。可选模型从「拆分分轨」单独下载。']
+            en[1:1] = ['For the first Windows install, keep Setup beside the entire StemResources folder. Leave the ZIPs intact. Both can be copied to an offline computer.',
+                        'To update Full, get only the application and reuse the original folder without uninstalling. Fetch only missing files listed by Setup into the adjacent StemResources folder. Optional models are available from Stem Separation.']
+            zh[0] = '保存工程并退出 DAW、QQ Host 及 QQ Daddy。'
+            zh[3] = '运行 Windows 本体安装程序。' + zh[3]
+            en[0] = 'Save projects and quit the DAW, QQ Host and QQ Daddy.'
+            en[3] = 'Run the Windows application installer. ' + en[3]
+            zh.append('如使用分开交付的 Mac 完整版，首次安装先打开对应架构的分轨资源 PKG，再打开本体 PKG。升级时先安装本体，已有资源通过检查即可复用。')
+            en.append('For a two-part Mac Full release, install the matching stem package before the app on first use. On updates start with the app. Compatible resources are reused.')
     def steps(rows):
         return '<ol>' + ''.join('<li>' + escape(r) + '</li>' for r in rows) + '</ol>'
     bundle = '<strong>' + escape(AGENT_BUNDLE_FILENAME) + '</strong>'
@@ -104,10 +135,10 @@ def agent_guide(lite, product, version):
         if lite and section.startswith('## 拆分分轨'):
             continue
         if lite and section.startswith('## 找到接口'):
-            section = ('## 找到 Lite 接口\n\n请在用户提供的 Lite 文件夹内运行，先确认返回的 edition 为 QQ Daddy Lite。'
+            section = ('## 找到 Lite 接口\n\n在 Lite 程序目录运行。用文件属性确认产品为 QQ Daddy Lite，再用下列命令获取版本与离线音源操作。'
                        '含中文路径的 JSON 请求可存为 UTF-8 的 request.json，再交给 CLI。\n\n'
                        '```powershell\n$qq = (Resolve-Path -LiteralPath ".\\QQ Daddy CLI.exe").Path\n'
-                       '& $qq --check-runtime\n& $qq --project-api request.json\n```\n')
+                       '\'{"op":"instrument.help"}\' | & $qq --project-api -\n```\n')
         if lite:
             if index == 0:
                 section = section.replace("$expectedEdition = 'QQ Daddy'", "$expectedEdition = 'QQ Daddy Lite'")
@@ -120,9 +151,10 @@ def agent_guide(lite, product, version):
             section = section.replace('Windows 示例使用默认安装目录；支持自选路径的客户端把 `command` 换成实际 CLI 路径。',
                                       '将下例的占位路径替换为 Lite 文件夹内 CLI 的绝对路径。')
         content.append(section.rstrip())
-    edition = ('本版只提供工程迁徙、音频转 MIDI 和相应的 Agent/监听接口。分轨请求需要用户选择完整版或其他工具。'
-               if lite else '本版提供工程迁徙、音频转 MIDI、拆分分轨及相应的 Agent/监听接口。')
-    return f'# {product} · Agent 使用指南\n\n{purpose}\n\nWindows {version}。{edition}\n\n' + '\n\n'.join(content) + '\n'
+    edition = ('Lite 支持工程迁徙、音频转 MIDI、后台读写、实时 MCP、独立渲染和监听。Lite 不含拆分分轨。'
+               if lite else '完整版支持工程迁徙、音频转 MIDI、后台读写、实时 MCP、独立渲染和监听。安装对应模型后可用 CLI 的 `stems.models` 和 `stems.split` 拆分分轨。')
+    first, rest = purpose.split('\n', 1)
+    return f'# {product} · Agent 使用指南\n\n{first}\n\nWindows {version}。{edition}\n{rest}\n\n' + '\n\n'.join(content) + '\n'
 
 
 def write_docs(edition, version, kind, destination):

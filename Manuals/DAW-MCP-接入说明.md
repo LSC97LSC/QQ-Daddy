@@ -1,0 +1,68 @@
+# QQ Daddy 1.4.63 · Windows DAW MCP 联调包
+
+这个文件夹让能运行本地工具的 Agent 直接访问 DAW，或在 DAW 关闭时处理已保存的工程。两个版本使用相同的 MCP 功能。这里是独立接口包，保留原来的 QQ Daddy 安装。它不含主程序安装器、分轨权重、音色库或用户工程。
+
+## Logic Pro 离线编辑
+
+只处理 Logic 工程时不必安装宿主扩展。在 Windows 上可直接用本版 CLI。Mac 用户可从「请把这个喂给agent.zip」解压 QQ Daddy Logic.pyz，先用 Python 3.10 或更新版本执行 `python3 "QQ Daddy Logic.pyz" --version`。设置 stdio MCP 时，command 选择 python3 的绝对路径，args 填工具的绝对路径和 `--daw-mcp`。
+
+已有 .logicx 工程用 project_query 读回轨道和音符，再用 project_apply_copy 或 logic_edit_notes 另存副本。logic_create 可创建 MIDI 工程，logic_import 可转换受支持的 DAWproject。操作范例、调用参数和限制都在 Agent 指南的「编辑 Logic Pro 工程」一节。属于实验性离线功能，尚未在 Mac 的 Logic Pro 内验收。两个版本使用同一套接口。
+
+## 第一次连接
+
+1. 只需选择与自己版本对应的一个文件夹，保留其中的 CLI 和 _internal。将 mcp.json 中的 qq-daddy-daw 项合并到客户端已有服务配置，或在 MCP 设置中选 stdio，将可执行文件设为本目录下的 QQ Daddy CLI.exe，参数填 --daw-mcp。如果移动目录，需要更新绝对路径。不要双击 CLI 等待窗口。
+2. 把「请把这个喂给agent.zip」拖给有本地工具权限的 Agent。告诉它 CLI 的位置，以及你希望操作当前工程还是保存的文件。解压可得到说明和三音示例工程。已有原生 MCP 或第三方服务能完成目标时，直接沿用，避免两条连接同时改同一参数。
+3. 第一次可说“只用 list_hosts 和 host_status 检查指定宿主，列出通道，不要改动、播放或录音”。服务清单、真实宿主回执、取音点三者分别确认。宿主没有回执就停在只读诊断。仅测试文件功能时直接用 project_formats 和 project_query，无需任何宿主脚本。
+
+## 选择宿主
+
+- **Cubase、Nuendo**。本机 14 已配置 QQ Daddy MIDI Remote 和各自的两条 loopMIDI 总线。不要重新配置正在使用的宿主。其他机器先按指南在 QQ Daddy 实时 MIDI 连接页指定专用端口并载入 1.4.63 的脚本，也可以运行本目录 CLI 的 --setup-instrument-remote 后按主程序提示核对端口。需要双向回执。实时操作已有插件与加载新插件是两种能力。14 目前只能控制已加载实例，首次加载可通过新建测试工程的已保存音源模板和插入配置完成。
+- **Bitwig Studio**。如果已有兼容的 Bitwig MCP Bridge，直接试 host_status。否则将“宿主扩展/Bitwig Studio/bitwig-mcp.bwextension”复制到用户文档中 Bitwig Studio/Extensions。在控制器设置里添加 mxrd / MCP Bridge，启用后检查本机 8181。此包的扩展限制为 127.0.0.1，使用 Bitwig Extension API 18。请避免同时启用两个同名扩展。
+- **Ableton Live**。若已有兼容的 AbletonMCP Remote Script，先复用。否则将“宿主扩展/Ableton Live/AbletonMCP”整个文件夹放到实际 User Library/Remote Scripts 下。在 Live 控制表面选择 AbletonMCP，然后检查本机 9877。使用支持 Python 3 的 Live 版本。使用的是上游 1.5.0 包中的 Remote Script 1.9.0。
+- **FL Studio**。将“宿主扩展/FL Studio/QQDaddyMCP”放在用户数据目录 Settings/Hardware 下。创建独立端口 QQ Daddy FL To DAW、QQ Daddy FL From DAW。在 MIDI Settings 给前者选择 QQ Daddy MCP 控制脚本，后者设为输出，两者设相同的端口号。0 号索引为首条普通混音通道，排除 Master。
+- **其他宿主**。能加载 QQ Daddy 监听 VST3 的桌面宿主可尝试 monitor_hosts、list_audio_taps 和 listen_audio。能否实际取音取决于该宿主、插件格式和路由。仅有交换文件时走 project_formats 所列路径。Studio One 原生 .song 和 Bitwig .bwproject 当前只读。Logic Pro、Cubasis 等没有已验证的完整实时控制。
+
+## 实测范围与隐私
+
+Cubase 14.0.41、Nuendo 14.0.40 已在独立测试工程完成音源和效果器参数回读、恢复和音频回传。15、16 仍需实机验收。Bitwig、Live、FL Studio 目前完成协议模拟测试。Bitwig 与 Live 首次连接只试查轨道和设备，在测试副本中确认通道、录音状态和自动化写入关闭，再尝试音量。两者直接与扩展通信，QQ Daddy 只接入当前列明的命令，无需额外运行 Python 或 Node 服务。不提供所有上游工具的透传。
+
+本机端口只供受信任的程序使用。扩展启用时，同一台电脑上的其他程序也可能访问它。停止使用时可禁用相应扩展。不要把端口映射到局域网或互联网。MCP 返回的音频或工程信息会进入所选 Agent 的上下文，遵循客户端的数据处理设置。
+
+## 不播放工程，先在内存里试听一个片段
+
+当音乐人想知道“加这个效果会怎样”，可先对**已保存的单轨或音频文件**做 A/B 试听。QQ Daddy 会在独立进程里加载这台电脑上的音源和效果器，把选定区间放进内存。Cubase 可以关闭，播放头不会移动。无需安装 QQ Daddy 监听 VST3、连接 MIDI 端口或先做 host_status 检查。仅选择音乐人信任的本机工程、预置和插件。第三方音源仍需本机有对应版本、授权和采样库。
+
+如果问题是“我刚才在 Cubase 里改完，现在总线里究竟是什么声音”，需要在目标通道实际出声时从对应监听点取音。用 `list_audio_taps` 确认宿主和位置，再按用户授权用 `measure_audio` 或 `listen_audio`。没有信号来源时，说明无法核实当前工程的实际输出。不要因此自行播放、录音、插入插件或保存工程。
+
+### 给 Agent 的操作顺序
+
+三个入口 `--daw-mcp`、`--cubase-mcp`、`--nuendo-mcp` 都提供以下工具。整次试听保持同一条 stdio 连接，不传 host。
+
+1. 用 `render_sources` 传 source，填本机已保存的 CPR、NPR、WAV、AIFF 或 FLAC 绝对路径。读取 source_sha256，在 items 核对名字、类型和 track_id。重名先确认，列表支持 offset 和 limit。单个音频文件的 track_id 为 audio。
+2. 后续固定传 source、source_sha256、track_id。用 `render_chain` 检查插件名、slot、cid。chain 取 dry 时保留乐器，跳过已存插入。取 saved 时包含能还原的推子前串联立体声 VST3。音源为 -1，已存插槽从 0 起。若要模拟另加效果，在 effects 传对象数组，每项含本机已确认的 cid，可选本机 .vstpreset 的绝对路径 preset，最多四项，从 100 号槽起。QQ Daddy 监听插件无需参与。只使用 Steinberg 本机插件缓存能唯一对应的类。
+3. 在相同链上调用 `render_parameters`，加 slot 和可选的 query，例如 Color。只使用本次返回的原生 id 和完整 name，跳过 read_only。宿主实时接口的编号不能照搬。插件实例可能需要几十秒加载。
+4. 用 `render_segment` 传 start 和 seconds，单位为工程起点或文件起点后的秒数。长度 0.05 到 30 秒，默认提前 1 秒准备音源和效果器，preroll 可设 0 到 10 秒。保留返回的 handle 作为 A。B 沿用同一时间、源文件和准备时长，按用户意图添加 effects 或 changes。每项 changes 必须同时传 slot、cid、id、name、value，value 是 0 到 1 的归一化值。改动只作用于这次预听，原工程和当前宿主均保持原样。
+5. 用 `compare_renders` 传 before 和 after 两个 handle，看原始浮点信号的电平和差分。可用 `listen_render` 传 handle、offset、seconds 取回其中最多 4 秒的立体声 WAV，offset 相对于片段开头。超出满刻度时试听编码会衰减，参考 encoding_gain。只看指标时不要传音频给模型。检查 silent 和 warnings，静音不能证明插件没有影响。不同采样轮替也会产生差异，必要时重复一次未改参数的对照。
+6. 在清理步骤中对所有 handle 调用 `release_render`，包括部分失败的情况。最后一次听取也可带 release=true。用 `render_status` 确认缓存。每个服务进程最多保留 4 段，每段创建 180 秒后自动清理，连接退出时进程释放内存。QQ Daddy 不保存试听音频文件。已经返回给客户端的音频由客户端管理，清理缓存不能撤回。
+
+例如给同一段音频的预听副本加一个效果，先按实际路径查询，再将下面字段换成回读结果。A 省略 effects 和 changes，B 使用下面的请求体。参数名和数值只说明格式，具体处理由音乐人决定。
+
+```json
+{
+  "source": "D:/Audio/example.wav",
+  "source_sha256": "<render_sources 返回的哈希>",
+  "track_id": "audio",
+  "start": 12,
+  "seconds": 3,
+  "effects": [{"cid": "<已安装效果器的 32 位 CID>"}],
+  "changes": [{"slot": 100, "cid": "<同一 CID>", "id": 123, "name": "Output Gain", "value": 0.5}]
+}
+```
+
+**如何说明试听结果**　明确标为“按已保存状态独立渲染的单轨预听”。固定 48 kHz 立体声，音源按时间推进，效果器补偿其报告的固定延迟。此路径不含未保存改动、完整 CC 和自动化、通道推子、编组、发送或母线。乐器按 MIDI 通道 1 发送音符，节拍同步效果按片段准备起点附近的固定速度处理。没有完整复现 ARA、宿主拉伸和复杂剪辑的保证。遇到缺失媒体、侧链或无法加载的插件，说明限制，不能自行跳过后声称听到了真实混音。
+
+## 第三方来源
+
+- [Bitwig MCP](https://github.com/maxdahl/bitwig-mcp/tree/c13fccf3ffd5fd573260088d18676fb896b017c9) 由 Zdeněk Neuman / PX-Audio 等贡献者提供，MIT。此构建将监听范围收窄到本机 IPv4，编译使用 [Gson 2.13.2](https://github.com/google/gson/tree/gson-parent-2.13.2)，Google，Apache 2.0。依赖采用本地可用版本。
+- [Ableton MCP](https://github.com/ahujasid/ableton-mcp) 由 Siddharth Ahuja 等贡献者提供，MIT。宿主脚本来自 [PyPI 1.5.0](https://pypi.org/project/ableton-mcp/1.5.0/)，本包将监听地址固定在本机。两项的许可原文随扩展提供。
+- [DAWproject 支持清单](https://github.com/bitwig/dawproject#daw-support) 描述文件交换范围。[Steinberg MIDI Remote 版本表](https://steinbergmedia.github.io/midiremote_api_doc/versions/) 描述宿主接口版本。
