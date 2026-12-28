@@ -1,4 +1,4 @@
-# QQ Daddy 1.5.37 User Guide
+# QQ Daddy 1.5.38 User Guide
 
 **Sustains and CC**　See Agent chapter 03. Use instrument.audition once for the complete phrase and its tail. Supply notes and CC or read a saved CPR / NPR instrument range. Check VST3 mappings and listen for the patch response.
 

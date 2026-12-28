@@ -1,4 +1,4 @@
-# 给 Agent · QQ Daddy 1.5.37 Logic 复测
+# 给 Agent · QQ Daddy 1.5.38 Logic 复测
 
 用户只需把这个 ZIP 交给你。请你解压、执行、核对并交回一份结果。默认用合成数据，不需要作品、授权 DAW、打开 Logic 或配置 MCP。不要覆盖本机的软件、修改工程或上传文件。
 
@@ -13,11 +13,11 @@
 python3 -I -S -B logic_recheck.py --demo --out "./Logic-Result"
 ~~~
 
-3. 在输出目录中打开 `只回传这个-Logic-合成自测-1.5.37.zip`。核对 `report.json`。成功时应有以下结果。
+3. 在输出目录中打开 `只回传这个-Logic-合成自测-1.5.38.zip`。核对 `report.json`。成功时应有以下结果。
 
 | 字段 | 预期 |
 |---|---|
-| version、reader、demo_passed | 1.5.37、bundled_pyz、true |
+| version、reader、demo_passed | 1.5.38、bundled_pyz、true |
 | counts | 305 轨、367 个 MIDI 区域、8,006 个音符、15,622 个 CC、2 个程序切换、100 个音频区域 |
 | portable_logic_controls | readback 为 true，有 2 条独立控制轨，CC11 和弯音各 1 点 |
 | source_unchanged | true |
@@ -27,7 +27,7 @@ python3 -I -S -B logic_recheck.py --demo --out "./Logic-Result"
 
 4. 把输出目录里这一个 ZIP 交回本机用户。它只含 `report.json` 与 `结果.md`。即使 demo_passed 为 false，也保留这份报告并说明失败项。若未生成 ZIP，记录 Python 版本、出错阶段和去掉本地路径后的错误类别。不要回传音频、工程、截图、原始日志或个人路径。
 
-## 选做 · 本机已经有 1.5.37 桌面程序
+## 选做 · 本机已经有 1.5.38 桌面程序
 
 若另有同版 QQ Daddy CLI，且用户想核对完整往返，可在第一步直接改用下面的命令。将占位符换成实际可执行文件的绝对路径。没有同版 CLI 就只跑默认任务。
 
@@ -35,7 +35,7 @@ python3 -I -S -B logic_recheck.py --demo --out "./Logic-Result"
 python3 -I -S -B logic_recheck.py --demo --out "./Logic-CLI-Result" --cli "/同版程序内的实际路径/QQ Daddy CLI"
 ~~~
 
-此模式会再用独立样例执行 NPR → Logic → NPR。应看到 cli_version 为 1.5.37、npr_cc11_roundtrip 为 true，另有 cpr_file_check 和 npr_file_check 为 true。检查的是文件内事件，不能据此断言宿主已重开、试听或恢复插件。
+此模式会再用独立样例执行 NPR → Logic → NPR。应看到 cli_version 为 1.5.38、npr_cc11_roundtrip 为 true，另有 cpr_file_check 和 npr_file_check 为 true。检查的是文件内事件，不能据此断言宿主已重开、试听或恢复插件。
 
 ## 选做 · 用户明确指定真实工程时
 

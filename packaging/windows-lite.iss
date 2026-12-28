@@ -1,8 +1,8 @@
 [Setup]
 AppId={{00482BD6-5A84-41EB-9E51-BA5A42770837}
 AppName=QQ Daddy Lite
-AppVersion=1.5.37
-VersionInfoVersion=1.5.37.0
+AppVersion=1.5.38
+VersionInfoVersion=1.5.38.0
 AppPublisher=Qing Audio
 DefaultDirName=D:\Program Files\QQ Daddy Lite
 DisableDirPage=no
@@ -12,7 +12,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 ArchitecturesAllowed=x64compatible
 PrivilegesRequired=admin
 OutputDir={#Destination}
-OutputBaseFilename=QQ-Daddy-Lite-1.5.37-Windows-x64-Setup
+OutputBaseFilename=QQ-Daddy-Lite-1.5.38-Windows-x64-Setup
 Compression=lzma2/fast
 SolidCompression=yes
 ChangesEnvironment=yes

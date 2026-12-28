@@ -1,4 +1,4 @@
-# QQ Daddy 1.5.37
+# QQ Daddy 1.5.38
 
 ## 1. 产品介绍 / About
 
@@ -22,15 +22,15 @@ QQ Daddy helps musicians and local AI agents move projects, transcribe audio to 
 
 ## 3. 本版下载与说明 / Downloads and manuals
 
-[QQ Daddy 1.5.37 · 本版发布记录 / Release](https://github.com/Qing-Audio/QQ-Daddy/releases/tag/v1.5.37) · [手册 / Manuals](Manuals/)
+[QQ Daddy 1.5.38 · 本版发布记录 / Release](https://github.com/Qing-Audio/QQ-Daddy/releases/tag/v1.5.38) · [手册 / Manuals](Manuals/)
 
 自动生成的源码归档仅供开发。Source archives are for development. Installers, when available, are listed in the release.
 
 ## 4. 版本记录 / Version history
 
-本标签保留 1.5.37 的产品代码，移除内部交接、私有传输与运行机配置。分轨模型请遵守第三方条款。完整历程与本版变化可在[项目首页](https://github.com/Qing-Audio/QQ-Daddy#history)查阅。
+本标签保留 1.5.38 的产品代码，移除内部交接、私有传输与运行机配置。分轨模型请遵守第三方条款。完整历程与本版变化可在[项目首页](https://github.com/Qing-Audio/QQ-Daddy#history)查阅。
 
-This tag preserves the product code for 1.5.37 with private deployment records, transfer jobs and runner settings excluded. Model terms apply separately. The [project page](https://github.com/Qing-Audio/QQ-Daddy#history) covers release and development history.
+This tag preserves the product code for 1.5.38 with private deployment records, transfer jobs and runner settings excluded. Model terms apply separately. The [project page](https://github.com/Qing-Audio/QQ-Daddy#history) covers release and development history.
 
 ## 5. 历史版本下载 / Previous releases
 

@@ -127,6 +127,8 @@ def write_clock(request):
                 os.fsync(staged.fileno())
         with Arrangement(temp) as check:
             written_graph = ArchiveGraph(check)
+            from native_processing import verify_saved
+            verify_saved(graph, written_graph)
             after_tempo, after_meter = active_clock(check)
             new_tempos, footer = stored_table(check, after_tempo, '>fddH')
             new_meters, _ = stored_table(check, after_meter, '>IHHII')

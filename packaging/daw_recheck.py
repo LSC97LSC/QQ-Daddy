@@ -125,8 +125,8 @@ def main():
             stage['exit_code']=proc.returncode
             if proc.returncode or 'error' in j:raise ValueError(str(j.get('error','CLI stopped')))
             version=j['version']
-            if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+',version) or tuple(map(int,version.split('.')))<(1,5,37):
-                raise ValueError('Use QQ Daddy CLI 1.5.37 or newer')
+            if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+',version) or tuple(map(int,version.split('.')))<(1,5,38):
+                raise ValueError('Use QQ Daddy CLI 1.5.38 or newer')
             result['version']=version
             r=j['result']
             dest=Path(r['project']).resolve(strict=True)

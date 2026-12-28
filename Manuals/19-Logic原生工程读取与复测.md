@@ -1,6 +1,6 @@
 # 19　Logic Pro 工程读取与迁徙
 
-适用 QQ Daddy 1.5.37 完整版和 Lite。先分清用户想查源工程、生成新工程，还是只想把诊断报告交给开发者。合成复测不用作品。处理真实作品先确认已保存的源文件，离线读取不需要打开 Logic、配置 MIDI Remote 或操作鼠标。
+适用 QQ Daddy 1.5.38 完整版和 Lite。先分清用户想查源工程、生成新工程，还是只想把诊断报告交给开发者。合成复测不用作品。处理真实作品先确认已保存的源文件，离线读取不需要打开 Logic、配置 MIDI Remote 或操作鼠标。
 
 | 用户的目标 | 第一步 | 结束条件 |
 |---|---|---|
@@ -8,7 +8,7 @@
 | 对比上次的 CPR / NPR | 读第 1.2 节，用 logic.verify_transfer 或旧 CLI 加专用脚本 | 逐轨查事件、音频位置、速度和拍号 |
 | 只复测一份工程 | 按第一节运行 logic_recheck.py | 把结果 ZIP 交还本机用户，停止 |
 | 看轨道、音符、控制器或音频 | 按第二节读 summary，再用 query | 说明读到了什么、哪里不完整 |
-| 转 Cubase 或 Nuendo | 用 1.5.37 桌面版 CLI，完成第二节再按第三节转出 | 新目录、事件核对和宿主验证情况 |
+| 转 Cubase 或 Nuendo | 用 1.5.38 桌面版 CLI，完成第二节再按第三节转出 | 新目录、事件核对和宿主验证情况 |
 | 问插件能否一起迁移 | 按第四节查 au | 给出待核对项，不自动套用状态 |
 
 ## 1　只读复测
@@ -48,7 +48,7 @@ python3 -I -S -B logic_recheck.py --logic "/绝对路径/原工程.logicx" --pre
 
 如果要确认某个音符或弯音是否迁到正确的位置，请同时核对源编排和上次输出的 CPR 或 NPR。先和用户确认两份文件是对应的原件。下列检查只读文件，不会新建工程。支持能完整定位目标的 d109 编排及对应的 QQ Daddy 原始转出结构。
 
-**已安装 1.5.37 的桌面 CLI** 可以直接运行 `--project-api`，传入以下 JSON。路径要换成实际绝对路径。只检查用户指定的这一对文件时可以省略两个指纹字段。要核对上一次转出，必须把原转换结果中的 source_sha256 和 output_sha256 分别填入请求里的 source_sha256 和 target_sha256，并检查返回的 both_hashes_supplied。
+**已安装 1.5.38 的桌面 CLI** 可以直接运行 `--project-api`，传入以下 JSON。路径要换成实际绝对路径。只检查用户指定的这一对文件时可以省略两个指纹字段。要核对上一次转出，必须把原转换结果中的 source_sha256 和 output_sha256 分别填入请求里的 source_sha256 和 target_sha256，并检查返回的 both_hashes_supplied。
 
 ~~~json
 {"op":"logic.verify_transfer","source":"/实际路径/原工程.logicx","target":"/实际路径/Project.cpr"}
@@ -109,7 +109,7 @@ python3 -I -S -B logic_recheck.py --logic "/实际路径/原工程.logicx" --pre
 
 ## 3.1　Cubase 或 Nuendo 转 Logic，再转回去
 
-用 1.5.37 桌面 CLI 的 `--project-api -`，逐条发送 JSON。把示例路径换成本机绝对路径。只处理已保存的副本，不需要接通实时 MIDI。仅做合成自检时见第一节。
+用 1.5.38 桌面 CLI 的 `--project-api -`，逐条发送 JSON。把示例路径换成本机绝对路径。只处理已保存的副本，不需要接通实时 MIDI。仅做合成自检时见第一节。
 
 1. 先查询原件。分别把 kind 换为 note、cc、pitch_bend，按 next_offset 翻完。按轨道 ID 或来源索引记录总数、通道和位置。同名轨要分开记，整条轨没有音符也可能有表情、踏板或弯音。
 2. 核对文件未变，保存第一步的 source_sha256，完成后与 result.source_sha256 比较。transfer 不接受 source_sha256 入参。目标目录放到工程包外。读返回值 result.project，路径不能凭文件名推测。

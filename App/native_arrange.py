@@ -274,7 +274,12 @@ def update_pool(a, graph, media, destination, raw):
     _, base, end = pools[0]
     cls, tree, te, p = ar.obj(base, end)
     need(cls == 'GTree' and ar.uint(p, w, end) == 0, 'Unsupported project media pool')
-    if ar.uint(p+w, w, end) == 0:
+    if graph.processing:
+        # Keep both saved project roots and all original file identities.
+        # New media entries may still be appended to the existing pool.
+        if not media:
+            return
+    elif ar.uint(p+w, w, end) == 0:
         # Factory templates may never have been saved to a project directory.
         graph.replace_range(p+w, p+2*w, [file_path(destination, 'document')])
     else:
@@ -328,6 +333,11 @@ def update_pool(a, graph, media, destination, raw):
 
 
 def fix_relative_audio_paths(a, graph, destination, raw):
+    if graph.processing:
+        if destination.parent != a.project.parent:
+            from native_processing import require_portable
+            require_portable(a, graph)
+        return
     ar = a.archive
     paths = {}
     for cls in ('AudioFile', 'PVideoClip'):
@@ -432,6 +442,8 @@ def arrange(q):
                 os.fsync(out.fileno())
             with Arrangement(temp) as check:
                 checked=ArchiveGraph(check)
+                from native_processing import verify_saved
+                media_check = verify_saved(graph, checked)
                 readback = TrackTree(check)
                 need(readback.visible(False) == expected, 'Saved hierarchy, order, names or channel mutes differ')
                 def verify_names(group,targets):
@@ -451,8 +463,8 @@ def arrange(q):
             os.rename(temp, dest)
         else:
             os.link(temp, dest)
-        if add_cc or edit_parts:return dict(destination=str(dest),sha256=output_sha,verified=True,**cc_info)
-        return dict(destination=str(dest), sha256=output_sha, tracks=readback.visible(), renamed=len(plan.renamed), verified=True, **cc_info)
+        if add_cc or edit_parts:return dict(destination=str(dest),sha256=output_sha,verified=True,**cc_info,**media_check)
+        return dict(destination=str(dest), sha256=output_sha, tracks=readback.visible(), renamed=len(plan.renamed), verified=True, **cc_info, **media_check)
     finally:
         if temp is not None:
             temp.unlink(missing_ok=True)

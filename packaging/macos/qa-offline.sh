@@ -36,6 +36,8 @@ export HOME="$work/home" QQ_DADDY_SETTINGS_DIR="$work/settings"
 "$py" -B packaging/check_instrument_and_stems.py --output "$work"
 "$py" -B packaging/check_cpr_edits.py --output "$work"
 "$py" -B packaging/check_cpr_edits.py --output "$work" --lite
+"$py" -B packaging/check_clip_history.py --output "$work"
+"$py" -B packaging/check_clip_history.py --output "$work" --lite
 "$py" -B packaging/check_midi_parts.py --output "$work"
 "$py" -B packaging/check_midi_parts.py --output "$work" --lite
 "$py" -B packaging/check_cc_rescue.py --output "$work"

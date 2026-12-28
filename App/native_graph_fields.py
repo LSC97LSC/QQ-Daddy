@@ -4,6 +4,8 @@ Archive object references are context sensitive. For instance mixer attributes
 contain independent component IDs, even when the IDs equal archive offsets.
 """
 from functools import lru_cache
+import math
+import struct
 from native_events import need
 from native_inventory import property_list_end
 
@@ -237,7 +239,8 @@ def _media_clip(g,kind,p,end):
     p=_named_properties(g,p+14,end)
     if kind=='PAudioClip':
         p=g.object(p,end,expected=('AudioCluster',))
-        need(p+6==end,'Unknown audio clip trailer')
+        from native_processing import read_clip_tail
+        read_clip_tail(g,p,end)
     else:
         need(g.object(p,end,expected=('VideoFile',))==end,'Unknown video clip trailer')
 
@@ -452,8 +455,12 @@ def read_children(g,kind,p,end):
         p=g.text_end(p,end)
         if end-p in (4,8,12) and not any(g.data[p:end]):
             return
-        p=g.object(p,end,expected=('MTempoTrackNode','MSignatureTrackNode'),nullable=True)
-        need(end-p==4,'Unknown saved clock variation trailer')
+        if g.versions[kind] == 0 and g.uint(p,g.width,end) and g.archive.obj(p,end)[0] == 'MListNode':
+            p=g.object(p,end,expected=('MListNode',))
+            need(end-p==4 and g.uint(p,4,end)==1,'Unknown audio track variation trailer')
+        else:
+            p=g.object(p,end,expected=('MTempoTrackNode','MSignatureTrackNode'),nullable=True)
+            need(end-p==4,'Unknown saved clock variation trailer')
     elif kind=='CmArray':
         need(g.uint(p,4,end)==10 and g.uint(p+4,2,end) in (1,2),
              'Unknown CmArray element layout')
@@ -509,6 +516,29 @@ def read_children(g,kind,p,end):
     elif kind=='MVideoEvent':
         p=g.object(p+26,end,expected=('PVideoClip',))
         need(_properties(g,p,end)==end,'Unknown video event trailer')
+    elif kind=='VolumeCurveEvent' and g.versions[kind] == 0:
+        need(end-p >= 18, 'Truncated clip envelope point')
+        frame, gain, shape = struct.unpack_from('>ddH', g.data, p)
+        need(math.isfinite(frame) and math.isfinite(gain) and gain >= 0 and shape in (0,1),
+             'Unknown clip envelope point')
+        p += 18
+        if shape:
+            p = g.object(p, end, expected=('MParamEventCurveRationalBezier',))
+        need(p == end, 'Unknown clip envelope point trailer')
+    elif kind=='MParamEventCurveRationalBezier' and g.versions[kind] == 0:
+        need(end-p == 12, 'Unknown rational Bezier layout')
+        x, y, weight = struct.unpack_from('>fff', g.data, p)
+        need(0 <= x <= 1 and 0 <= y <= 1 and math.isfinite(weight) and weight > 0,
+             'Invalid rational Bezier control point')
+    elif kind=='MRegionMarker' and g.versions[kind] == 2:
+        # Measured scalar region form only. No label, property or pointer slots.
+        need(end-p == 40 and not any(g.data[p:p+12]) and not any(g.data[p+28:end]),
+             'Unknown region marker fields')
+        position, limit = struct.unpack_from('>dd', g.data, p+12)
+        need(math.isfinite(position) and position >= 0 and limit == -1, 'Unknown region marker values')
+    elif kind in ('PAudioEditData','PAudioProcessCommand'):
+        from native_processing import read_edit
+        read_edit(g,kind,p,end)
     elif kind in ('PAudioClip','PVideoClip'):
         _media_clip(g,kind,p,end)
     elif kind=='AudioFile':

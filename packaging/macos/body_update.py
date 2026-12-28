@@ -9,7 +9,7 @@ from split_components import RES, PREFIX
 ROOT=here.parents[1]
 LOCK=json.loads((here/'body-lock.json').read_bytes())
 BASE=json.loads((here/'universal-test.json').read_bytes())
-VER='1.5.37'
+VER='1.5.38'
 APP=Path('Applications/QQ Daddy.app')
 def validate_sources(root,lock):
     found=set(lock)

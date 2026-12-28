@@ -33,6 +33,8 @@ class ArchiveGraph:
         self.legacy_midi_sizes = {}
         self._depth = 0
         self._active = set()
+        self.history_owner = None
+        self.processing = {}
         stop = self.object(0, len(self.data), expected=('PArrangement',))
         need(stop == len(self.data), 'Unknown data after PArrangement')
         self._starts = sorted(self.by_body)
@@ -185,6 +187,8 @@ class ArchiveGraph:
             node.parts=list(self._segments(node,body,self._ends[body]))
         for part in self._segments(None,0,len(self.data)):
             writer.emit(part)
+        if self.processing:
+            self.written_sizes = writer.objects
         return bytes(writer.data)
 
 

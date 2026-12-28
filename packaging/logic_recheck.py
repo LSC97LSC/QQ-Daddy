@@ -482,7 +482,7 @@ def main():
     if not KIT.is_file():parser.error('Place this script beside QQ Daddy Logic.pyz')
     sys.path.insert(0,str(KIT))
     with zipfile.ZipFile(KIT) as z:version=json.loads(z.read('tools.json'))['version']
-    if version!='1.5.37':parser.error('Use logic_recheck.py and QQ Daddy Logic.pyz from the same 1.5.37 ZIP')
+    if version!='1.5.38':parser.error('Use logic_recheck.py and QQ Daddy Logic.pyz from the same 1.5.38 ZIP')
     if opts.demo:
         if opts.previous:parser.error('--previous needs --logic')
         try:

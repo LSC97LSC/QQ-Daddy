@@ -2,7 +2,7 @@
 
 涉及 RPP 双向迁徙、Logic 配速、SONG 模板音频或 Studio One / Fender Studio Pro 实时操作，先读 [第 17 篇 · 工程迁徙与实时控制](17-工程迁徙与实时控制.md)。已保存的文件优先走 CLI。只有用户明确要求控制正在运行的宿主时，才检查专用 MIDI 端口和控制器。
 
-适用于 QQ Daddy 1.5.37 完整版和 Lite。先核对这次实际运行的 CLI 版本。默认把一条 JSON 作为 UTF-8 文件传给 `QQ Daddy CLI --project-api request.json`。Windows 程序文件名为 `QQ Daddy CLI.exe`。已有 MCP 时，只有列出 MCP 工具名的操作可改走对应工具。工程处理不依赖 MIDI 端口。
+适用于 QQ Daddy 1.5.38 完整版和 Lite。先核对这次实际运行的 CLI 版本。默认把一条 JSON 作为 UTF-8 文件传给 `QQ Daddy CLI --project-api request.json`。Windows 程序文件名为 `QQ Daddy CLI.exe`。已有 MCP 时，只有列出 MCP 工具名的操作可改走对应工具。工程处理不依赖 MIDI 端口。
 
 ## 先选任务
 
@@ -72,7 +72,7 @@
 
 ### 第一次用，先用一个独立目录自测
 
-指定实际可执行文件路径。Windows 示例中的盘符按本机替换，Mac 使用安装包内的 CLI 和 python3。不要把下载的 ZIP 当作 CLI。只有旧版时，先说明需要 1.5.37 或更新的对应程序。
+指定实际可执行文件路径。Windows 示例中的盘符按本机替换，Mac 使用安装包内的 CLI 和 python3。不要把下载的 ZIP 当作 CLI。只有旧版时，先说明需要 1.5.38 或更新的对应程序。
 
 ```text
 python reaper_quickstart.py --cli "D:/Apps/QQ Daddy/QQ Daddy CLI.exe" --demo "D:/Tests/New-RPP"

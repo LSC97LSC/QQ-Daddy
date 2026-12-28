@@ -233,9 +233,14 @@ def build(cli, lite):
         example=dict(bpm=100, tracks_with_notes=2, notes=5, verified=True))
     troubleshooting = '03-Cubase 离线音源与效果器.md'
     existing = '04-已有工程离线操作.md'
+    index['clip_history'] = dict(
+        since='1.5.38', guide=existing, operations=['arrange_tracks', 'rename_tracks'],
+        report='result.media_check', policy='preserve_saved_references',
+        counts=['processed_clips', 'commands', 'embedded_paths'], use_sibling_copy=True,
+        does_not_verify=['media_files', 'host_playback'], unsupported='stop_without_output')
     index['saved_project_workflow'] = dict(
         guide=existing, default='offline_cli', entry='python saved_cpr.py "Mix.cpr" --out "Inventory01"',
-        cli_read=['summary', 'track_tree', 'query', 'gaps'], cli_copy=['apply', 'rename_tracks', 'add_cc', 'query'],
+        cli_read=['summary', 'track_tree', 'query', 'gaps'], cli_copy=['apply', 'rename_tracks', 'add_cc', 'arrange_tracks'],
         sample='python saved_cpr.py --demo --out "Exercise01"',
         scripts=dict(inventory='saved_cpr.py', preview='preview_cpr.py', simulation_only='routing_lab.py'),
         preview=dict(transport='local_stdio_optional', live_host=False, point='before_fader',

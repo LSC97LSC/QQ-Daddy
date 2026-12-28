@@ -180,7 +180,8 @@ def write_result(source, dest, track, original_hash, state):
             with tmp.open('wb') as f:
                 a.write_arrangement(f,graph.render())
         with Arrangement(tmp) as a:
-            ArchiveGraph(a)
+            from native_processing import verify_saved
+            verify_saved(graph, ArchiveGraph(a))
         _, (info, reloaded) = source_state(tmp,track)
         actual_id, actual = parse_preset(reloaded)
         need(actual_id==identity and all(actual.get(k,b'')==chunks.get(k,b'') for k in (b'Comp',b'Cont')),
