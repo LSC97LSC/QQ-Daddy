@@ -1,4 +1,5 @@
 #include "Plugin.h"
+#include "ScoreModel.h"
 #include <algorithm>
 #include <cmath>
 
@@ -125,7 +126,7 @@ ARA::PlugIn::ContentReader* Document::doCreatePlaybackRegionContentReader(ARA::P
     if (!(sourceEnd > sourceStart) || region->getDurationInPlaybackTime() <= 0) return result.release();
     const double stretch=region->getDurationInPlaybackTime() / region->getDurationInAudioModificationTime();
     std::vector<ARA::ARAContentNote> sourceNotes;
-    if(auto own=scoreFor(*region);own.isObject()){
+    if(auto own=qqscore::scoreWithLocks(scoreFor(*region));own.isObject()){
         for(const auto& n:*own["notes"].getArray()){
             ARA::ARAContentNote e{};e.pitchNumber=(int)n["pitch_midi"];e.frequency=(float)(440.*std::pow(2.,(e.pitchNumber-69)/12.));
             e.volume=(float)n["volume"];e.startPosition=(double)n["start_s"];e.noteDuration=e.signalDuration=(double)n["end_s"]-e.startPosition;

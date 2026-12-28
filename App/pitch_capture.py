@@ -14,6 +14,7 @@ FRAMES_PER_TILE = 1024
 FRAME_SECONDS = .024
 INLINE_BYTES = 4*1024*1024
 MAX_PART_BYTES = 256*1024*1024
+PRISM_GRID_PROFILES = {'general', 'ac piano', 'guitar dist'}
 
 
 def _sha(data):
@@ -96,7 +97,7 @@ def capture(archive,index,duration,*,directory=None,final_directory=None):
     rows,cols=meta['rows'],meta['cols']
     blob=memoryview(archive)[meta['offset']:meta['offset']+4*rows*cols]
     matrix=np.frombuffer(blob,dtype='<f4').reshape(rows,cols)
-    return capture_matrix(matrix, result=result, profile=profile, calibrated=profile=='general' and rows==ROWS,
+    return capture_matrix(matrix, result=result, profile=profile, calibrated=profile in PRISM_GRID_PROFILES and rows==ROWS,
                           codec='prism-f32le-tiles-1', directory=directory, final_directory=final_directory)
 
 
@@ -207,6 +208,10 @@ def query(score,path,request):
     if len(values)!=to-first:raise ValueError('Incomplete pitch tile range')
     # JSON has no NaN/Inf literals. The exact IEEE-754 words are returned for
     # every cell, including unusual floating-point payloads from the original.
-    return {'source_sha256':source['sha256'],'row':row,'midi':None if 'first_midi' not in source else source['first_midi']+row,
-            'first_frame':first,'frame_seconds':source.get('frame_seconds'),
+    legacy=(source['format']=='prism-f32le-tiles-1' and source.get('dtype')=='<f4' and rows==ROWS
+            and source.get('profile') in ('ac piano','guitar dist')
+            and 'first_midi' not in source and 'frame_seconds' not in source)
+    first_midi=21 if legacy else source.get('first_midi')
+    return {'source_sha256':source['sha256'],'row':row,'midi':None if first_midi is None else first_midi+row,
+            'first_frame':first,'frame_seconds':FRAME_SECONDS if legacy else source.get('frame_seconds'),
             'values':[v if math.isfinite(v) else None for v in values],'float32_le_hex':words}

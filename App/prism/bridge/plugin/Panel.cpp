@@ -62,9 +62,9 @@ public:
             return Result::fail("No editable audio event selected");
         };
         score.onCommit=[this](const var& next,const String& previous){return score.onProfileCommit(next,previous,nullptr);};
-        score.onDocumentNoteEdit=[this](const var& next,const String& previous,qqscore::NoteEdit action){
+        score.onDocumentNoteEdit=[this](const var& next,const String& previous,qqscore::NoteEdit action,bool reference){
             if(auto* d=document(); d && chosen && !d->isEditing)
-                return d->editScore(*chosen,next,previous,nullptr,action);
+                return d->editScore(*chosen,next,previous,nullptr,action,reference);
             return Result::fail("No editable audio event selected");
         };
         score.onCreateReference=[this]{

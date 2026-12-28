@@ -25,7 +25,7 @@ public:
     ~ScoreView() override;
     void mouseMagnify(const juce::MouseEvent&,float factor) override;
     void showDocumentScore(juce::var, const juce::String&, std::shared_ptr<ScoreHistory>);
-    std::function<juce::Result(const juce::var&,const juce::String&,NoteEdit)> onDocumentNoteEdit;
+    std::function<juce::Result(const juce::var&,const juce::String&,NoteEdit,bool)> onDocumentNoteEdit;
     void show(juce::var score, const juce::String& trackKey = {});
     void setPlayhead(double s);
     bool usingReference() const noexcept {return showingReference;}
@@ -55,10 +55,13 @@ public:
     void mouseDoubleClick(const juce::MouseEvent&) override;
     void mouseWheelMove(const juce::MouseEvent&,const juce::MouseWheelDetails&) override;
     bool keyPressed(const juce::KeyPress&) override;
-    bool hasEditableSelection() const {return model.isObject() && !showingReference && midiLayer.getToggleState() && !selection.isEmpty();}
+    bool hasEditableSelection() const {return model.isObject() && midiLayer.getToggleState() && !selection.isEmpty();}
     bool editorShortcut(const juce::KeyPress& key) {
-        const auto mods=key.getModifiers().getRawFlags() & ~juce::ModifierKeys::shiftModifier;
-        return mods==juce::ModifierKeys::commandModifier && (key.getKeyCode()=='Z' || key.getKeyCode()=='D') && keyPressed(key);
+        const int code = key.getKeyCode();
+        if (code == 'C' || code == 'X' || code == 'V')
+            return hasKeyboardFocus(false) && keyPressed(key);
+        const auto mods = key.getModifiers().getRawFlags() & ~juce::ModifierKeys::shiftModifier;
+        return mods == juce::ModifierKeys::commandModifier && (code == 'Z' || code == 'D') && keyPressed(key);
     }
     bool english=false;
 private:
@@ -67,7 +70,7 @@ private:
     juce::Rectangle<int> velocityLane, velocityDivider;
     std::optional<juce::Point<float>> hoverPoint;
     int laneHeight=92, maxLaneHeight=0, initialLaneHeight=0;
-    void paintVelocityLane(juce::Graphics&) const;
+    void paintVelocityLane(juce::Graphics&,const juce::BigInteger& selectedBits) const;
     int laneNoteAt(juce::Point<float>) const;
     void setLaneVelocity(juce::Point<float>);
     void updateNoteCursor(juce::Point<float>,juce::ModifierKeys);
@@ -75,6 +78,8 @@ private:
     juce::MouseCursor velocityCursor;
 
    #if JUCE_WINDOWS
+    friend struct ScorePeerKeyRouter;
+    std::array<bool,26> consumedKeys{};
     void* historyPeer=nullptr;
     void attachHistoryPeer(void*);
    #endif
@@ -92,7 +97,7 @@ private:
     enum class GridPoint { nearest, next, previous, floor };
     double snappedBeat(double beat,GridPoint where=GridPoint::nearest) const;
     double gridSeconds(double time,GridPoint where=GridPoint::nearest) const;
-    bool freeTrim=false, shiftRemoveOnClick=false;
+    bool freeTrim=false, deselectOnClick=false;
     double minMove=0., maxMove=0.;
     juce::var editable,reference;
     bool showingReference=false, previousPitch=false, previousMidi=true;
@@ -108,7 +113,7 @@ private:
     std::unique_ptr<juce::Component> mixPanel;
     std::unique_ptr<juce::PropertiesFile> monitorPrefs;
     juce::String monitorContext;
-    juce::Rectangle<int> mixerBounds;
+    juce::Rectangle<int> mixerBounds, chordBounds;
     void initialiseRecognition();
     void refreshRecognition();
     void layoutRecognition(juce::Rectangle<int>);
@@ -160,6 +165,7 @@ private:
     std::unique_ptr<juce::PropertiesFile> viewSettings;
     ScoreHistory localHistory;
     std::shared_ptr<ScoreHistory> documentHistory;
+    NoteHistoryStack& activeStack() { return noteHistory().stackFor(showingReference?prismEditKey(editable):juce::String{}); }
     ScoreHistory& noteHistory() { return documentHistory ? *documentHistory : localHistory; }
     juce::Array<int> selection;
     juce::Rectangle<float> marquee;
@@ -199,8 +205,11 @@ private:
     void shortcuts();
     void select(int index);
     NoteRange marqueeRange() const;
+    juce::BigInteger visibleSelection() const;
+    juce::BigInteger pitchesInSelection(const juce::BigInteger&) const;
     void verticalZoom(double factor,float y);
     void pan(double delta);
+    int selectedPitch(const juce::var& note) const;
     juce::var editedNote(int i) const;
     
     juce::String dragRevision;
@@ -220,8 +229,12 @@ private:
     juce::Rectangle<float> rect(const juce::var&)const;
     void zoom(double,double,double anchor=.5);
     void feedback();
-    bool commit(juce::var, NoteEdit action=NoteEdit::edit);
-    void erase();
+    bool commit(juce::var, NoteEdit action=NoteEdit::edit, const juce::Array<int>* desiredSelection=nullptr);
+    bool erase();
+    bool copySelectedNotes(bool cut);
+    bool pasteNotes();
+    void toggleSelectedLocks();
+    bool commitRaw(juce::var, NoteEdit);
     void trimSelectedOverlaps();
 };
 

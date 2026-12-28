@@ -7,6 +7,10 @@
 #include <string.h>
 #include <unistd.h>
 
+#ifndef QQ_RUNTIME
+#define QQ_RUNTIME "Stem Engine"
+#endif
+
 int main(int argc, char **argv) {
     char raw[PATH_MAX], exe[PATH_MAX], directory[PATH_MAX], python[PATH_MAX], script[PATH_MAX];
     uint32_t n = sizeof(raw);
@@ -15,7 +19,7 @@ int main(int argc, char **argv) {
     char *last = strrchr(directory, '/');
     if (!last) return 1;
     *last = 0;
-    if (snprintf(python,sizeof(python),"%s/../Resources/Stem Engine/bin/python3",directory) >= sizeof(python)
+    if (snprintf(python,sizeof(python),"%s/../Resources/" QQ_RUNTIME "/bin/python3",directory) >= sizeof(python)
         || snprintf(script,sizeof(script),"%s/../Resources/personal-entry.pyc",directory) >= sizeof(script)) return 1;
     char **args = calloc((size_t)argc + 7, sizeof(char *));
     if (!args) return 1;

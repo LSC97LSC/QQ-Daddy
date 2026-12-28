@@ -13,11 +13,16 @@ bool valid(const var& s) {
         ||s["revision"].toString().isEmpty()||!numeric(s["duration"])) return false;
     const double d=s["duration"];
     if (!std::isfinite(d)||d<=0.||d>60.*60.*48.)return false;
+    static const Identifier startKey("start_s"),endKey("end_s"),volumeKey("volume"),pitchKey("pitch_midi");
     for(auto key:{"original","notes"}) {
         const auto* a=s[key].getArray();if(!a||a->size()>120000)return false;
         for(const auto& n:*a) {
-            const double t=n["start_s"],e=n["end_s"],v=n["volume"];const int p=n["pitch_midi"];
-            if(!numeric(n["start_s"])||!numeric(n["end_s"])||!numeric(n["volume"])||!n["pitch_midi"].isInt()
+            const auto& start=n[startKey];
+            const auto& end=n[endKey];
+            const auto& volume=n[volumeKey];
+            const auto& pitch=n[pitchKey];
+            const double t=start,e=end,v=volume;const int p=pitch;
+            if(!numeric(start)||!numeric(end)||!numeric(volume)||!pitch.isInt()
                 ||!(t>=0&&e>t&&e<=d+.00001&&v>=0&&v<=1&&p>=0&&p<=127))return false;
         }
     }
@@ -51,6 +56,26 @@ bool valid(const var& s) {
     auto* m=s["meter"].getArray();if(!m||m->size()!=2)return false;
     int num=(int)(*m)[0],den=(int)(*m)[1];return num>0&&num<=255&&den>0&&den<=32&&(den&(den-1))==0;
 }
+String prismEditKey(const var& score){
+    return "a" + score["prism_reference"]["archive_sha256"].toString().toLowerCase();
+}
+var prismNotes(const var& score){
+    const auto draft=score["prism_note_edits"][Identifier(prismEditKey(score))];
+    return draft.isArray() ? draft : score["prism_reference"]["notes"];
+}
+static var copyFields(const var& source){
+    var copy(new DynamicObject());
+    if(auto* object=source.getDynamicObject())
+        for(const auto& field:object->getProperties())copy.getDynamicObject()->setProperty(field.name,field.value);
+    return copy;
+}
+var withPrismNotes(const var& score,const var& notes){
+    auto updated=copyFields(score);
+    auto drafts=copyFields(score["prism_note_edits"]);
+    drafts.getDynamicObject()->setProperty(Identifier(prismEditKey(score)),notes);
+    updated.getDynamicObject()->setProperty("prism_note_edits",drafts);
+    return updated;
+}
 var prismReferenceScore(const var& score){
     const auto reference=score["prism_reference"];
     auto digest=[](const String& value){return value.length()==64&&value.containsOnly("0123456789abcdefABCDEF");};
@@ -65,9 +90,9 @@ var prismReferenceScore(const var& score){
         if(reference.hasProperty(key))data->setProperty(key,reference[key]);
         else data->removeProperty(key);
     }
-    data->setProperty("notes",reference["notes"]);data->setProperty("original",reference["notes"]);
+    data->setProperty("notes",prismNotes(score));data->setProperty("original",reference["notes"]);
     data->setProperty("title",score["title"].toString()+" - A Prism");
-    return valid(projected)?projected:var();
+    return valid(projected)?scoreWithLocks(projected):var();
 }
 bool installedPrism(){
     const auto override=SystemStats::getEnvironmentVariable("QQ_DADDY_PRISM_PATH","__unset__");
@@ -202,16 +227,51 @@ static void writeScoreJson(OutputStream& out, const var& value) {
         JSON::writeToStream(out, value, true);
     }
 }
-static bool writeScoreFile(TemporaryFile& temp, const File& file, const var& score) {
+static bool writeScoreFile(TemporaryFile& temp, const File& file, const var& score,
+                           const NoteFileCache* last=nullptr,NoteFileCache* next=nullptr) {
     var stored=score;
     if(score.hasProperty("audio_relative")||!File::isAbsolutePath(score["audio"].toString())){
         stored=var(new DynamicObject());
         for(const auto& field:score.getDynamicObject()->getProperties())stored.getDynamicObject()->setProperty(field.name,field.value);
         stored.getDynamicObject()->setProperty("file",file.getFileName());
     }
-    MemoryOutputStream encoded;
-    writeScoreJson(encoded, stored);
-    return temp.getFile().replaceWithData(encoded.getData(), encoded.getDataSize());
+    MemoryBlock uncached;
+    auto& bytes=next?next->bytes:uncached;
+    {
+        MemoryOutputStream out(bytes,false);
+        if(last)out.preallocate(last->bytes.getSize());
+        out.writeByte('{');
+        bool first=true;
+        for(const auto& field:stored.getDynamicObject()->getProperties()){
+            if(!first)out.writeByte(',');
+            first=false;
+            writeScoreJson(out,field.name.toString());
+            out.writeByte(':');
+            const size_t offset=out.getDataSize();
+            // Only reuse read-only recognition, conductor and waveform data.
+            // Notes, frozen notes and Prism edit drafts always encode from the new revision.
+            static const std::array<Identifier,10> fixed={"anchors","meter","waveform","original",
+                "pitch_preview","pitch_native","pitch_map","project_grid","recognition_banks","prism_reference"};
+            const bool reusable=next && std::find(fixed.begin(),fixed.end(),field.name)!=fixed.end()
+                                      && (field.value.isObject()||field.value.isArray());
+            const NoteFileCache::Field* cached=nullptr;
+            if(last && reusable)for(const auto& entry:last->fields){
+                if(entry.name==field.name && (field.value.isArray()
+                    ? entry.source.getArray()==field.value.getArray()
+                    : entry.source.getDynamicObject()==field.value.getDynamicObject())){
+                    cached=&entry;break;
+                }
+            }
+            if(cached)out.write(static_cast<const char*>(last->bytes.getData())+cached->offset,cached->length);
+            else writeScoreJson(out,field.value);
+            if(reusable)next->fields.push_back({field.name,field.value,offset,out.getDataSize()-offset});
+        }
+        out.writeByte('}');
+    }
+    // The caller already provided a fresh sibling temporary file for atomic replacement.
+    const auto& pending=temp.getFile();
+    return pending.appendData(bytes.getData(),bytes.getSize())
+        && pending.getSize()==static_cast<int64>(bytes.getSize());
 }
 PreparedScore prepareProfileWrite(const File& file, const var& score, const String& previous) {
     PreparedScore out;
@@ -242,7 +302,7 @@ static bool stillMatches(const File& file, const MemoryBlock& expected) {
     }
     return true;
 }
-Result saveRevision(const File& file,const var& score,const String& previous,PreparedScore* prepared) {
+Result saveRevision(const File& file,const var& score,const String& previous,PreparedScore* prepared,NoteFileCache* noteCache) {
     if(!valid(score)||!file.hasFileExtension("qqscore"))return Result::fail("Invalid QQ score");
     const auto id=score["id"].toString();
     InterProcessLock lock("QQScore-"+id);
@@ -264,14 +324,27 @@ Result saveRevision(const File& file,const var& score,const String& previous,Pre
     }
     const InterProcessLock::ScopedLockType guard(lock);
     if(!guard.isLocked())return Result::fail("Score is being edited");
-    if(file.exists()) {
+    const bool warm=noteCache && noteCache->file==file && noteCache->id==id
+                    && noteCache->revision==previous && !noteCache->bytes.isEmpty();
+    if(warm){
+        if(!stillMatches(file,noteCache->bytes))
+            return Result::fail("The score changed on disk. Reopen it before editing.");
+    }else if(file.exists()) {
         auto current=read(file);
         if(current["id"].toString()!=id||current["revision"].toString()!=previous)
             return Result::fail("The score changed on disk. Reopen it before editing.");
     } else if(previous.isNotEmpty()) return Result::fail("The score file moved. Open it at its new location.");
     TemporaryFile temp(file);
-    if (!writeScoreFile(temp, file, score) || !temp.overwriteTargetFileWithTemporary())
+    NoteFileCache next;
+    if (!writeScoreFile(temp,file,score,warm?noteCache:nullptr,noteCache?&next:nullptr)
+        || !temp.overwriteTargetFileWithTemporary())
         return Result::fail("Could not save the QQ score");
+    if(noteCache){
+        if(next.bytes.getSize()<=16*1024*1024){
+            next.file=file;next.id=id;next.revision=score["revision"].toString();
+            *noteCache=std::move(next);
+        }else *noteCache={};
+    }
     return Result::ok();
 }
 static int segment(const Array<var>& a,const char* key,double x) {

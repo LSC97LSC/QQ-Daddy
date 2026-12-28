@@ -247,5 +247,6 @@ void Document::didEndEditing(ARADocument*)
     for (auto* renderer : renderModel->renderers) renderer->refresh();
     isEditing = false;
     renderModel->lock.exitWrite();
+    finishScoreCopies();
 }
 }

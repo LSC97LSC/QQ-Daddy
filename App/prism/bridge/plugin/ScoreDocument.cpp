@@ -11,7 +11,7 @@ static String key(ARAPlaybackRegion& r){return String::fromUTF8(r.getAudioModifi
 
 void Document::setMidiRegion(ARAPlaybackRegion* region,bool reference){
     auto sheet=region?scoreFor(*region):var{};
-    if(reference)sheet=qqscore::prismReferenceScore(sheet);
+    sheet=reference?qqscore::prismReferenceScore(sheet):qqscore::scoreWithLocks(sheet);
     midiRegion=sheet.isObject()?region:nullptr;
     midiReference=reference;
     if(!midiRegion){midiSource->publish(nullptr,{});return;}
@@ -49,11 +49,14 @@ Result Document::setMonitor(const void* owner,ARAPlaybackRegion* region,float dr
     std::shared_ptr<const MonitorState> old;
     if(current)if(auto item=current->find(region);item!=current->end())old=item->second;
     const auto revision=sheet["revision"].toString();
-    const auto notes = reference ? sheet["prism_reference"]["notes"] : sheet["notes"];
+    const auto notes = reference ? qqscore::prismNotes(sheet) : sheet["notes"];
     const bool sameNotes = old && old->reference == reference && old->sourceNotes.getArray() == notes.getArray();
     if(old && sameNotes && old->owner==owner && old->revision==revision && old->dry==dry && old->guide==guide)
         return Result::ok();
-    if(reference&&guide>0){sheet=qqscore::prismReferenceScore(sheet);if(!sheet.isObject())return Result::fail("The verified Prism reference is unavailable.");}
+    if(guide>0) {
+        sheet=reference?qqscore::prismReferenceScore(sheet):qqscore::scoreWithLocks(sheet);
+        if(!sheet.isObject())return Result::fail("The selected score is unavailable.");
+    }
     auto next=std::make_shared<MonitorState>();next->reference=reference;
     next->owner=owner;next->region=region;next->revision=revision;next->dry=dry;next->guide=guide;next->piano=monitorPiano;
     next->sourceNotes = notes;
@@ -105,22 +108,121 @@ std::shared_ptr<qqscore::ScoreHistory> Document::historyFor(ARAPlaybackRegion& r
         history->advance(qqscore::NoteEdit::replace, {}, score);
     return history;
 }
+// A clone gets its own revision, editable score and undo history. Content-addressed
+// pitch/profile files and source audio can still be read from their existing location.
+static var forkScore(const var& source) {
+    auto copy = source.clone();
+    auto* obj = copy.getDynamicObject();
+    const auto id = Uuid().toDashedString();
+    obj->setProperty("id", id);
+    obj->setProperty("revision", Uuid().toDashedString());
+    const auto original = source["file"].toString();
+    obj->removeProperty("file");
+    if (File::isAbsolutePath(original) && File(original).existsAsFile()) {
+        const auto file = File(original).getSiblingFile("Copy-" + id + ".qqscore");
+        obj->setProperty("file", file.getFullPathName());
+        if (qqscore::saveRevision(file, copy, {}).failed())
+            obj->removeProperty("file");
+    }
+    return copy;
+}
+
+ARAAudioModification* Document::doCreateAudioModification(ARAAudioSource* source,
+        ARA::ARAAudioModificationHostRef ref, const ARAAudioModification* original) {
+    auto* created = ARADocumentControllerSpecialisation::doCreateAudioModification(source, ref, original);
+    if (original) {
+        // The host supplies the new persistent ID after construction.
+        auto parent = scores.find(String::fromUTF8(original->getPersistentID().c_str()));
+        if (parent != scores.end()) pendingCopies.emplace(created, parent->second);
+        else if (auto it = pendingCopies.find(original); it != pendingCopies.end())
+            pendingCopies.emplace(created, it->second);
+    }
+    return created;
+}
+
+static String sequenceName(ARAPlaybackRegion& region) {
+    auto* sequence = region.getRegionSequence();
+    return sequence && sequence->getName() ? String::fromUTF8(sequence->getName()) : String();
+}
+
+static bool sameCubaseCopyFamily(const String& first, const String& second) {
+    auto family = first.upToLastOccurrenceOf(".", false, false);
+    auto suffix = first.fromLastOccurrenceOf(".", false, false);
+    auto other = second.fromLastOccurrenceOf(".", false, false);
+    return family.length() == 36 && family.removeCharacters("-").length() == 32 &&
+           family.removeCharacters("-").containsOnly("0123456789abcdefABCDEF") &&
+           second.startsWith(family + ".") && first != second &&
+           suffix.isNotEmpty() && other.isNotEmpty() && suffix.containsOnly("0123456789") &&
+           other.containsOnly("0123456789") && other == second.substring(family.length()+1);
+}
+
+void Document::finishScoreCopies() {
+    bool changed = false;
+    for (const auto& [mod, parent] : pendingCopies) {
+        const auto id = String::fromUTF8(mod->getPersistentID().c_str());
+        if (id.isNotEmpty() && !scores.count(id)) {
+            scores.emplace(id, forkScore(parent));
+            changed = true;
+        }
+    }
+    pendingCopies.clear();
+    if (checkCopyRegions && !scores.empty()) {
+        // Cubase can reopen an old duplicate without a clone callback. Require a
+        // unique parent modification on the exact source, track and source range.
+        for (auto* sequence : getDocument()->getRegionSequences())
+            for (auto* region : sequence->getPlaybackRegions()) {
+                auto target = key(*region);
+                auto name = sequenceName(*region);
+                if (scores.count(target) || !name.endsWith(" (D)")) continue;
+                auto parentName = name.dropLastCharacters(4);
+                auto* source = region->getAudioModification()->getAudioSource();
+                String parentId;
+                bool ambiguous = false;
+                for (auto* mod : source->getAudioModifications()) {
+                    auto donor = String::fromUTF8(mod->getPersistentID().c_str());
+                    if (!sameCubaseCopyFamily(donor, target)) continue;
+                    for (auto* item : mod->getPlaybackRegions()) {
+                        auto* other = static_cast<ARAPlaybackRegion*>(item);
+                        if (sequenceName(*other) != parentName ||
+                            other->getStartInAudioModificationTime() != region->getStartInAudioModificationTime() ||
+                            other->getDurationInAudioModificationTime() != region->getDurationInAudioModificationTime())
+                            continue;
+                        if (parentId.isNotEmpty() && parentId != donor) ambiguous = true;
+                        parentId = donor;
+                    }
+                }
+                if (auto it = scores.find(parentId); !ambiguous && it != scores.end()) {
+                    scores.emplace(target, forkScore(it->second));
+                    changed = true;
+                }
+            }
+    }
+    checkCopyRegions = false;
+    if (changed) {
+        transportModelChanged();
+        getDocument()->getDocumentController()->notifyDocumentDataChanged();
+    }
+}
+
 void Document::willDestroyAudioModification(ARAAudioModification* modification) {
+    pendingCopies.erase(modification);
     sessionHistories.erase(String::fromUTF8(modification->getPersistentID().c_str()));
 }
 
-Result Document::editScore(ARAPlaybackRegion& r,const var& edited,const String& previous,qqscore::PreparedScore* prepared,qqscore::NoteEdit action){
+Result Document::editScore(ARAPlaybackRegion& r,const var& edited,const String& previous,qqscore::PreparedScore* prepared,qqscore::NoteEdit action,bool reference){
     auto& current=scores[key(r)];
     if(!qqscore::valid(edited)||current["id"].toString()!=edited["id"].toString()||current["revision"].toString()!=previous)
         return Result::fail("The score changed. Reload before editing.");
     auto history = historyFor(r);
-    if (!history || !history->canApply(action)) return Result::fail("No matching edit history.");
+    const auto takeKey=reference?qqscore::prismEditKey(current):String{};
+    if (!history || !history->stackFor(takeKey).canApply(action)) return Result::fail("No matching edit history.");
     auto path=current["file"].toString();
     if(prepared || (File::isAbsolutePath(path)&&File(path).existsAsFile())){
-        auto saved=qqscore::saveRevision(File(path),edited,previous,prepared);if(saved.failed())return saved;
+        auto* cache=action==qqscore::NoteEdit::replace?nullptr:&noteFileCache;
+        auto saved=qqscore::saveRevision(File(path),edited,previous,prepared,cache);if(saved.failed())return saved;
         scoreStamps[key(r)]=File(path).getLastModificationTime();
     }
-    history->advance(action, current, edited);
+    history->advance(action,current,edited,takeKey,reference?qqscore::prismNotes(current):var{});
     current=edited;publishScoreChange(r);
     return Result::ok();
 }
@@ -273,8 +375,12 @@ bool Document::doRestoreObjectsFromStream(ARAInputStream& input,const ARARestore
         if(archived.isEmpty()||!qqscore::valid(score))return;
         if(filter){
             auto* mod=filter->getAudioModificationToRestoreStateWithID(archived.toRawUTF8());
-            if(mod)archived=String::fromUTF8(mod->getPersistentID().c_str());
-            else return;
+            if (!mod) return;
+            auto current = String::fromUTF8(mod->getPersistentID().c_str());
+            if (current != archived) {
+                incoming[current] = forkScore(score);
+                return;
+            }
         }
         incoming[archived]=score;
     };
@@ -287,6 +393,7 @@ bool Document::doRestoreObjectsFromStream(ARAInputStream& input,const ARARestore
         followsCursor = bool(root.getProperty("followCursor",false));
         autoMaximizes = bool(root.getProperty("autoMaximize",false));
     }
+    checkCopyRegions = true;
     for(const auto& entry:incoming){scores[entry.first]=entry.second;scoreStamps.erase(entry.first);}
     transportModelChanged();
     return true;

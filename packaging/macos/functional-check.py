@@ -19,6 +19,9 @@ with wave.open(str(audio),"wb") as f:
 score=work/"编辑谱面.qqscore"
 subprocess.run([cli,"--analyze-standalone",audio,score],check=True)
 if not score.is_file() or score.stat().st_size<100: raise ValueError("Missing independent score")
+if os.environ.get("QQ_EDITION") == "lite":
+    print("Lite audio transcription produced a score", score.stat().st_size, flush=True)
+    sys.exit(0)
 for model,expected in [("mdx5",5),("mdx6",6),("htdemucs_6s",6)]:
     request=work/(model+".json")
     request.write_text(json.dumps(dict(op="stems.split",source=str(audio),device="cpu",model=model,output_parent=str(work)),ensure_ascii=False))

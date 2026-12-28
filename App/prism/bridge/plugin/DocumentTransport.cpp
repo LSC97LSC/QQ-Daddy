@@ -180,7 +180,7 @@ void Document::setTransportSelection(const void* panel,ARAPlaybackRegion* region
 std::optional<double> Document::seekScore(ARAPlaybackRegion* region,double source){return scoreTransport->seek(region,source);}
 std::optional<double> Document::scorePosition(ARAPlaybackRegion* region){return scoreTransport->position(region);}
 void Document::doUpdateMusicalContextContent(ARAMusicalContext*,ARAContentUpdateScopes){grids.clear();}
-void Document::didAddPlaybackRegionToRegionSequence(ARARegionSequence*,ARAPlaybackRegion*){transportModelChanged();}
+void Document::didAddPlaybackRegionToRegionSequence(ARARegionSequence*,ARAPlaybackRegion*){checkCopyRegions=true;transportModelChanged();}
 void Document::willRemovePlaybackRegionFromRegionSequence(ARARegionSequence*,ARAPlaybackRegion* region){if(midiRegion==region)setMidiRegion(nullptr,false);grids.erase(region);if(scoreTransport)scoreTransport->removing(region);}
 void Document::didUpdatePlaybackRegionProperties(ARAPlaybackRegion* region){transportModelChanged();if(midiRegion==region)setMidiRegion(region,midiReference);}
 }

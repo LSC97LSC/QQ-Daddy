@@ -5,11 +5,42 @@
 namespace {
 using namespace juce;
 using qqscore::ScoreView;
+
+File homeApplication(){
+   #if JUCE_MAC
+    const auto editor=File::getSpecialLocation(File::currentApplicationFile);
+    const auto container=editor.getParentDirectory().getParentDirectory().getParentDirectory();
+    if(container.hasFileExtension("app"))return container;
+    const auto folder=editor.getParentDirectory();
+    for(const auto* name:{"QQ Daddy Lite.app","QQ Daddy.app"}){
+        auto app=folder.getChildFile(name);
+        if(app.isDirectory())return app;
+    }
+   #else
+    const auto folder=File::getSpecialLocation(File::currentExecutableFile).getParentDirectory();
+    for(const auto* name:{"QQ Daddy Lite.exe","QQ Daddy.exe"}){
+        auto app=folder.getChildFile(name);
+        if(app.existsAsFile())return app;
+    }
+   #endif
+    return {};
+}
+
 class Desktop final : public Component, public FileDragAndDropTarget, private Timer {
 public:
     Desktop() {
         setLookAndFeel(&skin);formats.registerBasicFormats();setSize(1100,610);
-        for(Component* c:std::array<Component*,8>{&ui,&open,&lang,&title,&status,&view,&drop,&progress})addAndMakeVisible(c);
+        for(Component* c:std::array<Component*,9>{&home,&ui,&open,&lang,&title,&status,&view,&drop,&progress})addAndMakeVisible(c);
+        home.onClick=[this]{
+            if(SystemStats::getEnvironmentVariable("QQ_DADDY_HOME_WAITING",{})!="1"){
+                const auto app=homeApplication();
+                if(!app.exists() || !app.startAsProcess()){
+                    status.setText(qqscore::tr(en,"Could not open the QQ Daddy home screen.","无法打开 QQ Daddy 主页，请检查主程序的位置。"),dontSendNotification);
+                    return;
+                }
+            }
+            if(auto* window=findParentComponentOfClass<DocumentWindow>())window->closeButtonPressed();
+        };
         progress.setVisible(false);
         view.setVisible(false);
         drop.onClick=[this]{open.triggerClick();};
@@ -26,7 +57,7 @@ public:
         const auto theme=SystemStats::getEnvironmentVariable("QQ_DADDY_EDITOR_THEME",{});
         if(theme.isNotEmpty() && (theme=="light")!=skin.isLight()) {skin.toggle();view.refreshSkin();}
         lang.onClick=[this]{en=!en;paths->setValue("english",en);paths->saveIfNeeded();labels();};labels();
-        view.onProfileCommit=[this](const var& s,const String& old,qqscore::PreparedScore* prepared){auto r=qqscore::saveRevision(file,s,old,prepared);if(r.wasOk()){score=s;guide.setNotes(s);stamp=file.getLastModificationTime();status.setText(qqscore::tr(en,"Saved","已保存"),dontSendNotification);}return r;};
+        view.onProfileCommit=[this](const var& s,const String& old,qqscore::PreparedScore* prepared){auto r=qqscore::saveRevision(file,s,old,prepared);if(r.wasOk()){score=s;stamp=file.getLastModificationTime();status.setText(qqscore::tr(en,"Saved","已保存"),dontSendNotification);}return r;};
         view.onCommit=[this](const var& s,const String& old){return view.onProfileCommit(s,old,nullptr);};
         view.onStatus=[this](String s){status.setText(s,dontSendNotification);};
         view.onMonitor=[this](float audio,float piano){
@@ -123,6 +154,7 @@ public:
     void resized() override {
         auto area=getLocalBounds().reduced(3);auto row=area.removeFromTop(32);
         const int toggleWidth=getWidth()<650?58:76;
+        home.setBounds(row.removeFromLeft(96).reduced(2,2));
         ui.setBounds(row.removeFromRight(toggleWidth).reduced(2,2));lang.setBounds(row.removeFromRight(toggleWidth).reduced(2,2));
         open.setBounds(row.removeFromRight(83).reduced(1,2));
         title.setBounds(row.reduced(8,0));status.setBounds(area.removeFromBottom(24));view.setBounds(area);
@@ -146,6 +178,7 @@ private:
         }
         transport.stop();jobScore=target;worker=std::move(child);referenceJob=reference;
         progressValue=-1;progress.setVisible(true);view.setVisible(false);drop.setVisible(false);open.setEnabled(false);
+        labels();
         status.setText(reference?qqscore::tr(en,"Generating Prism reference…","正在生成 Prism 参照…"):
                        qqscore::tr(en,"Recognizing notes…","正在识别音符…"),dontSendNotification);
     }
@@ -159,7 +192,7 @@ private:
         }
         const bool success=worker->getExitCode()==0 && jobScore.existsAsFile();
         const auto detail=worker->readAllProcessOutput().trim().getLastCharacters(400);
-        worker.reset();progress.setVisible(false);open.setEnabled(true);
+        worker.reset();progress.setVisible(false);open.setEnabled(true);labels();
         view.setVisible(score.isObject());drop.setVisible(!score.isObject());
         if(success)load(jobScore);
         else status.setText(qqscore::tr(en,"Analysis failed. ","识别失败。")+detail,dontSendNotification);
@@ -171,6 +204,9 @@ private:
         player.setSource(&guide);devices.addAudioCallback(&player);connected=true;return true;
     }
     void labels(){
+        home.setButtonText(worker?qqscore::tr(en,"Stop & back","停止并返回"):qqscore::tr(en,"Back to home","返回主页"));
+        home.setTooltip(worker?qqscore::tr(en,"Stop this analysis and return to the home screen","停止本次分析并返回主页")
+                              :qqscore::tr(en,"Return to the QQ Daddy home screen","返回 QQ Daddy 功能选择页面"));
         open.setButtonText(qqscore::tr(en,"Open…","打开…"));
         open.setTooltip(qqscore::tr(en,"Open audio or a saved QQ score","打开音频或已保存的 QQ 谱面"));
         drop.setButtonText(qqscore::tr(en,"Drop audio here or click to choose…","拖入音频，或点击选择…"));
@@ -192,7 +228,7 @@ private:
     }
     qqscore::ScoreTransportClient daw;
     std::unique_ptr<ChildProcess> worker;
-    TextButton drop;
+    TextButton home,drop;
     double progressValue=-1.;
     ProgressBar progress{progressValue};
     File jobScore;
@@ -231,7 +267,7 @@ public:
 };
 class App final:public JUCEApplication {
 public:
-    const String getApplicationName()override{return "QQ Score Editor";} const String getApplicationVersion()override{return "1.4.37";}
+    const String getApplicationName()override{return "QQ Score Editor";} const String getApplicationVersion()override{return QQ_EDITOR_VERSION;}
     void initialise(const String& args)override{
         window=std::make_unique<Window>();auto p=args.trim().unquoted();
         if(File::isAbsolutePath(p))static_cast<Desktop*>(window->getContentComponent())->openFile(File(p));

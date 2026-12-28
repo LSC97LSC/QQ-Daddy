@@ -32,6 +32,16 @@ def _sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def _capture_path(path):
+    """Pass absolute paths to the native capture host without the Win32 MAX_PATH limit."""
+    name = str(path)
+    if os.name != 'nt' or name.startswith('\\\\?\\'):
+        return name
+    if name.startswith('\\\\'):
+        return '\\\\?\\UNC\\' + name[2:]
+    return '\\\\?\\' + name
+
+
 def _platform_module(file):
     if file.stat().st_size < 64:
         return False
@@ -340,7 +350,7 @@ def _read_archive(path, spec, wav, geometry, duration, audio_sha, work, final_di
     if spec.get('audio_sha256', audio_sha) != audio_sha:
         raise ValueError('参照清单的音频摘要不同 / Manifest audio digest differs')
     if plug is not None:
-        if Path(meta.get('bundle', '')).resolve() != plug.resolve() or source_path.resolve() != wav.resolve():
+        if Path(meta.get('bundle', '')).resolve() != plug.resolve() or not source_path.samefile(wav):
             raise ValueError('宿主运行了不同的原版或音源 / Captured plug-in or source differs from request')
     if not declared and (not source_path.is_file() or _hash(source_path) != audio_sha):
         # Older host.json files predate the source-SHA field. A verified manifest
@@ -398,8 +408,11 @@ def capture_for_score(request, wav, duration, work, final_dir, audio_sha256):
             flags = ['--profile',profile,'--sensitivity',str(sensitivity)]
         with log.open('wb') as output:
             try:
-                completed = subprocess.run([str(helper), str(wav), str(capture_dir), '--plugin', str(plug),
-                                            '--wait', str(wait), *flags], cwd=scratch, stdout=output, stderr=subprocess.STDOUT,
+                # CreateProcessW also limits the working directory even with an extended path.
+                # The helper receives absolute paths for every input and output.
+                completed = subprocess.run([str(helper), _capture_path(wav), _capture_path(capture_dir), '--plugin', str(plug),
+                                            '--wait', str(wait), *flags], cwd=None if os.name == 'nt' else scratch,
+                                           stdout=output, stderr=subprocess.STDOUT,
                                            stdin=subprocess.DEVNULL, timeout=wait + 35,
                                            creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
             except subprocess.TimeoutExpired as error:

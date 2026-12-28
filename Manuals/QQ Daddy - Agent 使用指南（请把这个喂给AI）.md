@@ -1,21 +1,57 @@
 # QQ Daddy · Agent 使用指南
 
-适用于 QQ Daddy 1.4.43 Stable。桌面程序与 CLI 为 1.4.43，ARA 插件为 1.4.42。完整安装包含桌面应用、CLI、谱面编辑器、音频插件及基础分轨资源。Studio One 的 .song 与 Bitwig 的 .bwproject 提供只读试用。请按下面的格式表选择对应入口。
+适用于 QQ Daddy 1.4.46。完整安装包含桌面应用、CLI、谱面编辑器、音频插件及基础分轨资源。Studio One 的 .song 与 Bitwig 的 .bwproject 提供只读试用。请按下面的格式表选择对应入口。
 
-## Cubase / Nuendo 乐器参数
+## Agent 如何读取和修改 Kontakt 乐器参数
 
-从安装目录运行 `QQ Daddy CLI.exe --project-api -`，将 UTF-8 JSON 写到标准输入。macOS 的入口是 `/Applications/QQ Daddy.app/Contents/MacOS/QQ Daddy CLI`。Windows 和 Mac 都可以通过 `{"op":"instrument.help"}` 查询操作。下列两种参数编号用途不同。
+用户说“看一下这轨 Claire 有哪些旋钮”时，可以直接从已保存的 Cubase 工程（`.cpr`）、Nuendo 工程（`.npr`）或单个 VST3 预置（`.vstpreset`）读取 Kontakt 当前音色公开的参数。用户指定修改时，可以写入一个新副本并回读确认。这个流程无需启动 QQ Daddy 界面、打开 DAW、插入 QQ Daddy 插件，或给旋钮逐个映射 MIDI CC。执行读取的机器需要安装并授权工程实际使用的 Kontakt VST3 和相应音色库。
 
-**读取上一次保存的声音。** 使用 `instrument.list` 和绝对路径 `source` 枚举 CPR、NPR 内的乐器轨，或读取单个 VST3 预置。选取返回的 `track_id`，再用 `instrument.parameters` 取得该轨实际音源及当前音色公开的 VST3 参数。可用 `name` 搜索，`offset`、`limit` 翻页。返回名称、ParamID、归一化值及插件提供的显示单位。需要在本机安装并授权对应音源和音色库。自动查找有歧义时传入 `plugin_path` 指定 VST3 模块。每次更换音色、插件或工程后重新查询。
+| 用户的意图 | Agent 应该用哪个入口 |
+|---|---|
+| 列出某轨当前音色有哪些参数、各是多少 | `instrument.list` 找到目标轨，再用 `instrument.parameters` 查询该实例 |
+| 按旋钮名称修改已保存的工程 | 精确匹配离线查询返回的名称，使用该行的 VST3 ParamID 调 `instrument.set`，然后从输出文件回读 |
+| 在打开的工程里立即看见变化 | 查询 `instrument.live.parameters`。先在同一实例核实实时槽位与实际旋钮的对应关系，再用 `instrument.live.set`。见下方 Claire 实测 |
+| 换了 Kontakt 音色或换成其他 VST3 音源 | 对新的轨道和预置重新枚举。参数名称、编号和可写性都取自本次返回 |
 
-**另存修改。** `instrument.set` 接受上次读取的 `source_sha256`、`cid`、`track_id` 以及 `changes`。例如 `"changes":[{"id":0,"value":0.25}]` 中的 0 仅适用于本次查询确认为目标的 ParamID。把 `destination` 指向尚不存在的同格式工程或 .vstpreset。QQ Daddy 在隔离进程中重新加载写出的音色状态，返回实际读回值。插件未向宿主公开的面板控件（例如某些自定义曲线点）不能按名称逐点修改。磁盘副本要在 DAW 中打开才能试听。
+### 从已保存的工程读参数，再按名称修改
 
-**控制已经打开的宿主。** 在 Cubase 或 Nuendo 选中目标乐器轨。先用 `{"op":"instrument.live.ports"}` 列出本机端口。端口传递的是控制消息，音源通过宿主 MIDI Remote 参数库提供数值。无需逐个旋钮做 MIDI Learn。
+每次调用向 CLI 的标准输入发送一个 UTF-8 JSON 对象，读取标准输出中的 JSON。Windows 例如 `"D:\Program Files\QQ Daddy\QQ Daddy CLI.exe" --project-api -`，自定义安装时换成实际路径。macOS 使用 `"/Applications/QQ Daddy.app/Contents/MacOS/QQ Daddy CLI" --project-api -`。发送 `{"op":"instrument.help"}` 可以检查已安装版本提供的操作。
 
-- Windows 有微软 MIDI Services 控制台时，可以执行 `{"op":"instrument.live.configure","host":"Cubase","layout":"paired","create_system_pair":true}` 建立专用端口对并安装脚本。已有两个专用虚拟总线时，用 `{"op":"instrument.live.configure","host":"Cubase","layout":"buses","a":"发送总线名称","b":"返回总线名称"}`。填写实际列出的全名。旧系统需要已有且适用于当前用途的虚拟 MIDI 端口。硬件控制器不适合借作回环。
-- Mac 在「音频 MIDI 设置 → MIDI 工作室 → IAC 驱动程序」使设备联机并建立两条总线。用上条 buses 请求配置实际端口名。Nuendo 的 `host` 填 `Nuendo`。两个宿主同时使用时各自使用专用端口。
-- 重新加载 MIDI Remote 脚本后发送 `{"op":"instrument.live.parameters","host":"Cubase","offset":0}`。按 `next_offset` 翻页，一次检查当前乐器参数库的 8 个位置，范围为前 256 个。核对宿主回报的轨道名、插件名及 `target`。拿到参数行的 `index`、`name`、`value` 后，用 `instrument.live.set` 传入同一个 `host`、`target`、`index`、`name`、`before`（即原值）和目标 `value`。检查返回的 `verified` 和实际值，超时后重新读，避免重复改动。实时编号是宿主参数库索引。保存工程后重新读取磁盘时，使用离线 API 返回的 VST3 ParamID。
-- 当前实时适配器面向 Cubase / Nuendo 的选中乐器轨。其他 DAW 的离线工程支持见下表。苹果 IAC 和 Windows 虚拟 MIDI 端口本身只负责应用间通信。
+以下请求依次演示“把钢琴轨 Claire 的 Color 改到归一化值 0.25”。路径为示例。先读取工程，再用真实回包替换示例中的标识。
+
+1. **选定实例。** 请求返回 `source_sha256` 和 `instances[]`。用轨道名、`slot_name`、`plugin` 找到用户指的那一轨，取该行的 `track_id` 和 `cid`。工程里有多个 Kontakt 时，仅凭插件名无法确定是哪一架钢琴。
+
+   ```json
+   {"op":"instrument.list","source":"D:/Music/配乐.cpr"}
+   ```
+
+2. **查看音色参数。** 把下面的 `track-2` 换成上一步返回的轨道 ID。省略 `name` 可列出参数，按 `next_offset` 翻到末页。指定 `name` 是子串搜索，请在结果中精确匹配目标，检查 `id`、`value`、`display`、`unit`、`steps`、`read_only` 和 `hidden`。若名称未找到，可加 `"all":true` 检查插件公开的完整列表；插件没有公开的面板控件无法通过此接口修改。若有多个本地插件模块匹配，可传 `plugin_path` 指定实际的 VST3 模块。
+
+   ```json
+   {"op":"instrument.parameters","source":"D:/Music/配乐.cpr","track_id":"track-2","name":"Color"}
+   ```
+
+3. **另存用户要求的改动。** 复制返回的工程指纹、插件 CID 及匹配行的数字 `id`。本次测试的 Claire 返回 `Color` 的 ID 为 `0`。写入值范围是 0 到 1；用户说的是毫秒、分贝或档位时，先核对插件的显示值和量程。目标目录须已存在，目标文件须使用新文件名和与源文件相同的扩展名。如果工程在查询后又保存过，请重新枚举并核对参数。
+
+   ```json
+   {"op":"instrument.set","source":"D:/Music/配乐.cpr","track_id":"track-2","source_sha256":"替换为本次返回的工程指纹","cid":"替换为目标实例的cid","changes":[{"id":0,"value":0.25}],"destination":"D:/Music/配乐-Claire修订01.cpr"}
+   ```
+
+4. **验证并交付。** 检查 `verified` 以及 `changes[]` 中的 `name`、`before`、`requested`、`readback`。再对 **destination** 调用 `instrument.list` 和 `instrument.parameters`，确认新文件里同一轨、同一音色的参数值。告诉音乐人轨道、音色、参数、修改前后数值和可打开的副本路径。只要求查看时，完成第 2 步即可。
+
+### 在打开的 Cubase / Nuendo 工程中实时控制
+
+1. 在宿主中选中目标乐器轨。发送 `{"op":"instrument.live.ports"}` 确认端口。已配置的机器可以直接查询参数。虚拟 MIDI 总线负责传递控制消息，参数反馈来自宿主 MIDI Remote。
+2. 发送 `{"op":"instrument.live.parameters","host":"Cubase","offset":0}`。每页检查 8 个位置，按 `next_offset` 翻页，最多覆盖宿主库的前 256 个位置。核对 `track`、`plugin`、`target` 和目标行的 `index`、`name`、`value`。实时 `index` 和离线 VST3 ParamID 属于不同接口，不可相互代填。
+3. 需要实时写入时，把本次回包的 `host`、`target`、`index`、`name` 和原值 `before` 传给 `instrument.live.set`，`value` 填目标归一化值。切换轨道、插件或预置后重新查询；无法确认实时槽位对应哪个旋钮时，按名称编辑可走上面的工程副本流程。
+
+**Claire 的已知问题（QQ Daddy 1.4.43）。** 在 Windows 的 Cubase 14.0.41、Kontakt 8、Claire 实例上，实时槽位 0 显示 `Attack`。写入后保存测试工程并从磁盘独立回读，实际改变的是 `Color`（VST3 ParamID 0）。归一化值从 0.75 改为 0.25，再恢复到 0.75，两次都已生效，两次接口却都返回 `Target changed before readback`。遇到该报错或超时，先重新查询轨道、插件和实际数值，确认写入结果后再决定下一步。按名称修改 Claire 的 Attack 时，不能依据这条实时标签写入。这个对应关系仅在该测试实例得到验证。Nuendo 此次已核对端口和脚本，宿主内的实时参数读写尚待验证。
+
+**首次配置端口。** 已有两条专用虚拟总线时，可发送 `{"op":"instrument.live.configure","host":"Cubase","layout":"buses","a":"发送总线全名","b":"返回总线全名"}`，然后重新加载 MIDI Remote 脚本。Nuendo 的 `host` 填 `Nuendo`，两个宿主各用一对端口。
+
+- **本机 Windows** 已为个人非商业用途安装 loopMIDI，登录后自动在后台运行。Cubase 的发送、返回端口分别为 `QQ Daddy CB To DAW`、`QQ Daddy CB From DAW`，Nuendo 分别为 `QQ Daddy NU To DAW`、`QQ Daddy NU From DAW`。其他电脑先枚举实际端口。
+- **其他 Windows 配置** 如已提供微软 MIDI Services 控制台，可使用 `{"op":"instrument.live.configure","host":"Cubase","layout":"paired","create_system_pair":true}` 建立专用端口对并安装脚本。旧系统使用适合当前用途的虚拟 MIDI 端口。
+- **macOS** 在「音频 MIDI 设置 → MIDI 工作室 → IAC 驱动程序」使设备联机、建立两条总线，再使用 `buses` 请求配置实际端口名。读取已保存工程的参数可以跳过端口配置。
 
 ## DAW 开着时，怎样把当前工程交给 Agent
 
@@ -128,7 +164,7 @@ printf '%s\n' '{"op":"stems.models"}' | "$qq" --project-api -
 ```
 
 - **读取独立谱面**：用 `{"op":"score.read","source":"D:/Music/Piano-review-01/Review.qqscore","offset":0,"limit":32}`。默认 B 是 QQ Daddy 的当前音符，`original:true` 可读原稿，实际保存过 Prism 参照时可传 `take:"A"`。`count` 是总数，`items` 是当前页。
-- **修改与导出**：`score.edit` 传刚读到的 `revision`、音符索引及 `changes`，例如 `[{"op":"update","index":0,"pitch_midi":64}]`。可用 `destination` 保留修改前版本。重读新谱面的 `revision` 后用 `score.export` 指定 `.mid`、`.cpr` 或 `.npr` 目标。已有 MIDI 导出文件保留导出时的内容。
+- **修改与导出**：`score.edit` 传刚读到的 `revision`、音符索引及 `changes`，例如 `[{"op":"update","index":0,"pitch_midi":64}]`。编辑 Prism 参照时传 `"take":"A"`，每次改动写入 A 的独立修改稿。传 `"take":"A","original":true` 给 `score.read` 可读到识别原稿。Prism 通用、失真吉他和原声钢琴的 88 行原厂矩阵均可用 `score.pitch` 查询，行 0 对应 MIDI 21，相邻两帧间隔 24 ms。A 的 MIDI 导出也要指定 `"take":"A"`。可用 `destination` 保留修改前版本。重读新谱面的 `revision` 后用 `score.export` 指定 `.mid`、`.cpr` 或 `.npr` 目标。已有 MIDI 导出文件保留导出时的内容。
 - **用户说“看刚在 ARA 里改的音符”**：目标是工程中对应音频事件保存的 QQ Daddy 状态。普通 MIDI 轨的 `query` 可能读到先前导出的快照。`score.read` 接收 `.qqscore`，不能直接传 `.cpr`。离线时按目标事件绑定定位已保存的 ARA 状态并核对谱面修订；只有外部旧谱面、无法确认事件归属时，报告缺口。无须额外插入通道插件或点「连接当前谱面」。
 - **已有工程归档读取器时**：在已定位的 QQ Daddy ARA 文档流内识别 `QQSCORE1`（UTF-8 JSON）或 `QQSCOREZ`（gzip）。按文档流边界校验存储载荷的 SHA-256；压缩格式再校验解压长度。`qq-project-scores-1` 容器用 `regions[].modification` 对应目标事件的 modification ID，读取其 `score.revision` 和 `score.notes`。旧式单谱面可直接保存为根对象。若文件只有会话标识且没有完整谱面，改用确切对应的 `.qqscore` 或下述活动会话。1.4.39 的公共 CLI 没有把任意 CPR 直接传给 `score.read` 的一步命令。
 - **Windows 宿主已打开时**：运行 `& $qq --prism-live panels` 和 `& $qq --prism-live sessions`。对照轨道、事件和区间，从已就绪的会话取 `session_id`，调用 `& $qq --prism-live snapshot <session_id>` 读取当前音符、工程时间与 `base`。要把修订交回原轨，核对音符绑定在该事件上，保存并回读目标工程。按轮次保留修改前后谱面、逐音差异和确认过的版本。

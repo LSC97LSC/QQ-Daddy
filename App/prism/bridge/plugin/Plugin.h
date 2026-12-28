@@ -4,6 +4,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "BridgeState.h"
 #include "ScoreHistory.h"
+#include "ScoreModel.h"
 #include "MidiListen.h"
 #include "LiveAudioTap.h"
 #include "CoordinatorPort.h"
@@ -50,7 +51,7 @@ public:
     std::vector<EditRenderer*> editRenderers;
     juce::var scoreForView(juce::ARAPlaybackRegion&);
     juce::var scoreFor(juce::ARAPlaybackRegion&);
-    juce::Result editScore(juce::ARAPlaybackRegion&,const juce::var&,const juce::String&,qqscore::PreparedScore* = nullptr, qqscore::NoteEdit = qqscore::NoteEdit::replace);
+    juce::Result editScore(juce::ARAPlaybackRegion&,const juce::var&,const juce::String&,qqscore::PreparedScore* = nullptr, qqscore::NoteEdit = qqscore::NoteEdit::replace,bool reference=false);
     std::shared_ptr<qqscore::ScoreHistory> historyFor(juce::ARAPlaybackRegion&);
     void refreshScoreFile(juce::ARAPlaybackRegion&);
     std::optional<double> seekScore(juce::ARAPlaybackRegion*,double sourceSeconds);
@@ -86,7 +87,13 @@ private:
     std::shared_ptr<const qqscore::GuidePiano> monitorPiano;
     std::map<juce::String, juce::var> scores;
     std::map<juce::String, juce::Time> scoreStamps;
+    qqscore::NoteFileCache noteFileCache;
     std::map<juce::String, std::shared_ptr<qqscore::ScoreHistory>> sessionHistories;
+    juce::ARAAudioModification* doCreateAudioModification(juce::ARAAudioSource*,
+            ARA::ARAAudioModificationHostRef, const juce::ARAAudioModification*) override;
+    std::map<const juce::ARAAudioModification*, juce::var> pendingCopies;
+    bool checkCopyRegions = false;
+    void finishScoreCopies();
     void willDestroyAudioModification(juce::ARAAudioModification*) override;
     void publishScoreChange(juce::ARAPlaybackRegion&);
     juce::Result recoverScore(juce::ARAPlaybackRegion&,const SessionPaths&,juce::var);

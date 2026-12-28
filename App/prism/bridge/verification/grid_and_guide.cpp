@@ -2,6 +2,7 @@
 #include "PrismPiano.h"
 #include "EditNoteVoice.h"
 #include "ScoreView.h"
+#include "SelectionHarmony.h"
 #include "ScoreTransportLink.h"
 #include "MonitorNotes.h"
 #include "MidiListen.h"
@@ -26,12 +27,92 @@ static String selectionText(const ScoreView& view){
     if(auto* status=dynamic_cast<Label*>(view.findChildWithID("selection-info")))return status->getText();
     return {};
 }
-static void checkNoteGestures(var score) {
+static void checkSelectionHarmony(var score,const File& previewFile){
+    auto chord=[](std::initializer_list<int> notes){
+        BigInteger pitches;
+        for(auto p:notes)pitches.setBit(p);
+        return selectionHarmony(pitches,true).symbol;
+    };
+    check(chord({}).isEmpty() && chord({54})=="F#3","empty selection and single-note octave");
+    check(chord({60,64,67,72})=="C" && chord({52,55,60})=="C/E","triad, doubled octave and inversion");
+    check(chord({54,57,61})=="F#m" && chord({55,60,64,70})=="C7/G","minor and dominant inversions");
+    check(chord({60,64,67,69})=="C6" && chord({57,60,64,67})=="Am7","ambiguous chords prefer a root-position reading");
+    check(chord({60,64,67,71,74})=="Cmaj9" && chord({60,61,62})=="Unidentified","extended and unmatched chords");
+    check(chord({48,60})=="C" && chord({60,67})==String::fromUTF8("C · G"),"octave doubles and dyads");
+    BigInteger screenshot;
+    for(int n:{44,66,68,71,83})screenshot.setBit(n);
+    const auto actual=selectionHarmony(screenshot,false);
+    check(actual.symbol=="G#m7" && actual.omissionLabel(false)==String::fromUTF8("省五音 D#"),
+          "screenshot shell with a doubled root and third");
+    check(selectionVoices(screenshot)=="G#2  F#4  G#4  B4  B5","inspector shows actual sounding voices only");
+    screenshot.setBit(63); // Add the missing D#4.
+    check(selectionHarmony(screenshot,true).symbol=="G#m7" && selectionHarmony(screenshot,true).omittedFifth.isEmpty(),
+          "adding the fifth keeps the chord and clears the omission label");
+    for(int root=48;root<60;++root){
+        auto name=[](int pitch){return MidiMessage::getMidiNoteName(pitch,true,false,4);};
+        for(const auto& shell:std::array<std::tuple<int,int,const char*>,3>{{{3,10,"m7"},{4,10,"7"},{4,11,"maj7"}}}){
+            const auto [third,seventh,suffix]=shell;
+            check(chord({root,root+third,root+seventh})==name(root)+suffix,"rooted seventh shell in all keys");
+            check(chord({root+third,root+seventh,root+12})==name(root)+suffix+"/"+name(root+third),
+                  "inverted seventh shell uses the sounding bass");
+        }
+    }
+    check(chord({48,52,58,62})=="C9" && chord({48,52,59,66})=="Cmaj7#11","extensions keep their colour without the fifth");
+    check(chord({48,51,54,58})=="Cm7b5" && chord({48,51,54,57})=="Cdim7","altered fifths remain defining tones");
+    check(chord({52,55,60})=="C/E" && chord({48,52,53,58})=="Unidentified","complete inversions and non-chord tones");
+    Array<var> voices;
+    for(int p:{44,66,68,71,83})voices.add(note(1.,3.,p,.7));
+    score.getDynamicObject()->setProperty("notes",voices);
+    score.getDynamicObject()->setProperty("original",voices);
+    ScoreTheme skin;
+    ScoreView view(skin);
+    view.setLookAndFeel(&skin);
+    view.setBounds(0,0,1200,800);
+    view.show(score);
+    view.setEnglish(false);
+    check(view.keyPressed(KeyPress('A',ModifierKeys::commandModifier,0)),"select screenshot notes in piano roll");
+    const auto* mixer=view.findChildWithID("monitor-mix-panel");
+    check(mixer!=nullptr,"monitor bounds for chord readout");
+    for(auto* child:view.getChildren()){
+        auto* button=dynamic_cast<TextButton*>(child);
+        if(!button || button->getButtonText()!=String::fromUTF8("恢复原稿"))continue;
+        auto gap=mixer->getBounds().withTop(button->getBottom()).withBottom(mixer->getY());
+        const auto frame=gap.withSizeKeepingCentre(gap.getWidth(),jmin(76,gap.getHeight()));
+        auto output=previewFile.createOutputStream();
+        check(output && PNGImageFormat().writeImageToStream(view.createComponentSnapshot(frame,true,2.f),*output),
+              "render shell chord readout at the requested position");
+        return;
+    }
+    check(false,"missing chord readout toolbar");
+}
+static void checkNoteGestures(var score,bool prism=false) {
     auto obj=score.getDynamicObject();
     obj->setProperty("id",Uuid().toDashedString());
     const var notes{Array<var>{note(4.,6.,60,.5)}};
     obj->setProperty("notes",notes);obj->setProperty("original",notes);
-    ScoreTheme skin;ScoreView view(skin);view.setBounds(0,0,1000,560);view.show(score);
+    ScoreTheme skin;ScoreView view(skin);view.setBounds(0,0,1000,560);
+    auto loadScore=[&](var fixture,const String& track={}){
+        fixture=copyForNoteEdit(fixture);
+        if(prism){
+            const auto hash=String::repeatedString("ac",32);
+            var capture(new DynamicObject());auto* ref=capture.getDynamicObject();
+            ref->setProperty("format","qq-prism-reference-1");ref->setProperty("engine","Prism");
+            ref->setProperty("audio_sha256",hash);ref->setProperty("archive_sha256",hash);
+            ref->setProperty("notes",fixture["notes"]);
+            for(auto field:{"pitch_native","pitch_preview","pitch_map"})
+                if(fixture.hasProperty(field))ref->setProperty(field,fixture[field]);
+            fixture.getDynamicObject()->setProperty("audio_sha256",hash);
+            fixture.getDynamicObject()->setProperty("prism_reference",capture);
+            fixture.getDynamicObject()->removeProperty("prism_note_edits");
+        }
+        view.show(fixture,track);
+        if(prism && !view.usingReference()){
+            auto* ab=dynamic_cast<TextButton*>(view.findChildWithID("prism-ab"));
+            check(ab&&ab->isEnabled(),"Prism A gesture fixture available");
+            ab->onClick();
+        }
+    };
+    loadScore(score);
     view.keyPressed(KeyPress('F'));
     auto& audio=view.auditionScore();
     int commits=0;Array<int> previews;
@@ -106,8 +187,9 @@ static void checkNoteGestures(var score) {
     view.mouseMove(event(n,n));
     check(view.getMouseCursor()==MouseCursor::NormalCursor,"body remains a move target");
     check(!view.keyPressed(KeyPress('C')),"C reaches host key map");
-    for(auto key:{'C','V','S'})
-        check(!view.keyPressed(KeyPress(key,ModifierKeys::commandModifier,0)),"host clipboard and save shortcuts pass through");
+    check(view.keyPressed(KeyPress('C',ModifierKeys::commandModifier,0)),"roll selection owns copy");
+    check(!view.keyPressed(KeyPress('S',ModifierKeys::commandModifier,0)),"project save passes through");
+    check(!view.editorShortcut(KeyPress('V',ModifierKeys::commandModifier,0)),"host paste when roll lacks keyboard focus");
 
     const int keys=ModifierKeys::ctrlModifier|ModifierKeys::shiftModifier;
     const auto above=n.translated(25,-24);
@@ -123,7 +205,7 @@ static void checkNoteGestures(var score) {
     check(panel->isVisible(),"monitor levels remain visible while editing");
     const auto originalTrack=Uuid().toString(), secondTrack=Uuid().toString();
     auto current=view.auditionScore();
-    view.show(current,originalTrack);
+    loadScore(current,originalTrack);
     auto controls=[&](){return view.findChildWithID("monitor-mix-panel");};
     auto gain=[&](const char* id){return dynamic_cast<Slider*>(controls()->findChildWithID(id));};
     gain("original-db")->setValue(-12.,sendNotificationSync);
@@ -135,10 +217,10 @@ static void checkNoteGestures(var score) {
     auto* guideButton=dynamic_cast<TextButton*>(controls()->findChildWithID("guide-on"));
     guideButton->setToggleState(true,dontSendNotification);guideButton->onClick();
     auto savedLevels=view.monitorLevels();
-    view.show(current,secondTrack);
+    loadScore(current,secondTrack);
     check(gain("original-db")->getValue()!=-12. && gain("guide-db")->getValue()!=-23.,"independent levels on second track");
     gain("original-db")->setValue(-4.,sendNotificationSync);
-    view.show(current,originalTrack);
+    loadScore(current,originalTrack);
     check(view.monitorLevels()==savedLevels && gain("original-db")->getValue()==-12. && gain("guide-db")->getValue()==-23.,
           "return restores both levels and switches for this track");
 
@@ -198,7 +280,7 @@ static void checkNoteGestures(var score) {
             auto fresh=copyForNoteEdit(audio);
             fresh.getDynamicObject()->setProperty("revision",Uuid().toDashedString());
             fresh.getDynamicObject()->setProperty("notes",var(rows));
-            view.show(fresh);
+            loadScore(fresh);
             view.keyPressed(KeyPress('A',ModifierKeys::commandModifier,0));
             view.keyPressed(KeyPress(command));
             for(size_t i=0;i<starts.size();++i){
@@ -215,10 +297,77 @@ static void checkNoteGestures(var score) {
     const var crossing(Array<var>{note(1.,8.,60,.7),note(4.4,5.1,62,.6),note(9.,10.,60,.5)});
     auto boxScore=copyForNoteEdit(audio);
     boxScore.getDynamicObject()->setProperty("revision",Uuid().toDashedString());
-    boxScore.getDynamicObject()->setProperty("notes",crossing);view.show(boxScore);
+    boxScore.getDynamicObject()->setProperty("notes",crossing);loadScore(boxScore);
     auto picture=[&]{return view.createComponentSnapshot(view.getLocalBounds());};
     auto bg=point(5.,63).roundToInt();auto longBody=point(3.,60).roundToInt();
     auto from=point(4.,64),until=point(6.,59);
+    auto keyPixel=[&](const Image& image,int pitch){
+        return image.getPixelAt(h.getX()-8,roundToInt(point(0.,pitch).y));
+    };
+    for(int theme=0;theme<2;++theme){
+        const auto idle=picture();
+        auto* mixer=view.findChildWithID("monitor-mix-panel");
+        auto* restoreButton=static_cast<TextButton*>(nullptr);
+        for(auto* child:view.getChildren())
+            if(auto* button=dynamic_cast<TextButton*>(child);button && button->getButtonText()==String::fromUTF8("恢复原稿"))restoreButton=button;
+        check(mixer && restoreButton,"chord sits between restore and monitor controls");
+        const auto chordArea=mixer->getBounds().withTop(restoreButton->getBottom()+1).withBottom(mixer->getY());
+        auto chordPixelsChanged=[&](const Image& image){
+            for(int y=chordArea.getY();y<chordArea.getBottom();++y)
+                for(int x=chordArea.getX();x<chordArea.getRight();++x)
+                    if(image.getPixelAt(x,y)!=idle.getPixelAt(x,y))return true;
+            return false;
+        };
+        auto checkKeys=[&](const Image& image,const Array<int>& pitches){
+            for(int k=59;k<=65;++k)
+                check((keyPixel(image,k)!=keyPixel(idle,k))==pitches.contains(k),"keyboard mirrors selected and previewed pitches");
+        };
+        const auto c=point(3.,60),d=point(4.75,62),higher=point(3.,61);
+        const auto cTail=point(8.,60).translated(-2.f,0.f);
+        const auto dHead=point(4.4,62).translated(2.f,0.f);
+        auto click=[&](Point<float> at,int mods){
+            view.mouseDown(event(at,at,mods));view.mouseUp(event(at,at,mods));
+        };
+        const int priorCommits=commits,priorSeeks=seeks;
+        for(int mods:{int(ModifierKeys::ctrlModifier),int(ModifierKeys::shiftModifier)}){
+            click(c,mods);checkKeys(picture(),{60});check(chordPixelsChanged(picture()),"selection appears in side chord readout");
+            click(dHead,mods);checkKeys(picture(),{60,62});
+            click(cTail,mods);checkKeys(picture(),{62});
+            click(d,mods);checkKeys(picture(),{});
+
+            const auto outside=point(9.5,60),emptyCorner=point(4.2,63);
+            click(outside,mods);
+            click(d,mods);
+            view.mouseDown(event(from,from,mods));
+            view.mouseDrag(event(until,from,mods,true));checkKeys(picture(),{60});
+            view.mouseDrag(event(emptyCorner,from,mods,true));checkKeys(picture(),{60,62});
+            view.mouseDrag(event(until,from,mods,true));checkKeys(picture(),{60});
+            view.mouseUp(event(until,from,0,true));checkKeys(picture(),{60});
+            // Both Cs remain selected even though just one intersected the marquee.
+            click(c,mods);checkKeys(picture(),{60});
+            click(outside,mods);checkKeys(picture(),{});
+            // Passing through the same notes twice restores the original empty selection.
+            for(int pass=0;pass<2;++pass){
+                view.mouseDown(event(from,from,mods));
+                view.mouseDrag(event(until,from,mods,true));
+                check(chordPixelsChanged(picture())==(pass==0),"side readout tracks the live marquee before release");
+                view.mouseUp(event(until,from,mods,true));
+                checkKeys(picture(),pass==0?Array<int>{60,62}:Array<int>{});
+            }
+        }
+        check(commits==priorCommits && seeks==priorSeeks,"toggling notes must not write MIDI or move host transport");
+        click(c,0);click(d,ModifierKeys::ctrlModifier);checkKeys(picture(),{60,62});
+        click(d,ModifierKeys::shiftModifier);checkKeys(picture(),{60});
+        click(d,ModifierKeys::shiftModifier);checkKeys(picture(),{60,62});
+        const int dragMods=theme==0?ModifierKeys::ctrlModifier:ModifierKeys::shiftModifier;
+        view.mouseDown(event(c,c,dragMods));view.mouseDrag(event(higher,c,dragMods,true));checkKeys(picture(),{61,63});
+        view.mouseUp(event(higher,c,dragMods,true));checkKeys(picture(),{61,63});
+        view.keyPressed(KeyPress('Z',ModifierKeys::commandModifier,0));checkKeys(picture(),{});
+        view.mouseDown(event(from,from));view.mouseDrag(event(until,from,0,true));checkKeys(picture(),{60,62});
+        view.mouseUp(event(until,from,0,true));checkKeys(picture(),{60,62});
+        view.mouseDown(event(blank,blank));view.mouseUp(event(blank,blank));checkKeys(picture(),{});
+        skin.toggle();view.refreshSkin();
+    }
     auto before=picture();view.mouseDown(event(from,from));view.mouseDrag(event(until,from,0,true));
     auto during=picture();view.mouseUp(event(until,from,0,true));auto after=picture();
     check(before.getPixelAt(bg.x,bg.y)!=during.getPixelAt(bg.x,bg.y) &&
@@ -229,7 +378,7 @@ static void checkNoteGestures(var score) {
     auto testScore=copyForNoteEdit(audio);
     testScore.getDynamicObject()->setProperty("revision",Uuid().toDashedString());
     testScore.getDynamicObject()->setProperty("notes",Array<var>{note(2.,3.,60,.4),note(3.4,4.,60,.8),note(2.5,3.3,62,.6)});
-    view.show(testScore);
+    loadScore(testScore);
     const auto& dragNote=audio["notes"][0];
     const double starting=dragNote["start_s"];
     selector->setSelectedId(5,dontSendNotification);
@@ -259,10 +408,58 @@ static void checkNoteGestures(var score) {
             order.add(entry.itemID);shortcuts+=entry.shortcutKeyDescription;
             if(entry.itemID==action && entry.isEnabled)apply=entry.action;
         }
-        check(order==Array<int>{1,2,3,4,5} && shortcuts=="QWE","menu order and shortcut labels");
+        check(order==Array<int>{1,2,6,3,4,5} && shortcuts=="QWE","menu order and shortcut labels");
         check(bool(apply),"requested menu action enabled");apply();
     };
     auto undoEdit=[&]{view.keyPressed(KeyPress('Z',ModifierKeys::commandModifier,0));};
+    menuAction(6,point(2.371,60));
+    check(audio["locked_notes"].size()==1 && audio["notes"][0].hasProperty("qq_lock"),"right-click lock");
+    auto frozen=audio["notes"][0].clone();
+    const auto body=point(2.371,60);
+    const auto movedTo=point(7.371,63);
+    view.mouseDown(event(body,body,ModifierKeys::ctrlModifier));
+    view.mouseDrag(event(movedTo,body,ModifierKeys::ctrlModifier,true));view.mouseUp(event(movedTo,body,ModifierKeys::ctrlModifier,true));
+    check(audio["notes"][0]["qq_lock"]==frozen["qq_lock"] && int(audio["notes"][0]["pitch_midi"])==63 &&
+          double(audio["notes"][0]["start_s"])>6.9 && audio["notes"].size()==originalNotes.size() && JSON::toString(audio["notes"][1])==JSON::toString(originalNotes[1]),"move frozen note to another bar without changing its identity or reviving old detections");
+    undoEdit();
+    const auto frozenEdge=point(3.,60).translated(-1.f,0.f);
+    const auto trimmed=frozenEdge.translated(-10.f,0.f);
+    view.mouseDown(event(frozenEdge,frozenEdge,ModifierKeys::ctrlModifier));
+    view.mouseDrag(event(trimmed,frozenEdge,ModifierKeys::ctrlModifier,true));view.mouseUp(event(trimmed,frozenEdge,ModifierKeys::ctrlModifier,true));
+    check(audio["notes"][0]["qq_lock"]==frozen["qq_lock"] && double(audio["notes"][0]["end_s"])<2.99,"free trim on a frozen note");
+    undoEdit();
+    view.mouseDown(event(body,body));view.mouseUp(event(body,body));
+    view.keyPressed(KeyPress('X',ModifierKeys::commandModifier,0));
+    check(audio["notes"].size()==originalNotes.size()-1 && !audio.hasProperty("locked_notes"),"cut affects only the frozen note");
+    view.setPlayhead(2.1);view.keyPressed(KeyPress('V',ModifierKeys::commandModifier,0));
+    check(audio["notes"].size()==originalNotes.size() && !audio["notes"].getArray()->getLast().hasProperty("qq_lock") &&
+          closeEnough(audio["notes"].getArray()->getLast()["start_s"],2.1),"pasting into same bar adds an ordinary note");
+    undoEdit();undoEdit();
+    menuAction(1,point(2.371,60));
+    check(audio["locked_notes"].size()==2 && audio["notes"][0]["qq_lock"]!=audio["notes"][1]["qq_lock"],"split frozen note into two editable protected pieces");
+    view.keyPressed(KeyPress(KeyPress::upKey));
+    check(int(audio["notes"][0]["pitch_midi"])==61 && int(audio["notes"][1]["pitch_midi"])==61,"edit both frozen pieces");
+    menuAction(2,point(2.4,61));
+    check(audio["locked_notes"].size()==1 && int(audio["notes"][0]["pitch_midi"])==61,"merge frozen pieces");
+    undoEdit();undoEdit();undoEdit();
+    const auto at=point(2.371,60);
+    view.mouseDown(event(at,at));view.mouseUp(event(at,at));
+    const auto louder=at.translated(0,-24);
+    view.mouseDown(event(at,at,keys));view.mouseDrag(event(louder,at,keys,true));view.mouseUp(event(louder,at,keys,true));
+    check(double(audio["notes"][0]["volume"])>double(frozen["volume"]),"adjust frozen velocity");
+    undoEdit();view.mouseDown(event(at,at));view.mouseUp(event(at,at));
+    view.keyPressed(KeyPress(KeyPress::deleteKey));
+    check(audio["notes"].size()==originalNotes.size()-1 && !audio.hasProperty("locked_notes"),"deletion has no bar-wide effect");
+    const auto addAt=point(2.371,65);
+    view.mouseDown(event(addAt,addAt,ModifierKeys::altModifier));view.mouseUp(event(addAt,addAt,ModifierKeys::altModifier));
+    check(int(audio["notes"].getArray()->getLast()["pitch_midi"])==65 && !audio["notes"].getArray()->getLast().hasProperty("qq_lock"),"draw ordinary note in same bar");
+    view.keyPressed(KeyPress(KeyPress::upKey));
+    check(int(audio["notes"].getArray()->getLast()["pitch_midi"])==66,"drawn note is selected");
+    undoEdit();undoEdit();undoEdit();
+    menuAction(6,point(2.371,60));
+    check(!audio["notes"][0].hasProperty("qq_lock") && audio["notes"][0]["start_s"]==frozen["start_s"],"unfreeze keeps edited note");
+    undoEdit();check(audio["locked_notes"].size()==1 && audio["notes"][0]["qq_lock"]==frozen["qq_lock"],"undo unfreeze");
+    undoEdit();check(JSON::toString(audio["notes"])==JSON::toString(originalNotes),"undo freeze");
     menuAction(1,point(2.371,60));
     check(audio["notes"].size()==4 && std::abs(double(audio["notes"][0]["end_s"])-2.371)<.00001 &&
           closeEnough(audio["notes"][0]["end_s"],audio["notes"][1]["start_s"]) && closeEnough(audio["notes"][1]["volume"],.4),"split at pointer keeps velocity");
@@ -291,7 +488,7 @@ static void checkNoteGestures(var score) {
     const var overlaps(Array<var>{note(2.,7.,60,.7),note(1.,8.,60,.35),note(2.,5.,60,.8),note(3.,6.,67,.9),note(4.,4.5,60,.4)});
     auto layered=copyForNoteEdit(audio);
     layered.getDynamicObject()->setProperty("revision",Uuid().toDashedString());layered.getDynamicObject()->setProperty("notes",overlaps);
-    view.show(layered);view.keyPressed(KeyPress('A',ModifierKeys::commandModifier,0));
+    loadScore(layered);view.keyPressed(KeyPress('A',ModifierKeys::commandModifier,0));
     const int beforeE=commits;view.keyPressed(KeyPress('E'));
     const auto result=audio["notes"];check(result.size()==5&&commits==beforeE+1,"E is a single edit and keeps every note");
     const double tails[]={4.,2.,4.,6.,4.5};
@@ -309,7 +506,7 @@ static void checkNoteGestures(var score) {
         for(bool fromMenu:{false,true}){
             auto fresh=copyForNoteEdit(audio);
             fresh.getDynamicObject()->setProperty("revision",Uuid().toString());
-            fresh.getDynamicObject()->setProperty("notes",drift);view.show(fresh);
+            fresh.getDynamicObject()->setProperty("notes",drift);loadScore(fresh);
             const auto a=point(2.4,60),b=point(3.7,60);
             view.mouseDown(event(a,a));view.mouseUp(event(a,a));
             view.mouseDown(event(b,b,ModifierKeys::shiftModifier));view.mouseUp(event(b,b,ModifierKeys::shiftModifier));
@@ -339,7 +536,7 @@ static void checkNoteGestures(var score) {
     auto pitchScore=copyForNoteEdit(audio);
     pitchScore.getDynamicObject()->setProperty("pitch_preview",Array<var>{var(Array<var>{64,35})});
     pitchScore.getDynamicObject()->setProperty("revision",Uuid().toString());
-    view.show(pitchScore);
+    loadScore(pitchScore);
     auto* brightness=dynamic_cast<Slider*>(view.findChildWithID("pitch-brightness"));
     check(brightness && brightness->isRotary(),"PITCH brightness knob");
     for(auto* child:view.getChildren())
@@ -397,7 +594,12 @@ static void checkEditor(var score,const File& output,bool expectInstalled,const 
     check(disk["file"].toString()=="Review.qqscore"&&disk["audio"].toString()=="Source.wav","portable score after edit");
     ScoreTheme theme;ScoreView view(theme);view.setLookAndFeel(&theme);view.setBounds(0,0,1130,610);view.setEnglish(true);
     int commits=0,changes=0;
-    view.onCommit=[&](const var&,const String&){++commits;return Result::ok();};
+    var canonical;
+    view.onCommit=[&](const var& next,const String& previous){
+        auto result=saveRevision(file,next,previous);
+        if(result.wasOk()){canonical=next;++commits;}
+        return result;
+    };
     view.onAuditionChanged=[&]{++changes;};
     view.show(edited);
     auto* ab=dynamic_cast<TextButton*>(view.findChildWithID("prism-ab"));
@@ -464,12 +666,23 @@ static void checkEditor(var score,const File& output,bool expectInstalled,const 
     check(view.usingReference()&&ab->getButtonText().startsWith("A")&&changes==auditions+1,"switch native monitor to original");
     check(JSON::toString(view.auditionScore()["notes"],true)==expectedReference,"A guide consumes actual reference notes");
     check(viewport(view)==sameViewport&&selectionText(view)==region,"compare keeps zoom, pan and marquee");
-    view.keyPressed(KeyPress(KeyPress::deleteKey));view.keyPressed(KeyPress('Q'));
-    check(commits==1&&JSON::toString(view.auditionScore()["notes"],true)==expectedReference,"A remains immutable");
+    view.keyPressed(KeyPress('A',ModifierKeys::commandModifier,0));
+    view.keyPressed(KeyPress(KeyPress::downKey));
+    const auto editedA=JSON::toString(view.auditionScore()["notes"],true);
+    check(commits==2 && editedA!=expectedReference,"A transpose commits to its draft");
+    check(JSON::toString(canonical["prism_reference"]["notes"],true)==expectedReference
+          &&JSON::toString(canonical["notes"],true)==savedB,"A edit preserves original A and working B");
+    check(JSON::toString(prismReferenceScore(read(file))["notes"],true)==editedA,"edited A survives file reopen");
+    view.keyPressed(KeyPress('Z',ModifierKeys::commandModifier,0));
+    check(JSON::toString(view.auditionScore()["notes"],true)==expectedReference,"A undo");
+    view.keyPressed(KeyPress('Z',ModifierKeys::commandModifier|ModifierKeys::shiftModifier,0));
+    check(JSON::toString(view.auditionScore()["notes"],true)==editedA,"A redo");
     ab->onClick();
-    check(!view.usingReference()&&changes==auditions+2&&JSON::toString(view.auditionScore()["notes"],true)==savedB,"restore edited B and guide");
+    check(!view.usingReference()&&JSON::toString(view.auditionScore()["notes"],true)==savedB,"restore edited B and guide");
     check(viewport(view)==sameViewport&&selectionText(view)==region,"B retains viewport and selection");
-    view.keyPressed(KeyPress('Z',ModifierKeys::commandModifier,0));check(commits==2,"B undo survives audition");
+    view.keyPressed(KeyPress('Z',ModifierKeys::commandModifier,0));check(commits==5,"B undo survives A editing");
+    ab->onClick();
+    check(JSON::toString(view.auditionScore()["notes"],true)==editedA,"B undo leaves A edits intact");
 }
 // Compare the actual VST3 renderer with independent renders of each archived score.
 static String expectedGuide(const var& sheet,double rate){
@@ -515,6 +728,201 @@ static void linkedAudition(const File& file,const File& directory,const double r
     }
     peer.releaseMonitor();
 }
+static void checkLockedProfiles(const File& fixture) {
+    auto score=read(fixture);
+    check(valid(score) && score["recognition_banks"]["B"]["profiles"].isObject(),"B profile fixture");
+    score.getDynamicObject()->setProperty("file",fixture.getFullPathName());
+    ScoreTheme skin;ScoreView view(skin);view.setSize(1280,680);
+    var committed;
+    view.onCommit=[&](const var& v,const String&){committed=v;return Result::ok();};
+    view.show(score);
+    auto stripFreeze=[](var notes){
+        notes=notes.clone();
+        for(auto& n:*notes.getArray())n.getDynamicObject()->removeProperty("qq_lock");
+        return notes;
+    };
+    auto same=[](const var& a,const var& b){return JSON::toString(a,true)==JSON::toString(b,true);};
+    {
+        auto chord=copyForNoteEdit(score);
+        auto unison=note(.2,.65,60,.55);
+        const var voices(Array<var>{unison,unison.clone(),note(.2,.65,64,.7),note(.31,.59,60,.38),note(1.,1.3,67,.9)});
+        chord.getDynamicObject()->setProperty("notes",voices);
+        chord=toggleNoteProtection(chord,voices,{1},false);
+        auto shown=scoreWithLocks(chord)["notes"];
+        check(same(stripFreeze(shown),voices) && shown[1].hasProperty("qq_lock") && !shown[0].hasProperty("qq_lock"),"freeze only selected duplicate; chord and overlapping pitches intact");
+        auto edited=shown.clone();
+        edited[1].getDynamicObject()->setProperty("pitch_midi",72);
+        edited[1].getDynamicObject()->setProperty("volume",.45);
+        edited.getArray()->add(note(.28,.37,69,.8));
+        chord=applyVisibleNoteEdit(chord,edited,false);
+        check(same(scoreWithLocks(chord)["notes"],edited) && chord["locked_notes"].size()==1,"manual edit and insertion preserve all neighbours and lock only selected voice");
+        auto second=copyForNoteEdit(chord);
+        second.getDynamicObject()->setProperty("notes",voices);
+        auto switched=scoreWithLocks(second)["notes"];
+        check(same(switched.getArray()->getLast(),edited[1]) && switched.size()<voices.size()+1,"foreign detections within the frozen bar are hidden");
+        auto thawed=toggleNoteProtection(second,switched,{switched.size()-1},false);
+        check(same(scoreWithLocks(thawed)["notes"],stripFreeze(switched)) && !thawed.hasProperty("locked_notes"),"thaw in a different take preserves complete sounding chord");
+        auto old=copyForNoteEdit(score);
+        old.getDynamicObject()->setProperty("notes",voices);
+        auto legacy=unison.clone();legacy.getDynamicObject()->setProperty("qq_lock","legacy");
+        legacy.getDynamicObject()->setProperty("bar_from",0.);legacy.getDynamicObject()->setProperty("bar_to",2.);
+        auto rest=legacy.clone();rest.getDynamicObject()->removeProperty("qq_lock");rest.getDynamicObject()->setProperty("qq_silence",true);
+        old.getDynamicObject()->setProperty("locked_notes",Array<var>{legacy,rest});
+        auto legacyShown=scoreWithLocks(old)["notes"];
+        check(std::count_if(legacyShown.getArray()->begin(),legacyShown.getArray()->end(),[](const var& n){return n.hasProperty("qq_lock");})==1,"legacy locked voice survives; silence record does not become a note");
+    }
+    auto cycle=[&](int i) {
+        auto* b=dynamic_cast<Button*>(view.findChildWithID("recognition-profile-"+String(i)));
+        check(b && b->isEnabled(),"profile enabled");b->onClick();view.finishProfileSwitch();
+        check(b->getToggleState(),"profile switched");
+    };
+    std::array<var,4> before;
+    for(int i:{1,2,3,0}){cycle(i);before[i]=view.auditionScore()["notes"].clone();}
+    view.keyPressed(KeyPress('F'));
+    auto toggle=[&](var n) {
+        ScrollBar *h=nullptr,*v=nullptr;
+        for(auto* child:view.getChildren())if(auto* bar=dynamic_cast<ScrollBar*>(child)){
+            if(bar->isVertical())v=bar;else h=bar;
+        }
+        check(h&&v,"roll bounds");
+        const float t=(float)((double(n["start_s"])+double(n["end_s"]))/2.);
+        Point<float> at(float(h->getX()+(t-h->getCurrentRangeStart())*h->getWidth()/h->getCurrentRangeSize()),
+                        float(v->getY()+(127-v->getCurrentRangeStart()-int(n["pitch_midi"])+.5)*v->getHeight()/v->getCurrentRangeSize()));
+        auto menu=view.createNoteMenu(at);
+        PopupMenu::MenuItemIterator items(menu);
+        while(items.next())if(items.getItem().itemID==6 && items.getItem().isEnabled){items.getItem().action();return;}
+        throw std::runtime_error("lock action unavailable");
+    };
+    toggle(view.auditionScore()["notes"][0]);
+    check(committed["locked_notes"].size()==1,"one locked note");
+    const auto frozen=committed["locked_notes"][0].clone();
+    auto lockIndex=[](const var& notes){
+        for(int j=0;j<notes.size();++j)if(notes[j].hasProperty("qq_lock"))return j;
+        throw std::runtime_error("frozen note missing");
+    };
+    for(int i:{3,2,1,0}){
+        cycle(i);
+        auto shown=view.auditionScore()["notes"];
+        check(shown[lockIndex(shown)]["qq_lock"]==frozen["qq_lock"],"frozen note survives actual profile switch");
+        if(i==0)check(same(stripFreeze(shown),before[i]),"return to the originating take preserves every neighbour");
+        else for(const auto& n:*shown.getArray())if(!n.hasProperty("qq_lock"))
+            check(double(n["end_s"])<=double(frozen["start_s"])+1.e-8 || double(n["start_s"])>=double(frozen["end_s"])-1.e-8,
+                  "foreign mode cannot overlay its detections on the frozen passage");
+    }
+    auto persisted=JSON::parse(JSON::toString(committed,true));
+    view.show({});view.show(persisted);view.keyPressed(KeyPress('F'));
+    check(view.auditionScore()["notes"][0]["qq_lock"]==frozen["qq_lock"],"lock survived reload");
+    cycle(2);
+    // Select through the roll's real context menu without executing a command.
+    const int bassIndex=lockIndex(view.auditionScore()["notes"]);
+    auto displayed=view.auditionScore()["notes"][bassIndex];
+    toggle(displayed);
+    view.keyPressed(KeyPress(KeyPress::upKey));
+    const auto transposed=view.auditionScore()["notes"][bassIndex].clone();
+    check(int(transposed["pitch_midi"])==int(frozen["pitch_midi"])+1,"released note selected and editable");
+    toggle(transposed);
+    view.keyPressed(KeyPress(KeyPress::upKey));
+    auto changed=view.auditionScore()["notes"][bassIndex].clone();
+    check(int(changed["pitch_midi"])==int(frozen["pitch_midi"])+2 && changed.hasProperty("qq_lock"),"transpose while frozen");
+    cycle(3);
+    check(view.auditionScore()["notes"][lockIndex(view.auditionScore()["notes"])]["pitch_midi"]==changed["pitch_midi"],"edited note survives switch to Piano");
+    auto expected=stripFreeze(view.auditionScore()["notes"]);
+    toggle(changed);
+    check(JSON::toString(view.auditionScore()["notes"],true)==JSON::toString(expected,true),"thaw in Piano keeps exactly the current audible take");
+    cycle(1);cycle(3);
+    check(JSON::toString(view.auditionScore()["notes"],true)==JSON::toString(expected,true),"thawed Piano edit retained on return");
+    std::cout<<"Frozen bars, source neighbours, legacy locks, four recognition modes, reopen and thaw passed.\n";
+}
+
+static void checkFrozenBars(const File& fixture){
+    auto raw=read(fixture);
+    check(valid(raw),"saved score for frozen bars");
+    raw.getDynamicObject()->setProperty("file",fixture.getFullPathName());
+    auto make=[](double s,double e,int pitch){return note(s,e,pitch,.75);};
+    auto score=copyForNoteEdit(raw);
+    auto* obj=score.getDynamicObject();
+    obj->removeProperty("locked_notes");
+    obj->setProperty("duration",12.);
+    score=scoreOnGrid(score,makeProjectGrid({0.,12.,1.,12.},12.,{{0.,0.},{20.,20.}},{{0.,4,4},{8.,3,4}},"fixture"));
+    // Source barlines are at 3, 7 and 10 s. The 7 s bar begins in 3/4.
+    const var source(Array<var>{make(3.1,3.6,63),make(4.,4.2,72),make(6.5,7.,64),make(10.,10.5,67)});
+    score.getDynamicObject()->setProperty("notes",source);
+    auto frozen=toggleNoteProtection(score,source,{0,2},false);
+    auto original=scoreWithLocks(frozen)["notes"];
+    check(original.size()==4 && int(original[1]["pitch_midi"])==72,"freeze preserves the current chord");
+    auto foreign=copyForNoteEdit(frozen);
+    foreign.getDynamicObject()->setProperty("notes",Array<var>{make(1.,9.,50),make(4.4,5.1,81),make(7.,7.5,78)});
+    auto shown=scoreWithLocks(foreign)["notes"];
+    check(shown.size()==5 && double(shown[0]["end_s"])==3. && double(shown[1]["start_s"])==7.
+          && int(shown[2]["pitch_midi"])==78 && shown[3].hasProperty("qq_lock") && shown[4].hasProperty("qq_lock"),
+          "foreign long note clipped on both boundaries; rests stay silent and 3/4 downbeat remains");
+    auto edit=shown.clone();
+    edit[3].getDynamicObject()->setProperty("pitch_midi",60);
+    edit.getArray()->add(make(5.,5.7,74));
+    foreign=applyVisibleNoteEdit(foreign,edit,false);
+    auto fromDisk=JSON::parse(JSON::toString(foreign,true));
+    check(JSON::toString(scoreWithLocks(fromDisk)["notes"],true)==JSON::toString(edit,true),"manual edits and new notes survive saved projection");
+    auto thaw=toggleNoteProtection(fromDisk,edit,{3,4},false);
+    check(scoreWithLocks(thaw)["notes"].size()==edit.size() && !thaw.hasProperty("locked_notes"),"unfreeze keeps audible edits in current mode");
+    auto refreeze=toggleNoteProtection(thaw,scoreWithLocks(thaw)["notes"],{3},false);
+    auto stale=copyForNoteEdit(frozen);stale.getDynamicObject()->setProperty("locked_notes",refreeze["locked_notes"]);
+    auto other=scoreWithLocks(stale)["notes"];
+    for(auto& n:*other.getArray())check(int(n["pitch_midi"])!=72,"old take-local exceptions cannot leak through a new freeze");
+
+    // Check all displayed presets using independently enumerated bars from this saved project's ruler.
+    const auto locks=raw["locked_notes"];
+    check(locks.isArray() && locks.size()>0,"existing frozen notes");
+    const auto& grid=raw["project_grid"];
+    const double phase=grid["quarter_at_source_zero"],duration=raw["duration"];
+    const auto signatures=grid["signatures"];
+    std::vector<Range<double>> protectedBars;
+    for(int i=0;i<signatures.size();++i){
+        const auto row=signatures[i];
+        const double width=4.*int(row["numerator"])/int(row["denominator"]);
+        const double end=i+1<signatures.size()?double(signatures[i+1]["beat"]):secondsToBeat(raw,duration)+phase;
+        for(double q=row["beat"];q<end-1.e-7;q+=width){
+            const auto a=jmax(0.,beatToSeconds(raw,q-phase)),b=jmin(duration,beatToSeconds(raw,jmin(q+width,end)-phase));
+            if(b-a<=1.e-6)continue;
+            for(const auto& n:*locks.getArray())if(double(n["start_s"])<b-1.e-6 && double(n["end_s"])>a+1.e-6){
+                protectedBars.emplace_back(a,b);break;
+            }
+        }
+    }
+    check(!protectedBars.empty(),"actual bar grid");
+    ScoreTheme skin;ScoreView view(skin);view.setSize(1280,680);
+    view.onCommit=[](const var&,const String&){return Result::ok();};
+    view.show(raw);
+    std::map<String,String> expected;
+    for(const auto& n:*locks.getArray())if(n.hasProperty("qq_lock"))expected.emplace(n["qq_lock"].toString(),JSON::toString(n,true));
+    auto verify=[&](String label){
+        const auto rows=view.auditionScore()["notes"];
+        std::map<String,String> actual;int outside=0;
+        for(const auto& n:*rows.getArray()){
+            if(n.hasProperty("qq_lock")){
+                check(actual.emplace(n["qq_lock"].toString(),JSON::toString(n,true)).second,"frozen identity duplicated");
+            }else{
+                for(auto bar:protectedBars)
+                    check(double(n["end_s"])<=bar.getStart()+1.e-6 || double(n["start_s"])>=bar.getEnd()-1.e-6,"new preset note inside a frozen bar");
+                ++outside;
+            }
+        }
+        check(actual==expected,"every frozen pitch, velocity and duration preserved");
+        std::cout<<label<<": "<<actual.size()<<" frozen; "<<outside<<" outside; "<<protectedBars.size()<<" protected bars\n";
+    };
+    auto cycle=[&](int i){
+        auto* button=dynamic_cast<Button*>(view.findChildWithID("recognition-profile-"+String(i)));
+        check(button && button->isEnabled(),"preset enabled");button->onClick();view.finishProfileSwitch();
+        check(button->getToggleState(),"preset actually switched");
+    };
+    verify("Saved B");
+    for(int i:{1,2,3,0}){cycle(i);verify("B "+String(i));}
+    auto* ab=dynamic_cast<Button*>(view.findChildWithID("prism-ab"));
+    check(ab && ab->isEnabled(),"A/B selector enabled");ab->onClick();
+    check(view.usingReference(),"actual Prism A page");
+    for(int i:{0,1,2}){cycle(i);verify("Prism "+String(i));}
+    ab->onClick();verify("Back to B");
+}
+
 static void checkProfiles(const File& source,const File& out){
     auto score=read(source);check(valid(score),"profile test score");
     score.getDynamicObject()->setProperty("file",source.getFullPathName());
@@ -572,6 +980,45 @@ static void checkProfiles(const File& source,const File& out){
     dial->mouseUp(gesture(b,a,0,true));
     view.setLookAndFeel(nullptr);
 }
+// Exercise the saved 1.4.45 capture and its freshly decoded original archive.
+static void checkPrismPitch(const File& file,const File& captures){
+    auto score=read(file);check(valid(score),"reference pitch score");
+    score.getDynamicObject()->setProperty("file",file.getFullPathName());
+    ScoreTheme skin;ScoreView view(skin);view.setLookAndFeel(&skin);view.setBounds(0,0,1280,620);
+    view.onCommit=[](const var&,const String&){return Result::ok();};
+    view.show(score);
+    auto* ab=dynamic_cast<TextButton*>(view.findChildWithID("prism-ab"));
+    check(ab && ab->isEnabled(),"Prism reference available");ab->onClick();
+    for(auto [index,profile]:{std::pair<int,const char*>{1,"guitar dist"},{2,"ac piano"},{0,"general"}}){
+        auto* selector=dynamic_cast<TextButton*>(view.findChildWithID("recognition-profile-"+String(index)));
+        check(selector!=nullptr,"profile button");selector->onClick();
+        const auto active=view.auditionScore();
+        check(active["prism_defaults"]["profile"].toString()==profile,"active pitch profile");
+        TextButton* pitch=nullptr;
+        for(auto* child:view.getChildren())
+            if(auto* b=dynamic_cast<TextButton*>(child); b && b->getButtonText()=="PITCH")pitch=b;
+        check(pitch && pitch->isEnabled() && pitch->getToggleState(),"pitch layer active after profile switch");
+        const auto fresh=JSON::parse(captures.getChildFile(String(profile)+".qqtake"));
+        check(fresh["pitch_native"]["sha256"]==active["pitch_native"]["sha256"],"same original matrix");
+        NativePitchLayer oldLayer,newLayer;oldLayer.configure(active);newLayer.configure(fresh);
+        check(oldLayer.available() && newLayer.available(),"both captures available");
+        for(auto [start,span]:{std::pair<double,double>{0.,double(score["duration"])},{23.,4.}}){
+            auto paint=[&](NativePitchLayer& layer){
+                Image image(Image::ARGB,1024,264,true);Graphics g(image);
+                check(layer.draw(g,Colours::white,start,span,0,1024,0,3,false),"pitch draw failed");return image;
+            };
+            auto a=paint(oldLayer),b=paint(newLayer);int visible=0;
+            for(int y=0;y<a.getHeight();++y)for(int x=0;x<a.getWidth();++x){
+                auto pixel=a.getPixelAt(x,y);
+                check(pixel==b.getPixelAt(x,y),"saved pitch differs from the new capture");
+                if(pixel.getAlpha())++visible;
+            }
+            check(visible>0,"empty pitch image");
+            std::cout<<profile<<" at "<<start<<" s / "<<span<<" s: "<<visible<<" matching visible pixels\n";
+        }
+    }
+    view.setLookAndFeel(nullptr);
+}
 static void checkMidiMonitoring(){
     using namespace qqprism_bridge;
     var sheet(new DynamicObject());
@@ -609,9 +1056,123 @@ static void checkMidiMonitoring(){
     check(findMidiSource("test-A").second==source && !findMidiSource("test-B").second,"Pairing isolation");
     source->publish(nullptr,{});check(!findMidiSource("test-A").second,"Disabled source");
 }
+static void checkWriteLatency(const File& fixture,const File& directory){
+    check(directory.createDirectory().wasOk(),"latency scratch directory");
+    auto score=read(fixture);
+    check(valid(score),"latency source score");
+    const auto file=directory.getNonexistentChildFile("write-test",".qqscore");
+    score.getDynamicObject()->setProperty("file",file.getFullPathName());
+    check(saveRevision(file,score,{}).wasOk(),"save isolated fixture");
+    ScoreTheme skin;ScoreView view(skin);view.setSize(1280,800);
+    double saveMs=0,guideMs=0;
+    NoteFileCache noteCache;
+    var lastSaved;
+    view.onCommit=[&](const var& next,const String& previous){
+        auto since=Time::getMillisecondCounterHiRes();
+        auto result=saveRevision(file,next,previous,nullptr,&noteCache);
+        saveMs=Time::getMillisecondCounterHiRes()-since;
+        if(result.wasOk())lastSaved=next;
+        return result;
+    };
+    view.onAuditionChanged=[&]{
+        auto since=Time::getMillisecondCounterHiRes();
+        MonitorNotes guide(view.auditionScore());
+        guideMs=Time::getMillisecondCounterHiRes()-since;
+    };
+    view.show(score);
+    ScrollBar *h=nullptr,*v=nullptr;
+    for(auto* child:view.getChildren())if(auto* bar=dynamic_cast<ScrollBar*>(child))
+        (bar->isVertical()?v:h)=bar;
+    check(h && v,"latency roll bounds");
+    // Find an empty visible cell for repeated double-clicks without changing the source arrangement.
+    const auto shown=view.auditionScore()["notes"];
+    Point<float> point;
+    for(int row=0;row<roundToInt(v->getCurrentRangeSize()) && point.isOrigin();++row)
+        for(int col=1;col<20 && point.isOrigin();++col){
+            const int pitch=127-roundToInt(v->getCurrentRangeStart())-row;
+            const double t=h->getCurrentRangeStart()+col*h->getCurrentRangeSize()/21.;
+            bool busy=false;
+            for(auto& n:*shown.getArray())if(int(n["pitch_midi"])==pitch && double(n["start_s"])<=t+.03 && double(n["end_s"])>=t-.03){busy=true;break;}
+            if(!busy)point={h->getX()+float(col*h->getWidth()/21.),v->getY()+float((row+.5)*v->getHeight()/v->getCurrentRangeSize())};
+        }
+    check(!point.isOrigin(),"empty note cell");
+    auto event=[&](Point<float> at,int mods,int clicks,bool dragged){
+        return MouseEvent(Desktop::getInstance().getMainMouseSource(),at,ModifierKeys(ModifierKeys::leftButtonModifier|mods),
+                          0,0,0,0,0,&view,&view,Time::getCurrentTime(),point,Time::getCurrentTime(),clicks,dragged);
+    };
+    const int count=shown.size();
+    std::cout<<"source note count "<<count<<", file bytes "<<file.getSize()<<"\n";
+    for(int i=0;i<32;++i){
+        auto t0=Time::getMillisecondCounterHiRes();
+        if(i%2==0)view.mouseDoubleClick(event(point,0,2,false));
+        else{
+            const auto end=point.translated(32.f,0.f);
+            view.mouseDown(event(point,ModifierKeys::altModifier,1,false));
+            view.mouseDrag(event(end,ModifierKeys::altModifier,1,true));
+            view.mouseUp(event(end,ModifierKeys::altModifier,1,true));
+        }
+        const auto total=Time::getMillisecondCounterHiRes()-t0;
+        check(view.auditionScore()["notes"].size()==count+1,"gesture actually added a note");
+        std::cout<<(i%2==0?"double":"drag")<<","<<total<<","<<saveMs<<","<<guideMs<<"\n";
+        view.keyPressed(KeyPress('Z',ModifierKeys::commandModifier,0));
+        check(view.auditionScore()["notes"].size()==count,"undo restores the fixture");
+    }
+    const auto control=directory.getNonexistentChildFile("full-write","").getChildFile(file.getFileName());
+    check(control.getParentDirectory().createDirectory().wasOk(),"create comparison directory");
+    check(saveRevision(control,lastSaved,{}).wasOk() && control.hasIdenticalContentTo(file),
+          "cache preserves complete score byte for byte including both takes and frozen notes");
+    const auto originalRevision=lastSaved["revision"].toString();
+    auto changed=copyForNoteEdit(lastSaved);
+    auto changedOriginal=changed["original"].clone();
+    auto& firstOriginal=changedOriginal.getArray()->getReference(0);
+    firstOriginal.getDynamicObject()->setProperty("volume",.321);
+    changed.getDynamicObject()->setProperty("original",changedOriginal);
+    changed.getDynamicObject()->setProperty("revision",Uuid().toString());
+    check(saveRevision(file,changed,originalRevision,nullptr,&noteCache).wasOk()
+          && saveRevision(control,changed,originalRevision).wasOk() && control.hasIdenticalContentTo(file),
+          "a replaced source array encodes fresh content");
+    const auto revision=changed["revision"].toString();
+    auto external=file.loadFileAsString().replace(revision,String::repeatedString("x",revision.length()));
+    check(file.replaceWithText(external,false,false,nullptr),"external same-length revision");
+    check(saveRevision(file,changed,revision,nullptr,&noteCache).failed() && file.loadFileAsString()==external,
+          "cached edit preserves a competing writer's revision");
+}
 int main(int argc,char** argv){
     try{
+        if(argc==4 && String(argv[1])=="--render-manual"){
+            ScopedJuceInitialiser_GUI gui;
+            const File source(String::fromUTF8(argv[2])), destination(String::fromUTF8(argv[3]));
+            auto score=read(source);
+            check(valid(score) && !destination.exists(),"supply a score and a new PNG path");
+            score.getDynamicObject()->setProperty("file",source.getFullPathName());
+            ScoreTheme theme;
+            ScoreView view(theme);
+            view.setLookAndFeel(&theme);
+            view.setBounds(0,0,1280,680);
+            view.setEnglish(false);
+            view.show(score);
+            auto stream=destination.createOutputStream();
+            check(stream && PNGImageFormat().writeImageToStream(view.createComponentSnapshot(view.getLocalBounds()),*stream),
+                  "render score editor for user manual");
+            return 0;
+        }
+        if(argc==3 && String(argv[1])=="--frozen-bars"){
+            ScopedJuceInitialiser_GUI gui;checkFrozenBars(File(String::fromUTF8(argv[2])));return 0;
+        }
+        if(argc==4 && String(argv[1])=="--write-latency"){
+            ScopedJuceInitialiser_GUI gui;
+            checkWriteLatency(File(String::fromUTF8(argv[2])),File(String::fromUTF8(argv[3])));
+            return 0;
+        }
         if(argc==2&&String(argv[1])=="--midi-output"){checkMidiMonitoring();std::cout<<"MIDI transport, trim/stretch, velocity, boundaries, stop, chase, loop and pairing passed.\\n";return 0;}
+        if(argc==4&&String(argv[1])=="--prism-pitch"){
+            ScopedJuceInitialiser_GUI init;
+            checkPrismPitch(File(String::fromUTF8(argv[2])),File(String::fromUTF8(argv[3])));
+            return 0;
+        }
+        if(argc==3&&String(argv[1])=="--locked-profiles"){
+            ScopedJuceInitialiser_GUI gui;checkLockedProfiles(File(String::fromUTF8(argv[2])));return 0;
+        }
         if(argc==4&&String(argv[1])=="--profiles"){
             ScopedJuceInitialiser_GUI init;
             checkProfiles(File(String::fromUTF8(argv[2])),File(String::fromUTF8(argv[3])));
@@ -708,7 +1269,9 @@ int main(int argc,char** argv){
             DispatchMessageW(&message);
             check(!IsWindow(frame),"floating editor closed");
            #endif
+            checkSelectionHarmony(score.clone(),out.getSiblingFile("selection-chord-preview.png"));
             checkNoteGestures(score.clone());
+            if(String(argv[2])=="--installed")checkNoteGestures(score.clone(),true);
             checkEditor(score,out,String(argv[2])=="--installed",argc==4?File::getCurrentWorkingDirectory().getChildFile(String::fromUTF8(argv[3])):File());
         }
         std::cout<<"Project grid, sixteenth phase, bars, absolute MIDI, event trim, seek and guide continuity passed.\n";

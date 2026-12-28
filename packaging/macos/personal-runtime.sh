@@ -1,10 +1,11 @@
 #!/bin/bash
 set -euo pipefail
 export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 PIP_DISABLE_PIP_VERSION_CHECK=1
+export PIP_DEFAULT_TIMEOUT=120 PIP_RETRIES=6
 arch="$1"; work="$2"
 engine="$work/payload/Applications/QQ Daddy.app/Contents/Resources/Stem Engine"
 cache="$HOME/Library/Caches/Qing Audio/QQ Daddy/runtime-$arch"
-export PIP_CACHE_DIR="$cache/pip"
+export PIP_CACHE_DIR="${QQ_DADDY_PIP_CACHE:-$cache/pip}"
 mkdir -p "$engine" "$cache"
 chmod 700 "$cache"
 extra_wheels=()
@@ -22,6 +23,11 @@ fi
 tar -xzf "$archive" --strip-components 1 -C "$engine"
 py="$engine/bin/python3"
 "$py" -c 'import _tkinter, platform, sys; assert platform.machine()==sys.argv[1]; print("Tk",_tkinter.TK_VERSION,platform.machine())' "$arch"
+if [[ "${QQ_EDITION:-full}" == lite ]]; then
+  "$py" -m pip install "numpy==$numpy" "onnxruntime==$ort" 'cbor2==5.6.5' 'zstandard==0.25.0' 'tkinterdnd2==0.7.0' 'python-rtmidi==1.5.8' 'soundfile==0.13.1' 'soxr==0.5.0.post1'
+  "$py" -c 'import tkinter, tkinterdnd2, onnxruntime, soundfile, soxr, rtmidi, cbor2, zstandard'
+  exit 0
+fi
 # Wheels must be built for the interpreter being shipped, including under Rosetta.
 "$py" -m pip install "numpy==$numpy" "torch==$torch" "torchaudio==$torchaudio" "onnxruntime==$ort" \
   'cbor2==5.6.5' 'zstandard==0.25.0' 'tkinterdnd2==0.7.0' 'python-rtmidi==1.5.8' 'soundfile==0.13.1' 'soxr==0.5.0.post1' \

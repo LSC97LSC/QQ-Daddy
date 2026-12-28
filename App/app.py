@@ -5,6 +5,7 @@ from ace_reader import read_saved
 from convert_project import VERSION, build_xml, check_source, prepare_media, sha
 from ace_writer import convert_to_ace
 from archive_reader import Archive
+from product_edition import current as edition
 
 DEFAULT_OUTPUT=Path.home()
 
@@ -162,19 +163,18 @@ def gui(initial_files=()):
     from tkinterdnd2 import COPY, DND_FILES, REFUSE_DROP, TkinterDnD
     import gui_preferences
     from desktop_style import CycleButton, ScrollPage, interface_font, set_style
-    from drum_ui import DrumPage
     from offline_native_writer import available_native_format
     from native_projects import NativeWriteError
     from score_launcher import launch as launch_editor
     if sys.platform=='win32':
         import ctypes
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('QingAudio.QQAIDaddy')
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('QingAudio.QQAIDaddy' if edition.has_stems else 'QingAudio.QQDaddyLite')
     from ui_language import EN,display
     preferences=gui_preferences.load()
     lang=preferences.get('language','zh')
     def tr(text):return display(str(text),lang)
     def dialog(method,title,message):getattr(messagebox,method)(tr(title),tr(message))
-    root=TkinterDnD.Tk();root.title('QQ Daddy '+VERSION);screen_w,screen_h=root.winfo_screenwidth(),root.winfo_screenheight()
+    root=TkinterDnD.Tk();root.title(edition.name+' '+VERSION);screen_w,screen_h=root.winfo_screenwidth(),root.winfo_screenheight()
     if sys.platform=='win32':
         from ctypes import wintypes
         area=wintypes.RECT()
@@ -215,9 +215,9 @@ def gui(initial_files=()):
     home.rowconfigure(2,weight=1)
     home_actions=ttk.Frame(home,name='modules')
     home_actions.grid(row=1,column=0,sticky='ew',padx=22)
-    labels={'home':'QQ Daddy','transfer':'迁徙工程','prism':'音频转MIDI','drums':'拆分分轨'}
+    labels={'home':edition.name,'transfer':'迁徙工程','prism':'音频转MIDI','drums':'拆分分轨'}
     module_buttons={}
-    for key in ('prism','transfer','drums'):
+    for key in (('prism','transfer','drums') if edition.has_stems else ('prism','transfer')):
         button=ttk.Button(home_actions,name=key,text=labels[key],style='Module.TButton',
                           command=lambda k=key:show_page(k))
         button.pack(fill='x',pady=4)
@@ -229,8 +229,12 @@ def gui(initial_files=()):
             if button.cget('style')!=style:button.configure(style=style)
     home.bind('<Configure>',fit_home)
     transfer_page=ScrollPage(deck,'transfer')
-    drums_page=DrumPage(deck,tr,preferences,lambda key,value:remember(key,value))
-    pages=dict(home=home,transfer=transfer_page,drums=drums_page)
+    pages=dict(home=home,transfer=transfer_page)
+    drums_page=None
+    if edition.has_stems:
+        from drum_ui import DrumPage
+        drums_page=DrumPage(deck,tr,preferences,lambda key,value:remember(key,value))
+        pages['drums']=drums_page
     page='home'
     frame=transfer_page.body
     frame.columnconfigure(0,weight=1)
@@ -534,10 +538,12 @@ def gui(initial_files=()):
         nonlocal palette
         appearance.set(value)
         palette=set_style(root,ui_font,value)
-        for view in (transfer_page,drums_page):
-            view.canvas.configure(background=palette['background'])
+        for name,view in pages.items():
+            if name!='home':view.canvas.configure(background=palette['background'])
         # Tk caches each popup after its first use; option_add covers newly created lists.
-        for combo in (input_choice, choice, drums_page.category_box, drums_page.model_box):
+        combos=[input_choice,choice]
+        if drums_page:combos.extend((drums_page.category_box,drums_page.model_box))
+        for combo in combos:
             popup_list = f'{combo}.popdown.f.l'
             if root.tk.call('winfo', 'exists', popup_list):
                 root.tk.call(popup_list, 'configure', '-background', palette['surface'],
@@ -550,7 +556,7 @@ def gui(initial_files=()):
         if save:remember('appearance',value)
     def open_audio_editor(source=None):
         try:
-            child = launch_editor(source,language=lang,theme=appearance.get())
+            child = launch_editor(source,language=lang,theme=appearance.get(),home_waiting=True)
         except (OSError,ValueError) as error:
             dialog('showerror','无法打开谱面',str(error))
             return False
@@ -559,8 +565,9 @@ def gui(initial_files=()):
             if child.poll() is None:
                 root.after(250,return_to_home)
             else:
-                root.deiconify()
                 show_page('home')
+                root.deiconify()
+                root.lift()
         root.after(250,return_to_home)
         return True
     def show_page(name):
@@ -587,10 +594,12 @@ def gui(initial_files=()):
             suffix=Path(paths[0]).suffix.casefold()
             if Path(paths[0]).is_dir() or suffix in ('.acep','.cpr','.npr','.xml','.song','.bwproject','.session','.fendersession','.fenderstudio'):selected='transfer'
             elif suffix=='.qqscore':selected='prism'
-            elif suffix in ('.wav','.wave'):selected='drums'
+            elif suffix in ('.wav','.wave') and drums_page:selected='drums'
+            elif not edition.has_stems and suffix in ('.wav','.wave','.aif','.aiff','.mp3','.flac'):selected='prism'
         if selected=='prism':
             return len(paths)==1 and open_audio_editor(paths[0])
-        handlers=dict(transfer=select_source,drums=drums_page.accept)
+        handlers=dict(transfer=select_source)
+        if drums_page:handlers['drums']=drums_page.accept
         if selected not in handlers:return False
         if selected!=page:show_page(selected)
         return handlers[selected](paths)
@@ -598,7 +607,7 @@ def gui(initial_files=()):
         widget.drop_target_register(DND_FILES)
         def enter(event):
             selected=destination or page
-            busy={'transfer':state['running'],'drums':drums_page.running}
+            busy={'transfer':state['running'],'drums':bool(drums_page and drums_page.running)}
             return REFUSE_DROP if busy.get(selected) else COPY
         def drop(event):
             paths=root.tk.splitlist(event.data)
@@ -643,7 +652,7 @@ def gui(initial_files=()):
         selected=format_code()
         lang='en' if language.get()=='English' else 'zh'
         if event is not None:remember('language',lang)
-        root.title('QQ Daddy '+VERSION)
+        root.title(edition.name+' '+VERSION)
         for widget,original in localized:widget.configure(text=tr(original))
         input_choice.configure(values=[tr(label) for label in input_types.values()])
         update_input(selected_input)
@@ -651,7 +660,7 @@ def gui(initial_files=()):
         target.set(tr(target_labels[selected]))
         set_status(status_message)
         refresh_header()
-        drums_page.refresh()
+        if drums_page:drums_page.refresh()
         logbox.delete('1.0','end')
         for line in log_lines:logbox.insert('end',tr(line))
         logbox.see('end')
@@ -724,12 +733,12 @@ def gui(initial_files=()):
         if state['running']:root.after(150,poll)
     def close():
         if state['running']:dialog('showinfo','正在转换','请等待转换结束，避免留下不完整文件。');return
-        if drums_page.running:
+        if drums_page and drums_page.running:
             dialog('showinfo','任务仍在运行','请等待处理结束后关闭窗口。');return
         remember('main_window',f'{normal_size[0]}x{normal_size[1]}:{int(root.state()=="zoomed")}')
         root.destroy()
     if initial_files:
-        if len(initial_files)==1 and Path(initial_files[0]).suffix.lower() in ('.wav','.wave'):
+        if drums_page and len(initial_files)==1 and Path(initial_files[0]).suffix.lower() in ('.wav','.wave'):
             show_page('drums')
         accept_paths(initial_files)
     if not preferences.get('hide_transfer_help', False):
@@ -774,29 +783,33 @@ def main(*, allow_gui=True):
         if getattr(sys, 'frozen', False):
             import onnxruntime, soxr
             assets = Path(sys.executable).parent / 'Models'
-            for folder in ('DrumSep5', 'DrumSep6'):
-                if not (assets / folder / 'drumsep.onnx').is_file() or not (assets / folder / 'config.yaml').is_file():
-                    raise FileNotFoundError(assets / folder)
-            from song_stems import locations
-            from stem_catalog import DRUM, MODELS
-            engine,worker,song_models=locations()
-            required=[engine,worker,assets/'Pitch'/'nmp.onnx',assets/'Pitch'/'concert-notes.onnx',
-                      song_models/'5c90dfd2-34c22ccb.th']
-            from msst_assets import ASSETS, CONFIGS
-            for key, spec in MODELS.items():
-                if key in ASSETS:
-                    required.append(CONFIGS/spec.parameters)
-                    continue
-                if not spec.filename:
-                    continue
-                if spec.category != DRUM:
-                    required.append(song_models/spec.filename)
-                if spec.parameters.endswith('.yaml'):
-                    required.append(song_models/spec.parameters)
-            for component in required:
-                if not component.is_file():raise FileNotFoundError(component)
-            result['drum_models'] = ['mdx5','mdx6']
-            result['stem_models'] = list(MODELS)
+            result['edition'] = edition.name
+            for leaf in ('nmp.onnx','concert-notes.onnx'):
+                if not (assets/'Pitch'/leaf).is_file():raise FileNotFoundError(assets/'Pitch'/leaf)
+            if edition.has_stems:
+                for folder in ('DrumSep5', 'DrumSep6'):
+                    if not (assets / folder / 'drumsep.onnx').is_file() or not (assets / folder / 'config.yaml').is_file():
+                        raise FileNotFoundError(assets / folder)
+                from song_stems import locations
+                from stem_catalog import DRUM, MODELS
+                engine,worker,song_models=locations()
+                required=[engine,worker,assets/'Pitch'/'nmp.onnx',assets/'Pitch'/'concert-notes.onnx',
+                          song_models/'5c90dfd2-34c22ccb.th']
+                from msst_assets import ASSETS, CONFIGS
+                for key, spec in MODELS.items():
+                    if key in ASSETS:
+                        required.append(CONFIGS/spec.parameters)
+                        continue
+                    if not spec.filename:
+                        continue
+                    if spec.category != DRUM:
+                        required.append(song_models/spec.filename)
+                    if spec.parameters.endswith('.yaml'):
+                        required.append(song_models/spec.parameters)
+                for component in required:
+                    if not component.is_file():raise FileNotFoundError(component)
+                result['drum_models'] = ['mdx5','mdx6']
+                result['stem_models'] = list(MODELS)
             from score_launcher import AB_EXAMPLES, ab_library
             examples = ab_library()
             for name, _, _ in AB_EXAMPLES:

@@ -22,7 +22,11 @@ def take(score, request):
             and isinstance(ref.get('audio_sha256'), str) and len(ref['audio_sha256']) == 64
             and ref['audio_sha256'] == score.get('audio_sha256') and isinstance(ref.get('notes'), list)):
         raise ValueError('This score has no matching original Prism reference')
-    return ref
+    archive=ref.get('archive_sha256','')
+    if len(archive)!=64 or any(ch not in '0123456789abcdef' for ch in archive.lower()):
+        raise ValueError('Invalid Prism archive identity')
+    notes=score.get('prism_note_edits',{}).get('a'+archive.lower(),ref['notes'])
+    return dict(ref, notes=notes, original=ref['notes'])
 
 
 def audio_path(score, source):
@@ -115,7 +119,7 @@ def execute(req):
         if type(start) is not int or start < 0 or type(limit) is not int or not 1 <= limit <= 1024:
             raise ValueError('Invalid page')
         selected = take(score, req)
-        rows = selected['original' if selected is score and req.get('original', False) else 'notes']
+        rows = selected['original' if req.get('original', False) else 'notes']
         reference = score.get('prism_reference') or {}
         return dict(id=score['id'],revision=score['revision'],duration=score['duration'],anchors=score['anchors'],
                     meter=score['meter'],project_grid=score.get('project_grid'),analysis=score.get('analysis'),
@@ -126,7 +130,8 @@ def execute(req):
         raise ValueError('The QQ score revision changed or the operation is unknown')
     ops=req['changes']
     if not isinstance(ops,list) or not ops or len(ops)>120000:raise ValueError('Invalid changes')
-    rows=score['notes']
+    selected=take(score,req)
+    rows=[dict(note) for note in selected['notes']]
     deleted=set()
     for change in ops:
         kind=change['op']
@@ -140,8 +145,15 @@ def execute(req):
                 for key in ('start_s','end_s','pitch_midi','volume'):
                     if key in change:rows[i][key]=change[key]
         else:raise ValueError('Unknown note edit')
-    score['notes']=[n for i,n in enumerate(rows) if i not in deleted]
-    return commit(score, source, req)
+    rows=[n for i,n in enumerate(rows) if i not in deleted]
+    if selected is score:
+        score['notes']=rows
+    else:
+        validate(dict(score,notes=rows))
+        score.setdefault('prism_note_edits',{})['a'+selected['archive_sha256'].lower()]=rows
+    result=commit(score,source,req)
+    result['count']=len(rows)
+    return result
 
 
 def attach_reference(score, source, request):

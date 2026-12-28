@@ -13,11 +13,13 @@ def stored_directory(value):
 
 
 def user_data():
+    from product_edition import current
+    app_dir='ACE-DAW-Transfer' if current.has_stems else 'QQ Daddy Lite'
     if sys.platform == 'darwin':
-        return Path.home()/'Library'/'Application Support'/'ACE-DAW-Transfer'
+        return Path.home()/'Library'/'Application Support'/app_dir
     if os.name == 'nt':
-        return Path(os.environ['LOCALAPPDATA'])/'ACE-DAW-Transfer'
-    return Path(os.environ.get('XDG_CONFIG_HOME', Path.home()/'.config'))/'ACE-DAW-Transfer'
+        return Path(os.environ['LOCALAPPDATA'])/app_dir
+    return Path(os.environ.get('XDG_CONFIG_HOME', Path.home()/'.config'))/app_dir
 
 
 def open_directory(folder):

@@ -47,7 +47,7 @@ void ScoreView::updateNoteCursor(Point<float> pos,ModifierKeys mods){
                        ? MouseCursor::LeftRightResizeCursor : MouseCursor::NormalCursor);
 }
 
-void ScoreView::paintVelocityLane(Graphics& g) const{
+void ScoreView::paintVelocityLane(Graphics& g,const BigInteger& selectedBits) const{
     if(velocityLane.isEmpty())return;
     const auto& p=skin.p;
     g.setColour(p.display); g.fillRect(velocityLane);
@@ -68,13 +68,11 @@ void ScoreView::paintVelocityLane(Graphics& g) const{
     Graphics::ScopedSaveState guard(g);
     g.reduceClipRegion(velocityLane);
     const auto& notes=*model["notes"].getArray();
-    BigInteger selectedBits;
-    for(int i:selection)if(isPositiveAndBelow(i,notes.size()))selectedBits.setBit(i);
     auto draw=[&](int i,bool chosen){
         const auto n=chosen && gesture!=Gesture::none ? editedNote(i) : notes.getReference(i);
         if(double(n["start_s"])<start || double(n["start_s"])>=start+length)return;
         const int x=roundToInt(rect(n).getX()), y=topOfBar(velocityLane,midiVelocity(n));
-        g.setColour(chosen?p.accent:p.note.withAlpha(.85f));
+        g.setColour(n.hasProperty("qq_lock")?Colour(0xffad89ca):(chosen?p.accent:p.note.withAlpha(.85f)));
         g.fillRect(x,y,4,velocityLane.getBottom()-y);
         g.setColour(chosen?p.text:p.note);g.fillRect(x,y,4,1);
     };

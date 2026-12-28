@@ -264,7 +264,7 @@ def check_window(characters, scaling=None):
                             if name == "prism":
                                 launch.reset_mock()
                                 click(root, name)
-                                launch.assert_called_once_with(None, language="zh" if language=="中文" else "en", theme=skin)
+                                launch.assert_called_once_with(None, language="zh" if language=="中文" else "en", theme=skin, home_waiting=True)
                                 assert root.state()=="withdrawn"
                                 pump(root,lambda:root.state()!="withdrawn")
                                 continue

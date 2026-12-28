@@ -4,10 +4,11 @@ import json
 import re
 import tempfile
 from platform_support import user_data
+from product_edition import current
 if os.name=='nt':
     import winreg
 
-KEY = r'Software\ACE-DAW-Transfer\Preferences'
+KEY = r'Software\ACE-DAW-Transfer\Preferences' if current.has_stems else r'Software\Qing Audio\QQ Daddy Lite\Preferences'
 CHECKBOXES = ('bake_fades', 'static_only', 'presets_only', 'hide_transfer_help', 'merge_drum_cymbals')
 
 
@@ -37,12 +38,14 @@ def load():
 
 
 def valid(name,value):
-    from stem_catalog import MODELS, REPLACEMENTS
+    if name=='stem_model':
+        if not current.has_stems or not isinstance(value,str):return False
+        from stem_catalog import MODELS, REPLACEMENTS
+        return value in MODELS or value in REPLACEMENTS
     return ((name in CHECKBOXES and type(value) is bool) or
             (name=='output_format' and value in ('acep','npr','cpr','xml')) or
             (name=='language' and value in ('zh','en')) or
             (name=='appearance' and value in ('dark','light')) or
-            (name=='stem_model' and isinstance(value,str) and (value in MODELS or value in REPLACEMENTS)) or
             (name=='inference_device' and value in ('auto','cpu','gpu')) or
             (name=='drum_model' and value in ('mdx5','mdx6')) or
             (name=='main_window' and isinstance(value,str) and re.fullmatch(r'[1-9]\d{1,4}x[1-9]\d{1,4}:[01]',value) is not None))

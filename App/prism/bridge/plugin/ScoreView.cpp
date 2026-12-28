@@ -1,5 +1,6 @@
 #include "ScoreView.h"
 #include "MonitorMixer.h"
+#include "SelectionHarmony.h"
 #include <cmath>
 
 namespace qqscore {
@@ -164,7 +165,7 @@ void ScoreView::show(var s, const String& trackKey) {
     if(model.isObject()&&model["id"].toString()==s["id"].toString()&&model["revision"].toString()==s["revision"].toString()){
         if(changedContext){loadMonitorSettings(context);if(onAuditionChanged)onAuditionChanged();}
         if(model["project_grid"].getDynamicObject()!=s["project_grid"].getDynamicObject()){
-            editable=std::move(s); reference=prismReferenceScore(editable);model=showingReference&&reference.isObject()?reference:editable;repaint();
+            editable=std::move(s); reference=prismReferenceScore(editable);model=showingReference&&reference.isObject()?reference:scoreWithLocks(editable);repaint();
         }
         return;
     }
@@ -177,9 +178,10 @@ void ScoreView::show(var s, const String& trackKey) {
     gesture=Gesture::none;marquee={};clickToSeek=false;
     editable=std::move(s);reference=prismReferenceScore(editable);
     if(fresh||!reference.isObject()){showingReference=false;previousIndices.clear();previousSelection=-1;}
-    model=showingReference?reference:editable;preview=var();dragRevision.clear();
+    model=showingReference?reference:scoreWithLocks(editable);preview=var();dragRevision.clear();
 
     if(fresh){
+        playhead=-1;
         scope.reset();select(-1);loadPitch();fit();
         const auto bar=(int)model["meter"][0]*4.0/(int)model["meter"][1];
         length=jlimit(jmin(.08,length),length,beatToSeconds(model,6*bar)-beatToSeconds(model,0));
@@ -200,7 +202,7 @@ void ScoreView::switchEngine(){
         previousIndices=selection;previousSelection=selected;selection.clearQuick();selected=-1;model=reference;
         previousPitch=pitchLayer.getToggleState();previousMidi=midiLayer.getToggleState();
     }else{
-        selection=previousIndices;selected=previousSelection;model=editable;
+        selection=previousIndices;selected=previousSelection;model=scoreWithLocks(editable);
     }
     if(scope){selection.clearQuick();for(int i=0;i<model["notes"].size();++i)if(scope->contains(model["notes"][i]))selection.add(i);
               selected=selection.isEmpty()?-1:selection.getLast();}
@@ -245,24 +247,24 @@ void ScoreView::feedback() {
     const bool loaded=model.isObject(), has=loaded&&isPositiveAndBelow(selected,model["notes"].size());
     refreshRecognition();
     refreshOverviewButton();
-    play.setEnabled(loaded);original.setEnabled(loaded&&!showingReference);restore.setEnabled(loaded&&!showingReference);
+    play.setEnabled(loaded);original.setEnabled(loaded);restore.setEnabled(loaded);
     const bool canCompare=hasPrism&&reference.isObject();
     const bool canCreate = !canCompare && loaded && hasPrism && bool(onCreateReference)
                         && editable["analysis"]["source"].toString() == "qq_independent";
     compareEngine.setButtonText(canCreate ? tr(english,"Generate Prism A","生成 Prism 参照")
         : !canCompare ? tr(english,"Prism reference","Prism 原版参照")
-        : showingReference ? tr(english,"A · Prism original","A · Prism 原版"):String::fromUTF8("B · QQ Daddy"));
+        : showingReference ? tr(english,"A · Prism","A · Prism"):String::fromUTF8("B · QQ Daddy"));
     compareEngine.setEnabled(canCompare || canCreate);
     if(!hasPrism)compareEngine.setTooltip(tr(english,"Original Prism is not installed.","未检测到 Prism 原版插件。"));
     else if(canCreate)compareEngine.setTooltip(tr(english,"Generate A with original Prism for this recording.","用本机原版 Prism 为这段录音生成 A 参照。"));
     else if(!reference.isObject())compareEngine.setTooltip(tr(english,"This score has no matched Prism reference.","本谱面未提供匹配的 Prism 原版参照。"));
-    else compareEngine.setTooltip(showingReference?tr(english,"Switch to the editable QQ result","切回可编辑的 QQ 结果"):tr(english,"Show the original Prism notes and pitch","查看原版 Prism 音符和音高"));
+    else compareEngine.setTooltip(showingReference?tr(english,"Switch to the editable QQ result","切回可编辑的 QQ 结果"):tr(english,"Edit the Prism take with the same tools and shortcuts","切到 Prism 参照，用相同的工具和快捷键编辑音符"));
     drag.setTooltip(model["project_grid"].isObject()?tr(english,"Drop at project time zero to keep event placement and the tempo map.","从工程起点拖入可保留事件位置与变速图。"):
                                                          tr(english,"Drag the score MIDI to a track or folder.","将谱面 MIDI 拖到轨道或文件夹。"));
     drag.setEnabled(loaded&&model["notes"].size()>0);saveMidi.setEnabled(loaded);
-    undo.setEnabled(loaded&&!showingReference&&!noteHistory().undo.empty());redo.setEnabled(loaded&&!showingReference&&!noteHistory().redo.empty());remove.setEnabled(!showingReference&&has);velocity.setVisible(has && selection.size()==1);
+    undo.setEnabled(loaded&&!activeStack().undo.empty());redo.setEnabled(loaded&&!activeStack().redo.empty());remove.setEnabled(has);velocity.setVisible(has && selection.size()==1);
     velocityLabel.setVisible(velocity.isVisible());
-    velocity.setEnabled(!showingReference && velocity.isVisible());
+    velocity.setEnabled(velocity.isVisible());
     pitchLayer.setEnabled(loaded&&(nativePitch.available()||!pitchImage.isNull()||model["pitch_preview"].size()>0));midiLayer.setEnabled(loaded);
     pitchBrightness.setEnabled(pitchLayer.isEnabled() && pitchLayer.getToggleState());
     auto scopeText=scope?tr(english,"Selected range","框选范围"):tr(english,"Whole score","整份谱面");
@@ -382,16 +384,26 @@ void ScoreView::resized() {
         follow.setBounds(navigationRow.removeFromLeft(navigationRow.getWidth()/2).reduced(0,1));
         overviewButton.setBounds(navigationRow.reduced(1));
         // A tall waveform must leave room for the four actions and both monitor levels.
-        tools.removeFromTop(jlimit(0,jmax(0,tools.getHeight()-4*32-98),roll.getY()-tools.getY()));
+        tools.removeFromTop(jlimit(0,jmax(0,tools.getHeight()-4*32-128),roll.getY()-tools.getY()));
         for(auto* b:{static_cast<TextButton*>(&drag),&saveMidi,&original,&restore})b->setBounds(tools.removeFromTop(32).reduced(0,1));
         tools.removeFromTop(5);
     }
-    mixerBounds=tools.withSizeKeepingCentre(tools.getWidth(),jmin(212,tools.getHeight()));
+    // Use the space above the monitor knobs. Only shift them when the window is short.
+    const auto belowActions=tools;
+    constexpr int chordHeight=46, monitorHeight=212;
+    const bool chordInFooter=tools.getHeight()<118;
+    if(!chordInFooter && (tools.getHeight()-monitorHeight)/2<chordHeight)
+        tools.removeFromTop(jmin(chordHeight,tools.getHeight()-98));
+    mixerBounds=tools.withSizeKeepingCentre(tools.getWidth(),jmin(monitorHeight,tools.getHeight()));
+    const auto gap=belowActions.withBottom(mixerBounds.getY());
+    chordBounds=gap.withSizeKeepingCentre(gap.getWidth(),jmin(60,gap.getHeight())).reduced(1,0);
     if(mixPanel)mixPanel->setBounds(mixerBounds);
     if(!shortToolbar&&compareEngine.isVisible())compareEngine.setBounds(footer.removeFromLeft(jmin(115,footer.getWidth()/3)).reduced(1));
     auto velocityArea=footer.removeFromRight(jmin(171,footer.getWidth()/3));
     velocityLabel.setBounds(velocityArea.removeFromLeft(english?51:38));velocity.setBounds(velocityArea.reduced(1));
-    remove.setBounds(footer.removeFromRight(42));redo.setBounds(footer.removeFromRight(42));undo.setBounds(footer.removeFromRight(42));info.setBounds(footer);
+    remove.setBounds(footer.removeFromRight(42));redo.setBounds(footer.removeFromRight(42));undo.setBounds(footer.removeFromRight(42));
+    if(chordInFooter)chordBounds=footer.removeFromLeft(jmin(82,footer.getWidth()));
+    info.setBounds(footer);
     changedView();
 }
 double ScoreView::timeAt(float x)const{return start+(x-roll.getX())*length/jmax(1,roll.getWidth());}
@@ -452,6 +464,24 @@ void ScoreView::paint(Graphics& g) {
         g.drawText(global ? tr(english,"Overview","整曲全览") : tr(english,"Range","当前范围"),
                    label, Justification::centred);
     }
+    const auto& ns=*model["notes"].getArray();
+    const auto selectedBits=midiLayer.getToggleState()?visibleSelection():BigInteger{};
+    const auto litKeys=pitchesInSelection(selectedBits);
+    if(!litKeys.isZero() && g.clipRegionIntersects(chordBounds)){
+        auto box=chordBounds;
+        const auto chord=selectionHarmony(litKeys,english);
+        if(chord.omittedFifth.isNotEmpty() && box.getHeight()>=34){
+            g.setColour(p.muted);g.setFont(12.f);
+            g.drawFittedText(chord.omissionLabel(english),box.removeFromBottom(15),Justification::centred,1,.8f);
+        }
+        if(box.getHeight()>=34){
+            g.setColour(p.muted);g.setFont(12.f);
+            g.drawText(tr(english,"Selection chord","选区和弦"),box.removeFromTop(16),Justification::centred);
+        }
+        g.setColour(p.text);g.setFont(Font(20.f,Font::bold));
+        g.drawFittedText(chord.symbol,box,Justification::centred,1,.68f);
+    }
+    const Colour selectedFace=light?Colour(0xff58ced5):p.accent.brighter(.26f);
     for(int k=low;k<=high;++k){
         const int y=roundToInt(rowY(k)), height=jmax(1,roundToInt(rowY(k-1))-y);
         bool accidental=MidiMessage::isMidiNoteBlack(k);
@@ -459,14 +489,15 @@ void ScoreView::paint(Graphics& g) {
         g.setColour(lane);g.fillRect(roll.getX(),y,roll.getWidth(),height);
         // The key face, bevel and label share the same pitch row as the notes.
         auto key=Rectangle<float>((float)keys.getX(),(float)y,(float)keys.getWidth(),(float)height);
-        const Colour top=accidental?Colour(0xff4a4a49):(light?Colour(0xfffffcf5):Colour(0xffe9e6df));
-        const Colour bottom=accidental?Colour(0xff191b1d):(light?Colour(0xffd7cab9):Colour(0xffb6b1a8));
+        const bool lit=litKeys[k];
+        const Colour top=lit?selectedFace.brighter(.14f):accidental?Colour(0xff4a4a49):(light?Colour(0xfffffcf5):Colour(0xffe9e6df));
+        const Colour bottom=lit?selectedFace.darker(accidental?.22f:.12f):accidental?Colour(0xff191b1d):(light?Colour(0xffd7cab9):Colour(0xffb6b1a8));
         g.setGradientFill(ColourGradient(top,key.getX(),key.getY(),bottom,key.getRight(),key.getBottom(),false));g.fillRect(key);
         g.setColour(accidental?Colours::black:Colour(0xff8a847b));g.drawHorizontalLine(key.getBottom()-1,key.getX(),key.getRight());
         if(height>=7){g.setColour(Colours::white.withAlpha(accidental?.20f:.70f));g.drawHorizontalLine(y,key.getX()+2,key.getRight()-2);}
         if(k%12==0){g.setColour(p.note);g.fillRect(key.removeFromRight(3.f));}
         if(h>=9||k%12==0){
-            g.setColour(accidental?Colour(0xfffaf7ef):Colour(0xff242526));g.setFont(jlimit(9.f,17.f,h*.98f));
+            g.setColour(lit?ink:accidental?Colour(0xfffaf7ef):Colour(0xff242526));g.setFont(jlimit(9.f,17.f,h*.98f));
             g.drawText(MidiMessage::getMidiNoteName(k,true,true,4),keys.getX()+1,y,keys.getWidth()-3,height,Justification::centred);
         }
     }
@@ -541,11 +572,11 @@ void ScoreView::paint(Graphics& g) {
             }
         }
         if(midiLayer.getToggleState()){
-            const auto& ns=*model["notes"].getArray();
             const auto paintNote=[&](int i,bool chosen){
                 auto n=chosen&&gesture!=Gesture::none?editedNote(i):ns.getReference(i);
                 auto r=rect(n).reduced(0,.5f);if(!r.intersects(roll.toFloat()))return;
-                auto face=chosen?(light?Colour(0xff58ced5):p.accent.brighter(.26f)):p.note;
+                auto face=n.hasProperty("qq_lock") ? (light?Colour(0xffac87cc):Colour(0xffbc9ae1))
+                     : chosen?selectedFace:p.note;
                 auto top=face.interpolatedWith(Colours::white,chosen?.48f:.33f);
                 auto bottom=face.darker(.12f+.13f*(1.f-(float)n["volume"]));
                 g.setColour(Colours::black.withAlpha(light?.23f:.60f));g.fillRoundedRectangle(r.translated(0,1),1.6f);
@@ -555,16 +586,10 @@ void ScoreView::paint(Graphics& g) {
                 g.setColour(ink);
                 if(r.getWidth()>22&&h>=9){g.setFont(jlimit(8.f,13.f,h*.78f));g.drawText(MidiMessage::getMidiNoteName((int)n["pitch_midi"],true,true,4),r.toNearestInt(),Justification::centred,false);}
             };
-            BigInteger selectedBits;
-            for(auto i:selection)if(isPositiveAndBelow(i,ns.size()))selectedBits.setBit(i);
-            if(gesture==Gesture::select && !marquee.isEmpty()){
-                const auto range=marqueeRange();
-                for(int i=0;i<ns.size();++i)if(range.contains(ns.getReference(i)))selectedBits.setBit(i);
-            }
             for(int i=0;i<ns.size();++i)if(!selectedBits[i])paintNote(i,false);
             for(int i=selectedBits.findNextSetBit(0);i>=0;i=selectedBits.findNextSetBit(i+1))paintNote(i,true);
         }
-        if(!showingReference&&original.getToggleState()){
+        if(original.getToggleState()){
             g.setColour(light?Colour(0xff165d78):Colour(0xffaee9ff));
             for(const auto& n:*model["original"].getArray()) if(!scope||scope->contains(n)){
                 auto r=rect(n).reduced(.5f,1.f);if(r.intersects(roll.toFloat()))g.drawRect(r,1.5f);
@@ -574,7 +599,7 @@ void ScoreView::paint(Graphics& g) {
         const auto box=marquee;
         if(!box.isEmpty()){g.setColour(p.accent.withAlpha(.13f));g.fillRect(box);g.setColour(p.accent);g.drawRect(box,1.f);}
     }
-    paintVelocityLane(g);
+    paintVelocityLane(g,selectedBits);
     if(playhead>=start&&playhead<=start+length){
         const float x=jlimit((float)roll.getX(),(float)roll.getRight()-1,xAt(playhead));
         g.setColour(Colours::black.withAlpha(.75f));g.drawLine(x+1,(float)wave.getY(),x+1,(float)roll.getBottom(),2);

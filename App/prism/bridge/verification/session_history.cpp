@@ -51,6 +51,14 @@ static void run(const ARAFactory& factory, const File& fixture) {
     auto notes=var(Array<var>{note(.2,1.5,60,.8)});
     sheet.getDynamicObject()->setProperty("notes",notes);
     sheet.getDynamicObject()->setProperty("original",notes);
+    const auto digest=String::repeatedString("ab",32);
+    var capture(new DynamicObject());
+    auto* ref=capture.getDynamicObject();
+    ref->setProperty("format","qq-prism-reference-1");ref->setProperty("engine","Prism");
+    ref->setProperty("audio_sha256",digest);ref->setProperty("archive_sha256",digest);
+    ref->setProperty("notes",Array<var>{note(.2,1.5,67,.8)});
+    sheet.getDynamicObject()->setProperty("audio_sha256",digest);
+    sheet.getDynamicObject()->setProperty("prism_reference",capture);
     sheet.getDynamicObject()->removeProperty("file");
     var rows{Array<var>()};
     ARAAudioModificationRef mods[2]{};
@@ -89,8 +97,8 @@ static void run(const ARAFactory& factory, const File& fixture) {
     auto open=[&] {
         view=std::make_unique<ScoreView>(skin);
         view->setSize(1000,560);
-        view->onDocumentNoteEdit=[&](const var& s,const String& previous,NoteEdit action){
-            return doc.editScore(*selected,s,previous,nullptr,action);
+        view->onDocumentNoteEdit=[&](const var& s,const String& previous,NoteEdit action,bool reference){
+            return doc.editScore(*selected,s,previous,nullptr,action,reference);
         };
         view->onPreviewNote=[&](int pitch,float,float){auditioned=pitch;};
         bind(0);
@@ -101,7 +109,9 @@ static void run(const ARAFactory& factory, const File& fixture) {
         key(KeyPress::upKey,0);
     };
     auto checkSound=[&](int pitch) {
-        require(int(doc.scoreFor(*selected)["notes"][0]["pitch_midi"])==pitch,"stored MIDI pitch");
+        auto canonical=doc.scoreFor(*selected);
+        auto activeNotes=view->usingReference()?prismNotes(canonical):canonical["notes"];
+        require(int(activeNotes[0]["pitch_midi"])==pitch,"stored MIDI pitch");
         require(int(view->auditionScore()["notes"][0]["pitch_midi"])==pitch,"displayed MIDI pitch");
         const auto listeners=std::atomic_load(&doc.renderModel->audition);
         const auto m=listeners->at(selected);
@@ -217,6 +227,88 @@ static void run(const ARAFactory& factory, const File& fixture) {
     key('Z',ModifierKeys::commandModifier);checkSound(60);
     transpose();checkSound(61);
     require(!doc.historyFor(*selected)->canApply(NoteEdit::redo),"redo survived divergent edit");
+    if(installedPrism()){
+        auto pickA=[&]{
+            auto* button=dynamic_cast<TextButton*>(view->findChildWithID("prism-ab"));
+            require(button && button->isEnabled(),"Prism reference available");
+            button->onClick();
+            require(view->usingReference(),"A take selected");
+            require(doc.setMonitor(&doc,selected,0,1,true).wasOk(),"enable A guide");
+        };
+        pickA();checkSound(67);transpose();checkSound(68);
+        view.reset();open();pickA();key('Z',undoMods);checkSound(67);
+        view.reset();open();pickA();key('Z',redoMods);checkSound(68);
+        auto preserved=doc.scoreFor(*selected);
+        require(int(preserved["notes"][0]["pitch_midi"])==61 &&
+                int(preserved["prism_reference"]["notes"][0]["pitch_midi"])==67,"A edit overwrote B or the raw capture");
+        ArchiveAccess::Bytes withDraft;
+        require(dc.storeObjectsToArchive(reinterpret_cast<ARAArchiveWriterHostRef>(&withDraft),nullptr),"save A draft to project");
+        key('Z',undoMods);checkSound(67);
+        view.reset();doc.clearMonitor(&doc);
+        dc.beginEditing();
+        require(dc.restoreObjectsFromArchive(reinterpret_cast<ARAArchiveReaderHostRef>(&withDraft),nullptr),"restore project with A draft");
+        dc.endEditing();open();pickA();checkSound(68);
+        std::cout<<"Prism A: guide PCM, independent editing, undo/redo after window close and ARA save/restore passed.\n";
+    }
+    view.reset();doc.clearMonitor(&doc);open();bind(1);
+    const auto initial=doc.scoreFor(*selected)["notes"].clone();
+    key('A',undoMods);key('C',undoMods);
+    view->setPlayhead(2.25);key('V',undoMods);
+    auto group=doc.scoreFor(*selected)["notes"];
+    require(group.size()==2 && std::abs(double(group[1]["start_s"])-2.25)<1.e-8 &&
+            group[1]["pitch_midi"]==initial[0]["pitch_midi"] && group[1]["volume"]==initial[0]["volume"],"paste at playhead");
+    key('A',undoMods);key('X',undoMods);
+    require(doc.scoreFor(*selected)["notes"].size()==0,"cut all selected notes");
+    view.reset();open();bind(1);key('Z',undoMods);
+    require(JSON::toString(doc.scoreFor(*selected)["notes"])==JSON::toString(group),"undo cut after editor reopen");
+    key('Z',redoMods);require(doc.scoreFor(*selected)["notes"].size()==0,"redo cut");
+    bind(0);const int previous=doc.scoreFor(*selected)["notes"].size();
+    view->setPlayhead(4.);key('V',undoMods);
+    auto result=doc.scoreFor(*selected);
+    require(result["notes"].size()==previous+2,"paste group into another track");
+    for(int i=0;i<2;++i) {
+        auto n=result["notes"][i+previous];
+        require(n["pitch_midi"]==group[i]["pitch_midi"] && n["volume"]==group[i]["volume"],"group pitch and velocity");
+        for(auto field:{"start_s","end_s"})require(std::abs(secondsToBeat(result,n[field])-secondsToBeat(result,4.)
+               -secondsToBeat(result,group[i][field])+secondsToBeat(result,group[0]["start_s"]))<1.e-7,"group groove or duration");
+    }
+    view->setPlayhead(double(result["duration"])-.05);key('V',undoMods);
+    require(doc.scoreFor(*selected)["revision"]==result["revision"],"paste past end must not truncate");
+    key('Z',undoMods);
+    require(doc.scoreFor(*selected)["notes"].size()==previous,"paste is one undo step");
+    std::cout<<"Clipboard: cut, copy, group timing, velocity, cross-track paste, reopen undo/redo and clip boundary passed.\n";
+    auto toggleFirst=[&] {
+        key('F',0);auto [time,pitches]=bars();
+        auto n=view->auditionScore()["notes"][0];
+        const double mid=(double(n["start_s"])+double(n["end_s"]))/2;
+        Point<float> at(float(time->getX()+(mid-time->getCurrentRangeStart())*time->getWidth()/time->getCurrentRangeSize()),
+                        float(pitches->getY()+(127-pitches->getCurrentRangeStart()-int(n["pitch_midi"])+.5)*pitches->getHeight()/pitches->getCurrentRangeSize()));
+        auto menu=view->createNoteMenu(at);
+        PopupMenu::MenuItemIterator items(menu);
+        while(items.next())if(items.getItem().itemID==6 && items.getItem().isEnabled){items.getItem().action();return;}
+        throw std::runtime_error("missing lock action in ARA");
+    };
+    toggleFirst();
+    auto locked=view->auditionScore()["notes"][0];
+    require(locked.hasProperty("qq_lock") && doc.scoreFor(*all.at(1))["locked_notes"].isVoid(),"ARA track isolation");
+    key(KeyPress::upKey,0);
+    require(int(view->auditionScore()["notes"][0]["pitch_midi"])==int(locked["pitch_midi"])+1,"manual edit of frozen ARA note");
+    view.reset();open();key('Z',undoMods);
+    require(view->auditionScore()["notes"][0]["pitch_midi"]==locked["pitch_midi"],"undo frozen edit after closing ARA view");
+    key('Z',redoMods);
+    auto edited=view->auditionScore()["notes"][0];
+    require(int(edited["pitch_midi"])==int(locked["pitch_midi"])+1 && edited["qq_lock"]==locked["qq_lock"],"redo preserves shared frozen identity");
+    ArchiveAccess::Bytes archivedLocks;
+    require(dc.storeObjectsToArchive(reinterpret_cast<ARAArchiveWriterHostRef>(&archivedLocks),nullptr),"archive locked notes");
+    toggleFirst();require(!view->auditionScore()["notes"][0].hasProperty("qq_lock"),"unlock ARA notes");
+    view.reset();open();key('Z',undoMods);
+    require(view->auditionScore()["notes"][0]["qq_lock"]==locked["qq_lock"],"undo unlock after closing window");
+    key('Z',redoMods);require(!view->auditionScore()["notes"][0].hasProperty("qq_lock"),"redo unlock");
+    view.reset();dc.beginEditing();
+    require(dc.restoreObjectsFromArchive(reinterpret_cast<ARAArchiveReaderHostRef>(&archivedLocks),nullptr),"restore locked notes");
+    dc.endEditing();open();
+    require(view->auditionScore()["notes"][0]["qq_lock"]==locked["qq_lock"] && view->auditionScore()["notes"][0]["pitch_midi"]==edited["pitch_midi"],"ARA archive lost frozen edit");
+    std::cout<<"Lock: ARA archive, isolated track, and undo/redo after closing editor passed.\n";
     view.reset();doc.clearMonitor(&doc);
     dc.beginEditing();
     for(int i=0;i<2;++i){dc.destroyPlaybackRegion(regions[i]);dc.destroyAudioModification(mods[i]);}
@@ -224,16 +316,133 @@ static void run(const ARAFactory& factory, const File& fixture) {
     dc.destroyDocumentController();
 }
 
+// Simulate the three ARA duplication paths using a score from a saved project.
+// Only the supplied scratch directory receives editable scores.
+static void checkCopies(const ARAFactory& factory, const File& input, const File& scratch) {
+    auto sheet = read(input);
+    require(valid(sheet) && sheet["notes"].size() > 0, "copy fixture");
+    const auto sourceFile = scratch.getChildFile("Review.qqscore");
+    sheet.getDynamicObject()->setProperty("file", sourceFile.getFullPathName());
+    require(saveRevision(sourceFile,sheet,{}).wasOk(), "isolate donor score");
+    const auto initialHash = SHA256(sourceFile).toHexString();
+    const auto family = Uuid().toDashedString().toUpperCase();
+    auto modId = [&](int n) { return family + "." + String(n+1); };
+    var row(new DynamicObject), root(new DynamicObject);
+    row.getDynamicObject()->setProperty("modification",modId(0));
+    row.getDynamicObject()->setProperty("score",sheet);
+    root.getDynamicObject()->setProperty("format","qq-project-scores-1");
+    root.getDynamicObject()->setProperty("regions",Array<var>{row});
+    const auto json=JSON::toString(root,true);
+    const auto digest=SHA256(json.toRawUTF8(),json.getNumBytesAsUTF8()).getRawData();
+    const auto prefix=*encodeSessionState(Uuid().toDashedString().toStdString());
+    MemoryOutputStream body;
+    body.write(prefix.data(),prefix.size());body.write("QQSCORE1",8);body.write(digest.getData(),32);
+    body.write(json.toRawUTF8(),json.getNumBytesAsUTF8());
+    const auto* start=static_cast<const ARAByte*>(body.getData());
+    ArchiveAccess::Bytes archiveBytes(start,start+body.getDataSize());
+    String editedId,editedRevision;
+    const int pitch=int(sheet["notes"][0]["pitch_midi"]);
+    const int replacement=pitch==127?126:pitch+1;
+    for(int pass=0;pass!=2;++pass) {
+        AudioAccess access;
+        ArchiveAccess archive;
+        archive.id=factory.documentArchiveID;
+        MonitorNotifications updates;
+        Host::DocumentControllerHostInstance host{&access,&archive,nullptr,&updates,nullptr};
+        const SizedStruct<ARA_STRUCT_MEMBER(ARADocumentProperties,name)> dp{"Duplicate track"};
+        auto* instance=factory.createDocumentControllerWithDocument(&host,&dp);
+        Host::DocumentController dc(instance);
+        auto* core=PlugIn::fromRef<PlugIn::DocumentController>(instance->documentControllerRef);
+        auto& doc=*Document::getSpecialisedDocumentController<Document>(core);
+        dc.beginEditing();
+        int handles[18]{};
+        Wave wave(48000,64);
+        const ARAColor colour{.1f,.4f,.8f};
+        const SizedStruct<ARA_STRUCT_MEMBER(ARAMusicalContextProperties,color)> cp{"context",0,&colour};
+        const auto context=dc.createMusicalContext(reinterpret_cast<ARAMusicalContextHostRef>(handles),&cp);
+        const double duration=sheet["duration"];
+        const SizedStruct<ARA_STRUCT_MEMBER(ARAAudioSourceProperties,channelArrangement)> src{
+            "audio",family.toRawUTF8(),static_cast<ARASampleCount>(duration*48000),48000.,1,kARAFalse,kARAChannelArrangementUndefined,nullptr};
+        auto source=dc.createAudioSource(reinterpret_cast<ARAAudioSourceHostRef>(&wave),&src);
+        ARARegionSequenceRef seqs[5]{};
+        ARAAudioModificationRef mods[5]{};
+        ARAPlaybackRegionRef regions[5]{};
+        auto add=[&](int i,const char* track,bool cloned) {
+            const SizedStruct<ARA_STRUCT_MEMBER(ARARegionSequenceProperties,color)> sp{track,i,context,&colour};
+            seqs[i]=dc.createRegionSequence(reinterpret_cast<ARARegionSequenceHostRef>(handles+1+i),&sp);
+            auto id=modId(i);
+            const SizedStruct<ARA_STRUCT_MEMBER(ARAAudioModificationProperties,persistentID)> mp{"audio",id.toRawUTF8()};
+            auto hostRef=reinterpret_cast<ARAAudioModificationHostRef>(handles+6+i);
+            mods[i]=cloned?dc.cloneAudioModification(mods[0],hostRef,&mp):dc.createAudioModification(source,hostRef,&mp);
+            const SizedStruct<ARA_STRUCT_MEMBER(ARAPlaybackRegionProperties,color)> rp{
+                kARAPlaybackTransformationNoChanges,0.,duration,2.678,duration,context,seqs[i],"audio",&colour};
+            regions[i]=dc.createPlaybackRegion(mods[i],reinterpret_cast<ARAPlaybackRegionHostRef>(handles+11+i),&rp);
+        };
+        auto region=[&](int i)->ARAPlaybackRegion& {
+            return *static_cast<ARAPlaybackRegion*>(PlugIn::fromRef<PlugIn::PlaybackRegion>(regions[i]));
+        };
+        add(0,"Strings",false);add(1,"Strings (D)",false);add(2,"Another track",false);
+        if(pass) {add(3,"Renamed copy",false);add(4,"Pasted copy",false);}
+        require(dc.restoreObjectsFromArchive(reinterpret_cast<ARAArchiveReaderHostRef>(&archiveBytes),nullptr),"reopen project");
+        dc.endEditing();
+        if(!pass) {
+            dc.beginEditing();
+            add(3,"Renamed copy",true);
+            add(4,"Pasted copy",false);
+            const auto old=modId(0),newId=modId(4);
+            const ARAPersistentID from[]{old.toRawUTF8()},to[]{newId.toRawUTF8()};
+            const SizedStruct<ARA_STRUCT_MEMBER(ARARestoreObjectsFilter,audioModificationCurrentIDs)> filter{
+                kARAFalse,ARASize{0},nullptr,nullptr,ARASize{1},from,to};
+            require(dc.restoreObjectsFromArchive(reinterpret_cast<ARAArchiveReaderHostRef>(&archiveBytes),&filter),"paste mapping");
+            dc.endEditing();
+        }
+        require(!doc.scoreFor(region(2)).isObject(),"unrelated track inherited a score");
+        StringArray identities,files;
+        for(int i : {0,1,3,4}) {
+            const auto s=doc.scoreFor(region(i));
+            require(valid(s) && s["notes"].size()==sheet["notes"].size(),"failed to inherit notes");
+            for(auto field:{"original","waveform","pitch_native","pitch_map","recognition_banks","prism_reference","profile_notes","audio"})
+                require(JSON::toString(s[field],true)==JSON::toString(sheet[field],true),"analysis or draft lost");
+            require(!identities.contains(s["id"].toString()) && !files.contains(s["file"].toString()),"aliased score");
+            identities.add(s["id"].toString());files.add(s["file"].toString());
+            require(File(s["file"].toString()).existsAsFile(),"external score missing");
+            if(!pass || i!=1) require(JSON::toString(s["notes"],true)==JSON::toString(sheet["notes"],true),"initial MIDI differs");
+        }
+        auto copy=doc.scoreFor(region(1));
+        if(!pass) {
+            auto edited=copy.clone();
+            editedId=copy["id"].toString();editedRevision=Uuid().toDashedString();
+            edited.getDynamicObject()->setProperty("revision",editedRevision);
+            edited["notes"][0].getDynamicObject()->setProperty("pitch_midi",replacement);
+            require(doc.editScore(region(1),edited,copy["revision"].toString()).wasOk(),"edit on copy failed");
+            require(int(doc.scoreFor(region(0))["notes"][0]["pitch_midi"])==pitch && SHA256(sourceFile).toHexString()==initialHash,"copy modified donor");
+            archiveBytes.clear();
+            require(dc.storeObjectsToArchive(reinterpret_cast<ARAArchiveWriterHostRef>(&archiveBytes),nullptr),"save duplicated tracks");
+        } else {
+            require(copy["id"].toString()==editedId && copy["revision"].toString()==editedRevision &&
+                    int(copy["notes"][0]["pitch_midi"])==replacement,"copy edit lost on reopen");
+            require(SHA256(sourceFile).toHexString()==initialHash,"original score changed on reopen");
+        }
+        dc.beginEditing();
+        for(int i=4;i>=0;--i){dc.destroyPlaybackRegion(regions[i]);dc.destroyAudioModification(mods[i]);dc.destroyRegionSequence(seqs[i]);}
+        dc.destroyAudioSource(source);dc.destroyMusicalContext(context);dc.endEditing();dc.destroyDocumentController();
+    }
+    std::cout<<"Passed: legacy Cubase track copy, ARA clone, archive ID remapping, independent MIDI edit, unrelated track, fresh document reopen. Notes: "<<sheet["notes"].size()<<"\n";
+}
+
 int main(int argc,char** argv) {
     try {
-        require(argc==2,"pass a QQ score fixture");
+        require(argc==2 || argc==4,"pass a QQ score fixture or --copies <fixture> <scratch directory>");
         ScopedJuceInitialiser_GUI gui;
         auto factory=createARAFactory();
         const SizedStruct<ARA_STRUCT_MEMBER(ARAInterfaceConfiguration,assertFunctionAddress)> config{kARAAPIGeneration_2_0_Final,nullptr};
         factory->initializeARAWithConfiguration(&config);
-        run(*factory,File(String::fromUTF8(argv[1])));
+        if(argc==4) {
+            require(String(argv[1])=="--copies","unknown test");
+            checkCopies(*factory,File(String::fromUTF8(argv[2])),File(String::fromUTF8(argv[3])));
+        } else run(*factory,File(String::fromUTF8(argv[1])));
         factory->uninitializeARA();
-        std::cout<<"Passed: 60,61,62,61,62,61,60,61; ARA save, close/reopen, undo/redo, track isolation, render notifications and PCM match.\n";
+        if(argc==2) std::cout<<"Passed: 60,61,62,61,62,61,60,61; ARA save, close/reopen, undo/redo, track isolation, render notifications and PCM match.\n";
         return 0;
     } catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}
 }

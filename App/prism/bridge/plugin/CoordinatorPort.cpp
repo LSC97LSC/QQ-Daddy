@@ -34,6 +34,10 @@ File analyzerFile()
     const String executable = "QQ Daddy CLI.exe";
     const auto bundle = module.getParentDirectory().getSiblingFile("Resources").getChildFile(executable);
     if (bundle.existsAsFile()) return bundle;
+    // A DAW may scan the portable edition's Plug-ins folder directly.
+    const auto portable = module.getParentDirectory().getParentDirectory().getParentDirectory().getParentDirectory().getParentDirectory();
+    if (portable.getChildFile("QQ Daddy Lite.exe").existsAsFile() && portable.getChildFile(executable).existsAsFile())
+        return portable.getChildFile(executable);
     const String value = R"(\Software\Microsoft\Windows\CurrentVersion\Uninstall\{82903194-D52C-4127-ACA4-CC925EC33C11}_is1\InstallLocation)";
     for (const auto* hive : {"HKEY_CURRENT_USER", "HKEY_LOCAL_MACHINE"})
         for (auto view : {WindowsRegistry::WoW64_64bit, WindowsRegistry::WoW64_32bit})

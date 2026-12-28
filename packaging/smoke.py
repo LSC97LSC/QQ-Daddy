@@ -9,7 +9,7 @@ import wave
 from ace_file import save_project
 from ace_writer import new_track
 
-def run(executable):
+def run(executable, expected_version):
     with tempfile.TemporaryDirectory() as tmp:
         base=Path(tmp).resolve()
         audio=base/'弦乐 A.wav'
@@ -81,11 +81,14 @@ def run(executable):
         conductor = base / 'Tempo.mid'
         created = project_request('tempo', dict(op='tempo_midi', destination=str(conductor),
                                   anchors=[dict(beat=0, seconds=0), dict(beat=1, seconds=0.5)]))
-        assert created['version'] == '1.4.37' and conductor.is_file()
+        assert created['version'] == expected_version and conductor.is_file()
         summary = project_request('summary', dict(op='summary', source=str(conductor)))
         assert summary['counts']['tempo'] >= 1 and len(summary['source_sha256']) == 64
         print('Both CLI entry points passed all six transfer directions, including UTF-8 JSON over stdin.')
 if __name__=='__main__':
+    from product_edition import FULL
     parser=argparse.ArgumentParser();parser.add_argument('executable',type=Path)
-    run(parser.parse_args().executable)
+    parser.add_argument('--expected-version', default=FULL.version)
+    args=parser.parse_args()
+    run(args.executable, args.expected_version)
 

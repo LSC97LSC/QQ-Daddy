@@ -4,7 +4,9 @@ from pathlib import Path
 import xml.etree.ElementTree as E
 import native_xml as n
 
-VERSION='1.4.43'
+from product_edition import current
+
+VERSION=current.version
 
 def sha(path):
     h=hashlib.sha256()

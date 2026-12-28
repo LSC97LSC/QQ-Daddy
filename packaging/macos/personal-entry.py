@@ -14,6 +14,12 @@ sys.executable = str(entry)
 sys.argv[0] = str(entry)
 # Keep optional downloads outside the signed application bundle.
 shared = Path.home() / "Library" / "Application Support" / "QQ Daddy"
+if (resources / "edition-lite").exists():
+    import product_edition
+    product_edition.current = product_edition.LITE
+    os.environ.setdefault("QQ_DADDY_SETTINGS_DIR", str(shared / "Lite Settings"))
+    runpy.run_module("qq_ai_daddy", run_name="__main__")
+    sys.exit(0)
 models = shared / "Models" / "Song"
 models.mkdir(parents=True, exist_ok=True)
 for base in (resources / "Models" / "Song").iterdir():

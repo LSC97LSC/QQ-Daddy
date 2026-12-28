@@ -95,7 +95,7 @@ def open_ab_example(parent=None, english=False):
         launch(example)
 
 
-def launch(source=None, *, language=None, theme=None):
+def launch(source=None, *, language=None, theme=None, home_waiting=False):
     import os
     folder = program_folder()
     if sys.platform == 'darwin':
@@ -114,6 +114,10 @@ def launch(source=None, *, language=None, theme=None):
             raise ValueError('请选择音频文件或 QQ 谱面。')
         args.append(str(path))
     env = os.environ.copy()
+    env['QQ_DADDY_HOME_WAITING'] = '1' if home_waiting else '0'
+    from product_edition import current
+    if not current.has_stems:
+        env.setdefault('QQ_DADDY_SETTINGS_DIR',str(default_score_folder().parent/'Settings'))
     env['QQ_DADDY_EDITOR_SCORES'] = str(default_score_folder())
     env['QQ_DADDY_EDITOR_CLI'] = str(folder / ('QQ Daddy CLI.exe' if sys.platform == 'win32' else 'QQ Daddy CLI'))
     if language:

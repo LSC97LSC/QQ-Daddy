@@ -43,7 +43,7 @@
 
 同一谱面中，A 表示 Aurally Sound 原版 Prism 的实际识别，B 表示 QQ Daddy 独立推理。默认进入 B，单击 A/B 切换。交给制作人核对时引用同一份 WAV，并保留来源、完整媒体 SHA-256、源帧数、采样率、分析区间和两边的音符数。自备参照可来自同源 `.qqref` / `.ara`，或由用户显式选择使用本机已授权的原厂插件生成。没有检测到原厂 Prism 时，A/B、生成与选择参照控件为灰色；两份独立标准 MIDI 仍可在其他 DAW 里离线对听。`对照原稿`、`恢复原稿` 适用于用户编辑和原稿的比较。
 
-新建谱面时，给 `transcribe` 传 `"generate_prism_reference":true`，或用 `prism_reference` 指定已绑定同一 WAV 的参照文件。已有编辑的谱面可用 `score.reference` 附加 A，传入 `source`、刚读回的 `revision` 和上述两种来源之一。A 保留原识别的音符与音高图，B 保留当前修订。`score.read`、`score.pitch` 和 MIDI 格式的 `score.export` 可传 `"take":"A"` 或 `"take":"B"`。要把 A 带到另一台机器，可用 `score.export` 写入 `.qqref`，长录音需一并携带同目录的 `.qqpitch` 文件。
+新建谱面时，给 `transcribe` 传 `"generate_prism_reference":true`，或用 `prism_reference` 指定已绑定同一 WAV 的参照文件。已有编辑的谱面可用 `score.reference` 附加 A，传入 `source`、刚读回的 `revision` 和上述两种来源之一。A 保存原始 Prism 识别和独立的修改稿。对 A 使用 `score.edit` 时传 `"take":"A"`。用 `score.read` 加 `"original":true` 读所选页的原稿。`score.read`、`score.pitch` 和 MIDI 格式的 `score.export` 可传 `"take":"A"` 或 `"take":"B"`。要把 A 带到另一台机器，可用 `score.export` 写入 `.qqref`，长录音需一并携带同目录的 `.qqpitch` 文件。
 
 随包变速和弦的原厂/独立结果为 42/44 音，GuitarSet 实录摇滚吉他为 43/63 音。音符数使用整个 A/B 片段。评测表按冻结的计分区间统计，吉他使用截取范围中的内部区间。
 

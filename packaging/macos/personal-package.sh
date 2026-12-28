@@ -20,17 +20,23 @@ bash "$root/packaging/macos/build-instrument-host.sh" "$arch" "$work" "$res/prod
 rm "$res/product/instrument_host/main.cpp" "$res/product/instrument_host/CMakeLists.txt"
 ditto "$root/Manuals" "$res/Manuals"
 # Both directories live in the same private workflow staging volume.
-mv "$inputs/Models" "$res/Models"
+if [[ "${QQ_EDITION:-full}" == lite ]]; then
+  mkdir -p "$res/Models"; touch "$res/edition-lite"
+else
+  mv "$inputs/Models" "$res/Models"
+fi
 ditto "$root/App/Models/Pitch" "$res/Models/Pitch"
-ditto "$root/App/Models/MSST" "$res/Models/MSST"
+if [[ "${QQ_EDITION:-full}" != lite ]]; then ditto "$root/App/Models/MSST" "$res/Models/MSST"; fi
 mv "$inputs/Examples" "$res/Examples"
 ditto "$native/universal/QQ Score Editor.app" "$editor"
 for n in Models Examples 'Stem Engine'; do ln -s "../Resources/$n" "$mac/$n"; done
 ln -s ../Models "$engine/Models"
 # The worker has a stable, interpreter-invoked entry filename in existing sessions.
+if [[ "${QQ_EDITION:-full}" != lite ]]; then
 cp "$root/App/qq_stem_worker.py" "$engine/worker_main.py"
 for n in stem_catalog stem_output msst_assets msst_inference; do cp "$root/App/$n.py" "$engine/$n.py"; done
 ditto "$root/App/qq_bandit" "$engine/qq_bandit"
+fi
 cp "$root/packaging/macos/personal-entry.py" "$res/personal-entry.py"
 "$py" - "$res" "$root" <<'PY'
 import os, pathlib, py_compile, shutil, sys
@@ -41,20 +47,33 @@ for p in (product/'prism').iterdir():
     if p.is_dir() and p.name in ('bridge','host','live_probe'): shutil.rmtree(p)
 shutil.rmtree(product/'Models')
 (product/'Models').symlink_to('../Models')
+if (res/'edition-lite').exists():
+    for path in ['qq_stem_worker.py','msst_inference.py','qq_bandit']:
+        item=product/path
+        if item.is_dir(): shutil.rmtree(item)
+        elif item.exists(): item.unlink()
 engine=res/'Stem Engine'
 files=[*product.rglob('*.py'),res/'personal-entry.py',*engine.glob('*.py'),*(engine/'qq_bandit').rglob('*.py')]
 for f in files:
     py_compile.compile(str(f),cfile=str(f)+'c',dfile='QQ Daddy/'+f.relative_to(res).as_posix(),doraise=True)
     f.unlink()
-(engine/'qq_stem_worker.py').write_text('import runpy\nrunpy.run_module("worker_main", run_name="__main__")\n')
+if not (res/'edition-lite').exists(): (engine/'qq_stem_worker.py').write_text('import runpy\nrunpy.run_module("worker_main", run_name="__main__")\n')
 PY
-clang -arch "$arch" "$root/packaging/macos/personal-launch.c" -o "$mac/QQ Daddy"
+if [[ "${QQ_EDITION:-full}" == lite ]]; then
+  mv "$engine" "$res/Runtime"
+  unlink "$mac/Stem Engine"
+  py="$res/Runtime/bin/python3"
+  clang -arch "$arch" '-DQQ_RUNTIME="Runtime"' "$root/packaging/macos/personal-launch.c" -o "$mac/QQ Daddy"
+else
+  clang -arch "$arch" "$root/packaging/macos/personal-launch.c" -o "$mac/QQ Daddy"
+fi
 cp "$mac/QQ Daddy" "$mac/QQ Daddy CLI"
 python3 - "$app" <<'PY'
 import plistlib,sys
 from pathlib import Path
 p=Path(sys.argv[1])/'Contents/Info.plist'
-p.write_bytes(plistlib.dumps(dict(CFBundleIdentifier='com.qingaudio.qqdaddy',CFBundleName='QQ Daddy',CFBundleDisplayName='QQ Daddy',CFBundleExecutable='QQ Daddy',CFBundlePackageType='APPL',CFBundleIconFile='QQDaddy',CFBundleShortVersionString='1.4.43',CFBundleVersion='1.4.43',CFBundleDevelopmentRegion='zh_CN',CFBundleLocalizations=['zh_CN','en'],NSHighResolutionCapable=True)))
+name='QQ Daddy Lite' if (p.parent/'Resources/edition-lite').exists() else 'QQ Daddy'
+p.write_bytes(plistlib.dumps(dict(CFBundleIdentifier='com.qingaudio.qqdaddy',CFBundleName='QQ Daddy',CFBundleDisplayName=name,CFBundleExecutable='QQ Daddy',CFBundlePackageType='APPL',CFBundleIconFile='QQDaddy',CFBundleShortVersionString='1.4.58',CFBundleVersion='1.4.58',CFBundleDevelopmentRegion='zh_CN',CFBundleLocalizations=['zh_CN','en'],NSHighResolutionCapable=True)))
 PY
 icons="$work/QQDaddy.iconset"; mkdir "$icons"
 for z in 16 32 128 256 512; do
@@ -73,15 +92,25 @@ export HOME="$work/test-home" TMPDIR="$work/temporary" NUMBA_CACHE_DIR="$work/ji
 echo '{"op":"instrument.help"}' | "$mac/QQ Daddy CLI" --project-api - | grep -q instrument.parameters
 echo '{"op":"instrument.live.ports"}' | "$mac/QQ Daddy CLI" --project-api - | grep -q inputs
 "$py" -B "$root/packaging/macos/check-portable-edit.py" "$mac/QQ Daddy CLI" "$work"
+if [[ "${QQ_EDITION:-full}" == lite ]]; then
+  test ! -e "$res/Models/Song"
+  "$py" -c 'import json,sys; from pathlib import Path; assert "QQ Daddy Lite" in Path(sys.argv[1]).read_text()' "$work/runtime.json"
+fi
 "$py" -B "$root/packaging/macos/functional-check.py" "$mac/QQ Daddy CLI" "$work"
+"$py" -B "$root/packaging/edition_docs.py" "${QQ_EDITION:-full}" 1.4.58 installer "$res/Manuals"
 "$py" -B "$root/packaging/check_ui_text.py" --window
 for scale in 1.5 2.0; do "$py" -B "$root/packaging/check_ui_text.py" --window --tk-scaling "$scale"; done
 codesign --force --deep --sign - "$app"
 codesign --verify --deep --strict "$app"
 codesign --verify --strict "$vst"; codesign --verify --strict "$au"
-pkg="$work/out/QQ-Daddy-1.4.43-macOS-$arch-personal.pkg"
+pkg="$work/out/QQ-Daddy-1.4.58-macOS-$arch-personal.pkg"
 echo "Available space and size of this build before pkgbuild:"
 df -h "$work"
 du -sh "$work/payload" "$work/test-home" "$work/temporary"
-python3 "$root/packaging/macos/personal-components.py" "$work" "$pkg" "$private_cache"
+if [[ "${QQ_EDITION:-full}" == lite ]]; then
+  pkg="$work/out/QQ-Daddy-Lite-1.4.58-macOS-$arch.pkg"
+  python3 "$root/packaging/macos/lite-component.py" "$work/payload" "$pkg"
+else
+  python3 "$root/packaging/macos/personal-components.py" "$work" "$pkg" "$private_cache"
+fi
 shasum -a 256 "$pkg"

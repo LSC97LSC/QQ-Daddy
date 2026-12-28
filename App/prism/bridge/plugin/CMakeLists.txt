@@ -1,5 +1,12 @@
 cmake_minimum_required(VERSION 3.22)
-project(QQAIDaddy VERSION 1.4.42 LANGUAGES C CXX)
+option(QQ_DADDY_LITE "Build native components for QQ Daddy Lite" OFF)
+if(QQ_DADDY_LITE)
+    set(qq_plugin_version 1.4.57)
+else()
+    set(qq_plugin_version 1.4.56)
+endif()
+set(qq_editor_version 1.4.58)
+project(QQAIDaddy VERSION ${qq_plugin_version} LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(JUCE_PATH "" CACHE PATH "JUCE 8 checkout")
@@ -28,7 +35,7 @@ juce_add_plugin(QQAIDaddy
     NEEDS_MIDI_OUTPUT TRUE
     IS_ARA_EFFECT TRUE
     COPY_PLUGIN_AFTER_BUILD FALSE)
-target_sources(QQAIDaddy PRIVATE Processor.cpp LiveAudioTap.cpp MidiListen.cpp Playback.cpp Panel.cpp Notes.cpp CoordinatorPort.cpp ScoreModel.cpp ProjectGrid.cpp ScoreView.cpp ScoreVelocity.cpp RecognitionControls.cpp ScoreNativeKeys.cpp ScoreGestures.cpp ScoreDocument.cpp ScoreTransportLink.cpp DocumentTransport.cpp PrismPiano.cpp)
+target_sources(QQAIDaddy PRIVATE Processor.cpp LiveAudioTap.cpp MidiListen.cpp Playback.cpp Panel.cpp Notes.cpp CoordinatorPort.cpp ScoreModel.cpp ScoreLocks.cpp ProjectGrid.cpp ScoreView.cpp ScoreVelocity.cpp RecognitionControls.cpp ScoreNativeKeys.cpp ScoreGestures.cpp ScoreDocument.cpp ScoreTransportLink.cpp DocumentTransport.cpp PrismPiano.cpp)
 if(APPLE)
     enable_language(OBJCXX)
     target_sources(QQAIDaddy PRIVATE HostEditorWindow_mac.mm)
@@ -43,10 +50,11 @@ endif()
 target_link_libraries(QQAIDaddy PRIVATE QQKnobMaterial juce::juce_dsp juce::juce_audio_processors juce::juce_audio_formats juce::juce_audio_devices
     juce::juce_cryptography PUBLIC juce::juce_recommended_config_flags)
 
-juce_add_gui_app(QQScoreEditor VERSION 1.4.37 ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/../../../assets/qq-ai-daddy.png" PRODUCT_NAME "QQ Score Editor" COMPANY_NAME "Qing Audio"
+juce_add_gui_app(QQScoreEditor VERSION ${qq_editor_version} ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/../../../assets/qq-ai-daddy.png" PRODUCT_NAME "QQ Score Editor" COMPANY_NAME "Qing Audio"
     BUNDLE_ID "com.qingaudio.qqscore")
-target_sources(QQScoreEditor PRIVATE ScoreApp.cpp ScoreView.cpp ScoreVelocity.cpp RecognitionControls.cpp ScoreNativeKeys.cpp ScoreGestures.cpp ScoreModel.cpp ScoreTransportLink.cpp PrismPiano.cpp)
+target_sources(QQScoreEditor PRIVATE ScoreApp.cpp ScoreView.cpp ScoreVelocity.cpp RecognitionControls.cpp ScoreNativeKeys.cpp ScoreGestures.cpp ScoreModel.cpp ScoreLocks.cpp ScoreTransportLink.cpp PrismPiano.cpp)
 target_compile_definitions(QQScoreEditor PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_USE_MP3AUDIOFORMAT=1)
+target_compile_definitions(QQScoreEditor PRIVATE QQ_EDITOR_VERSION="${qq_editor_version}")
 target_link_libraries(QQScoreEditor PRIVATE QQKnobMaterial juce::juce_dsp juce::juce_audio_utils juce::juce_cryptography)
 if(MSVC)
     target_compile_options(QQScoreEditor PRIVATE /utf-8 /bigobj)
