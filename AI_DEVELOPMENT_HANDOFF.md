@@ -24,7 +24,13 @@ The maintainer designated 1.5.44 as stable. The preceding stable baseline was 1.
 
 ## 用户介绍与支持表 / User guide and DAW support
 
-每次更新先对照 QQ Daddy 当版的程序、使用说明和实测记录，核实两版的功能和限制。以本仓库的发布页为准，其他分发渠道从这里同步。按用户任务同步首页中英文介绍、真实截图、下载资料、Release 正文及版本记录。离线改副本、现场控制、独立试听和宿主完整渲染须分开描述。每个宿主都写明能改什么、哪些需模板或资源、做过哪些实测和哪些仍需用户复查。功能、界面、许可或平台变化时同步复查相关说明。用专门的示例工程制作截图，避免出现个人资料。
+**每次更新、发布，先维护[代码仓库首页的 README](README.md)。** 用户从这里了解最新版。先读当版程序、说明书和实测记录，再更新首页的版本、下载入口、功能、限制、配图和 DAW 支持表。先总览，后分章，依次介绍离线处理、工程迁徙、音频转 MIDI 和完整版的拆分分轨。保留作者指定的原文与顺序。截图要配文字，让使用读屏软件的人也能读到操作步骤。
+
+Release 页保留对应版本的改动、用法与附件。发布后先以访客身份打开代码仓库首页，检查目录、分章、图片说明和排版，逐项核对最新版下载、说明书、Agent ZIP 与实际版本，再核对 Release。只改某个版本的说明时，仍先检查首页是否需要同步。历史补档不能改变首页所指的最新版。
+
+**Update the [repository README](README.md) first for every update and release.** Start with an overview, then explain offline editing, project transfer, audio to MIDI and stem separation in Full. Keep the author’s wording and order. Include text instructions alongside screenshots. After publication, check the rendered repository homepage as a signed-out reader, including current downloads, manuals and Agent ZIP files. Then check the version-specific release page. Keep historical guides with their own releases.
+
+每次更新先对照 QQ Daddy 当版的程序、使用说明和实测记录，核实两版的功能和限制。以本仓库的 README 介绍最新版，其他分发渠道从本项目同步。按用户任务同步首页中英文介绍、真实截图、下载资料、Release 正文及版本记录。离线改副本、现场控制、独立试听和宿主完整渲染须分开描述。每个宿主都写明能改什么、哪些需模板或资源、做过哪些实测和哪些仍需用户复查。功能、界面、许可或平台变化时同步复查相关说明。用专门的示例工程制作截图，避免出现个人资料。
 
 Check both editions against the current QQ Daddy code, manuals and test evidence. Distribution channels should follow the release published here. Keep bilingual descriptions, screenshots, guides, release notes and history in step. Separate saved-file edits, live control, previews and full DAW renders. State the tasks, prerequisites, tests and limits for each host. Use anonymous examples for screenshots.
 
