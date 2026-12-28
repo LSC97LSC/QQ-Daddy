@@ -1,4 +1,18 @@
-# QQ Daddy 1.4.46 User Guide
+# QQ Daddy 1.5.9 User Guide
+
+For a full Cubase mix, check the project, locators and file name first. In File → Export → Audio Mixdown, select a single output bus and Locators. If the button says Start Queue Export, collapse the queue and confirm Export Audio before proceeding. After Cubase finishes, check WAV or MP3 duration, channels, peak and file integrity. A single-track preview cannot verify a full mix.
+
+Agent ZIP · 10 · `cubase_mixdown.py` · `mixdown.preflight` / `mixdown.verify` · `cubase_mixdown_preflight`
+
+Use plugin_history_list to identify an explicitly shared Qing Audio instance. Ask for native history first. Replay to verify sound after recalculation. Both editions include chapter 09 in the Agent ZIP.
+
+## See the effect and hear the difference on Windows
+
+Give the matching 请把这个喂给agent.zip to each chat after updating and to each new chat. Ask the agent to check the installed version. Use the offline CLI first for saved project edits.
+
+> Read chapter 08 of the ZIP. Compare three seconds of my saved lead vocal starting at 30 seconds. Use the original settings for A and my requested changes for B. Show the effect editor, let me hear both passes and keep the project unchanged.
+
+Full and Lite support render_display via local MCP. It captures an installed and authorized stereo VST3 in an isolated offline instance. No running DAW or loopMIDI is required. The images cannot show live edits or previous frozen history. If a frame is missing, check the available audio and parameter values. See the [illustrated guide](用户使用说明书.html#effect-display).
 
 An agent can inspect the VST3 instrument state saved on a Cubase or Nuendo instrument track and write changes to a new project or preset. Give the agent the saved project path, track name and desired change. A dedicated MIDI Remote connection exposes the selected instrument track in a running host.
 

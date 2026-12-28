@@ -32,6 +32,9 @@ binaries=[(str(f),'onnxruntime/capi') for f in (audio_runtime/'onnxruntime/capi'
 if not binaries:
     raise ValueError('Missing ONNX Runtime audio backend DLLs')
 binaries.append((str(instrument_host),'instrument_host'))
+if sys.platform=='win32':
+    display_host=Path(os.environ.get('QQ_DADDY_DISPLAY_HOST',instrument_host.with_name('QQDaddyDisplay.exe')))
+    binaries.append((str(display_host.resolve(strict=True)),'instrument_host'))
 datas += [(str(audio_runtime/'onnxruntime'/name),'onnxruntime') for name in ('LICENSE','ThirdPartyNotices.txt')]
 datas += copy_metadata('onnxruntime-directml') + copy_metadata('soxr')
 imports=['onnxruntime.capi.onnxruntime_pybind11_state','soxr.soxr_ext',

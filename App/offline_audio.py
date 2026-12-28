@@ -117,7 +117,7 @@ def effects(extra):
     return result
 
 
-def execute_stage(spec,pcm,notes,rate,frames,start,bpm,edits,inspect=False):
+def execute_stage(spec,pcm,notes,rate,frames,start,bpm,edits,inspect=False,*,observer=None):
     import numpy as np
     name='QQDaddyInstrument.exe' if os.name=='nt' else 'QQDaddyInstrument'
     binary=Path(getattr(sys,'_MEIPASS',Path(__file__).parent))/'instrument_host'/name
@@ -144,6 +144,19 @@ def execute_stage(spec,pcm,notes,rate,frames,start,bpm,edits,inspect=False):
         data.extend(label)
     if not inspect and not synth:
         data.extend(memoryview(np.ascontiguousarray(pcm,dtype='<f4')).cast('B'))
+    if observer is not None:
+        need(not synth and not inspect,'Display requires an audio insert')
+        try:
+            from offline_display import observe
+            rendered,delay,details,pictures=observe(module,spec['cid'],data,rate,frames,observer)
+        except (ValueError,OSError,subprocess.SubprocessError,struct.error) as exc:
+            # A missing/broken editor must never block a normal dry-run of the effect.
+            observer.update(result=dict(status='unsupported',reason=str(exc)[:240],
+                            audio_fallback=True),images=[])
+        else:
+            data.clear()
+            observer.update(result=dict(details,audio_fallback=False),images=pictures)
+            return rendered,delay
     try:
         proc=subprocess.run([str(binary),'--render',str(module),spec['cid']],input=data,
                             env=dict(os.environ, QQ_DADDY_RENDER_TRACE='1'),

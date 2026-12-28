@@ -319,6 +319,9 @@ def execute(q):
     from product_edition import current
     if not current.has_stems and isinstance(op,str) and op.startswith(('drums.','stems.')):
         raise ValueError('分轨功能仅在完整版中提供。 Stem separation is available in QQ Daddy Full.')
+    if op in ('mixdown.preflight','mixdown.verify'):
+        from mcp_mixdown import offline
+        return dict(version=VERSION, **offline(q))
     if isinstance(op, str) and op.startswith('instrument.live.'):
         from instrument_live import execute as live_instrument
         return dict(version=VERSION, **live_instrument(q))

@@ -17,6 +17,15 @@ target_include_directories(QQDaddyInstrument PRIVATE "${VST3_SDK_DIR}")
 target_link_libraries(QQDaddyInstrument PRIVATE sdk_hosting sdk_common base pluginterfaces)
 if(WIN32)
     target_sources(QQDaddyInstrument PRIVATE "${hosting}/module_win32.cpp")
+    # Dedicated opt-in observer. Zero editor code in the normal render worker.
+    add_executable(QQDaddyDisplay main.cpp "${hosting}/module_win32.cpp"
+        "${hosting}/plugprovider.cpp" "${VST3_SDK_DIR}/public.sdk/source/common/memorystream.cpp")
+    target_compile_features(QQDaddyDisplay PRIVATE cxx_std_17)
+    target_include_directories(QQDaddyDisplay PRIVATE "${VST3_SDK_DIR}")
+    target_compile_options(QQDaddyDisplay PRIVATE /utf-8)
+    target_compile_definitions(QQDaddyDisplay PRIVATE NOMINMAX UNICODE _UNICODE QQD_DISPLAY)
+    target_link_libraries(QQDaddyDisplay PRIVATE sdk_hosting sdk_common base pluginterfaces
+        shell32 user32 ole32 uuid shlwapi gdi32)
     target_compile_options(QQDaddyInstrument PRIVATE /utf-8)
     target_compile_definitions(QQDaddyInstrument PRIVATE NOMINMAX UNICODE _UNICODE)
     target_link_libraries(QQDaddyInstrument PRIVATE shell32 user32 ole32 uuid shlwapi)

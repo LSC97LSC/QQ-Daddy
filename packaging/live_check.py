@@ -16,7 +16,7 @@ def message(method, number=None, **params):
 
 
 HELLO = message("initialize", 1, protocolVersion="2025-06-18", capabilities={},
-                clientInfo={"name": "qq-daddy-live-check", "version": "1.5.6"})
+                clientInfo={"name": "qq-daddy-live-check", "version": "1.5.9"})
 READY = message("notifications/initialized")
 TOOLS = message("tools/list", 2)
 

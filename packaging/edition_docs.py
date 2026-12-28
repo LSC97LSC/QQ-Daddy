@@ -36,7 +36,7 @@ def user_manual(lite, product, version):
     if not lite:
         doc = doc.replace('{{model_rows}}', optional_downloads())
     doc = doc.replace('{{product}}', escape(product)).replace('{{version}}', escape(version))
-    for key in ('home', 'transfer', 'score', 'stems'):
+    for key in ('home', 'transfer', 'score', 'stems', 'effect-display'):
         if '{{' + key + '}}' not in doc:
             continue
         image = ('home-lite' if lite else 'home-full') if key == 'home' else key
@@ -126,10 +126,12 @@ def install_guide(kind, product, version):
     edition_folder = 'Lite版' if product == 'QQ Daddy Lite' else '完整版'
     zh_agent = (f'<h2>把 QQ Daddy 交给 Agent 使用</h2><p>打开下载资料中的「{edition_folder}」文件夹，'
                 f'将 {bundle} 整个拖进 Agent 对话框，再告诉它你想做什么。你只需拖这一个文件，解压和读取示例由 Agent 完成。</p>')
+    zh_agent += '<p>升级或新开对话后，请把对应版本的 ZIP 分别交给要使用它的 Agent，让它先核对版本。需要在 Windows 上查看效果器和试听 A/B，请读<a href="用户使用说明书.html#effect-display">效果器画面与试听</a>。</p>'
     zh_agent += '<h2>Ableton Live 首次连接</h2><p>第一次实时操作 Ableton Live，请先按任务配置。查看轨道或调音量时，把本体随附的「宿主扩展 → Ableton Live → AbletonMCP」复制到 Live 实际用户库下的 Remote Scripts，重开 Live，在控制表面选择 AbletonMCP（9877）。在 Live 里加载 VST3 或写 MIDI，可另装 <a href="https://producer-pal.org/installation/codex-cli">Producer Pal</a>（3350），需要 Max for Live。请让 Agent 读 ZIP 里的「01-Ableton Live 首次连接.md」逐步检查。离线读 .als 无需安装这两项。</p>'
     en_agent = (f'<h2>Use QQ Daddy with an agent</h2><p>In your {escape(product)} download folder, '
                 f'drag {bundle} into the chat and tell the agent what you want to do. '
                 'The agent can unpack the ZIP and read the example project.</p>')
+    en_agent += '<p>Give each new or existing chat the matching ZIP after an update. Ask the agent to verify the version. For Windows, see <a href="用户使用说明书.html#effect-display">Effect images and A/B audio</a>.</p>'
     en_agent += '<h2>Connecting to Ableton Live</h2><p>For live track inspection or volume changes, copy the bundled AbletonMCP folder into Remote Scripts in your actual Live User Library, restart Live and select AbletonMCP as a Control Surface (9877). For live VST3 loading and MIDI writing, install <a href="https://producer-pal.org/installation/codex-cli">Producer Pal</a> separately (3350, Max for Live required). Ask the agent to follow the Ableton Live guide in the ZIP. Offline .als reading needs neither extension.</p>'
     return ('<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             '<title>' + product + ' · 安装说明</title><style>body{max-width:780px;margin:32px auto;padding:0 22px;'

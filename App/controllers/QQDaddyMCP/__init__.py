@@ -1,4 +1,4 @@
-# QQ Daddy mixer adapter 1.5.6. Uses only the assigned controller ports.
+# QQ Daddy mixer adapter 1.5.9. Uses only the assigned controller ports.
 import json
 import time
 

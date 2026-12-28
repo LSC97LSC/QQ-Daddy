@@ -2,6 +2,8 @@
 
 当音乐人说“把全曲节拍线对上伴奏，人声不要动”，用这份流程。目标有两项。第一，工程节拍线跟随确认过的拍点。第二，已录音频事件在工程里仍从原来的秒数开始。两项分别验收。若用户要音频跟着新速度一起移动、拉伸人声、修音或重排 MIDI，先明确任务边界。
 
+**只有个别字抢拍、拖拍，或要修音时，先停在这里。** 转到 [07-Cubase AudioWarp 对轨与 VariAudio 修音.md](07-Cubase%20AudioWarp%20对轨与%20VariAudio%20修音.md)。整段偏移先核对事件起点。局部时间用 AudioWarp，音高用 VariAudio。`preserve_audio_absolute_seconds=true` 保护事件起点，`positions_verified=true` 只验证已检查的起点，无法证明片段内部时间、音高或实际回放正确。
+
 ## 第一次先在示例上跑通
 
 解压整个 ZIP，进入有 `cpr_tempo.py` 的目录。使用 Python 3.10 或更高版本。下列命令在 macOS 用 `python3`，Windows 可换成 `python`。只需能运行 QQ Daddy CLI 和写入工程所在目录。已有工程必须先保存，无需启动 Cubase、MCP、loopMIDI 或挂插件。

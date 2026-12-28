@@ -4,9 +4,9 @@
 [Setup]
 AppId={{DC99C152-B1ED-4A08-AAD6-90CCB5D761AE}
 AppName=QQ Daddy Resources
-AppVersion=1.5.6
+AppVersion=1.5.9
 AppPublisher=Qing Audio
-VersionInfoVersion=1.5.6.0
+VersionInfoVersion=1.5.9.0
 DefaultDirName={code:PreviousLocation}
 AppendDefaultDirName=no
 DisableDirPage=no
@@ -23,7 +23,7 @@ PrivilegesRequired=lowest
 PrivilegesRequired=admin
 #endif
 OutputDir={#Destination}
-OutputBaseFilename=QQ-Daddy-Resources-1.0.0-Installer-1.5.6-Windows-x64-Setup
+OutputBaseFilename=QQ-Daddy-Resources-1.0.0-Installer-1.5.9-Windows-x64-Setup
 Compression=lzma2/fast
 SolidCompression=no
 ArchiveExtraction=full

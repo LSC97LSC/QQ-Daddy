@@ -330,7 +330,7 @@ def call(host, tool_name, args):
 
 
 def response(host, request):
-    import mcp_render,mcp_instruments
+    import mcp_render,mcp_instruments,mcp_history,mcp_mixdown
     if not isinstance(request,dict) or request.get('jsonrpc')!='2.0' or not isinstance(request.get('method'),str):
         return {'jsonrpc':'2.0','id':None,'error':dict(code=-32600,message='Invalid Request')}
     if 'id' not in request:
@@ -343,12 +343,16 @@ def response(host, request):
         v=params.get('protocolVersion')
         result['result']=dict(protocolVersion=v if v in VERSIONS else '2025-06-18',capabilities={'tools':{}},
                               serverInfo=dict(name=host.lower(),version=current.version),
-                              instructions='Live '+host+' control. For independent audio previews start with render_sources. Read before write. Never retry a timed out write automatically.')
+                              instructions=mcp_history.START+(mcp_mixdown.START if host=='Cubase' else '')+'Live '+host+' control. For independent audio previews start with render_sources. Read before write. Never retry a timed out write automatically.')
     elif method=='ping':
         result['result']={}
     elif method=='tools/list':
-        result['result']=dict(tools=list(TOOLS.values())+list(mcp_render.TOOLS.values())+list(mcp_instruments.TOOLS.values()))
+        result['result']=dict(tools=list(TOOLS.values())+list(mcp_render.TOOLS.values())+list(mcp_instruments.TOOLS.values())+list(mcp_history.TOOLS.values())+(list(mcp_mixdown.TOOLS.values()) if host=='Cubase' else []))
     elif method=='tools/call':
+        if host=='Cubase' and isinstance(params.get('name'),str) and params['name'] in mcp_mixdown.TOOLS:
+            return mcp_mixdown.response(request)
+        if isinstance(params.get('name'),str) and params['name'] in mcp_history.TOOLS:
+            return mcp_history.response(request)
         if isinstance(params.get('name'),str) and params['name'] in mcp_render.TOOLS:
             return mcp_render.response(request)
         try:

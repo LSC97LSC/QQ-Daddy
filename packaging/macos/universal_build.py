@@ -53,7 +53,7 @@ def package(work):
         app=mac/'Setup'
         shutil.copyfile(main,app)
         app.chmod(0o755)
-        ver='1.5.6'
+        ver='1.5.9'
         info=dict(CFBundleIdentifier='com.qingaudio.qqdaddy.setup.'+mode,CFBundleName=title,
             CFBundleDisplayName=title,CFBundleExecutable='Setup',CFBundleIconFile='Setup',
             CFBundlePackageType='APPL',CFBundleShortVersionString=ver,CFBundleVersion=ver,QQInstallerRole=role,

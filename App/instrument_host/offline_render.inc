@@ -61,6 +61,11 @@ void renderOffline(FILE* pipe, const fs::path& modulePath, const std::string& ci
     }
     std::vector<float> audio(2*frames,0.f);
     if (!isSynth && !inspect) check(std::fread(audio.data(),sizeof(float),audio.size(),stdin)==audio.size(),"Incomplete audio");
+#ifdef QQD_DISPLAY
+    check(magic==0x31524451 && !isSynth && frames<=rate*10,"Expected a short effect preview");
+    auto at=take<uint32_t>(),settle=take<uint32_t>();
+    check(at>0 && at<frames && settle<=2000,"Invalid display timing");
+#endif
     std::string why;
     renderStage("module");
     auto host=owned(new HostApplication);
@@ -71,9 +76,16 @@ void renderOffline(FILE* pipe, const fs::path& modulePath, const std::string& ci
     PluginContextFactory::instance().setPluginContext(host);
     for (const auto& info:factory.classInfos()) {
         if (info.category()!=kVstAudioEffectClass || info.ID().toString()!=cid) continue;
+#ifdef QQD_DISPLAY
+        qdd::DisplayProvider provider(factory,info,true);
+#else
         PlugProvider provider(factory,info,true);
+#endif
         renderStage("initialize");
         check(provider.initialize(),"Failed to initialize VST3");
+#ifdef QQD_DISPLAY
+        if(cid=="ED57BD725C60467EA64DD2F400758B6F")provider.usePeerLink();
+#endif
         auto c=owned(provider.getComponent()); auto ctrl=owned(provider.getController());
         check(c && ctrl,"VST3 component/controller unavailable");
         FUnknownPtr<IAudioProcessor> proc(c.get());
@@ -165,9 +177,18 @@ void renderOffline(FILE* pipe, const fs::path& modulePath, const std::string& ci
         renderStage("activate");
         check(c->setActive(true)==kResultOk,"VST3 activation failed");
         proc->setProcessing(true);
+#ifdef QQD_DISPLAY
+        qdd::Editor editor;
+        editor.at=at;editor.settle=settle;
+#endif
         uint32_t delay=0;
         std::exception_ptr failure;
         try {
+#ifdef QQD_DISPLAY
+            renderStage("display attach");
+            editor.open(ctrl.get());
+            editor.capture(0,0);
+#endif
             for (auto& change:changes) {
                 bool matched=false;
                 for (int32 i=0;i<ctrl->getParameterCount();i++) {
@@ -177,8 +198,22 @@ void renderOffline(FILE* pipe, const fs::path& modulePath, const std::string& ci
                           utf8(pi.title,128)==change.name,"Parameter label changed or read-only");
                     matched=true; break;
                 }
+#ifdef QQD_DISPLAY
+                check(matched,"Unknown VST3 parameter");
+                auto rc=ctrl->setParamNormalized(change.id,change.value);
+                // A few controllers report false even after accepting the actual
+                // value. Limit this compatibility check to the tested class and
+                // require a matching independent readback before delivering.
+                if(rc!=kResultOk){
+                    std::fprintf(stderr,"controller rc=%d actual=%.9f expected=%.9f\n",
+                                 int(rc),ctrl->getParamNormalized(change.id),change.value);
+                    check(cid=="5653545A415A564F7A6F6E652050726F" && rc==kResultFalse,
+                          "VST3 parameter rejected");
+                }
+#else
                 check(matched && ctrl->setParamNormalized(change.id,change.value)==kResultOk,
                       "VST3 parameter not found or rejected");
+#endif
                 int32 index=0;
                 auto queue=parameters.addParameterData(change.id,index);
                 check(queue && queue->addPoint(0,change.value,index)==kResultOk,"Parameter queue failed");
@@ -195,7 +230,13 @@ void renderOffline(FILE* pipe, const fs::path& modulePath, const std::string& ci
             delay=proc->getLatencySamples();
             check(delay<=rate*5,"VST3 latency exceeds five seconds");
             // Keep the main thread available for sampler loading and controller messages.
+#ifdef QQD_DISPLAY
+            // This worker has no audio thread or device. Drive one offline batch per
+            // UI tick, outside process(), so wall-clock meters can advance.
+            {
+#else
             auto processing=std::async(std::launch::async,[&] {
+#endif
                 auto origin=std::chrono::steady_clock::now();
                 size_t next=0;
                 for(uint32_t pos=0;pos<frames+delay;pos+=size) {
@@ -233,7 +274,24 @@ void renderOffline(FILE* pipe, const fs::path& modulePath, const std::string& ci
                         for(int ch=0;ch<bus.numChannels;ch++) std::fill_n(bus.channelBuffers32[ch],count,0.f);
                     }
                     check(proc->process(block)==kResultOk,"Offline VST3 block failed");
+#ifdef QQD_DISPLAY
+                    for(int q=0;q<outParams.getParameterCount();++q){
+                        auto queue=outParams.getParameterData(q);
+                        int32 offset=0; ParamValue v=0;
+                        if(queue && queue->getPointCount()>0 &&
+                           queue->getPoint(queue->getPointCount()-1,offset,v)==kResultOk &&
+                           std::isfinite(v)) ctrl->setParamNormalized(queue->getParameterId(),v);
+                    }
+                    const uint32_t done=pos+count;
+                    if(done%(2*size)==0 || done>=frames+delay ||
+                        (pos<editor.at && done>=editor.at)) {
+                        auto until=origin+std::chrono::microseconds(1000000LL*done/rate);
+                        do {pump(1);}while(std::chrono::steady_clock::now()<until);
+                    }
+                    if(pos<editor.at && done>=editor.at)editor.capture(1,done);
+#else
                     if(isSynth) std::this_thread::sleep_until(origin+std::chrono::microseconds(1000000LL*(pos+count)/rate));
+#endif
                     parameters.clearQueue();
                     for(int j=0;j<count;j++) if(pos+j>=delay) {
                         for(int ch=0;ch<2;ch++) {
@@ -243,14 +301,32 @@ void renderOffline(FILE* pipe, const fs::path& modulePath, const std::string& ci
                         }
                     }
                 }
+#ifdef QQD_DISPLAY
+            }
+            editor.capture(2,frames+delay);
+            if(cid=="5653545A415A564F7A6F6E652050726F") {
+                for(const auto& edit:changes){
+                    double got=ctrl->getParamNormalized(edit.id);
+                    std::fprintf(stderr,"controller final=%.9f expected=%.9f\n",got,edit.value);
+                    check(std::isfinite(got) && std::abs(got-edit.value)<1.e-5,"Parameter readback mismatch");
+                }
+            }
+#else
             });
             while(processing.wait_for(std::chrono::milliseconds(3))!=std::future_status::ready) pump(4);
             processing.get();
+#endif
             check(proc->getLatencySamples()==delay,"VST3 latency changed during render");
         } catch(...) {
             failure=std::current_exception();
         }
+#ifdef QQD_DISPLAY
+        proc->setProcessing(false);
+        if(!failure){pump(editor.settle);editor.capture(3,frames+delay);}
+        c->setActive(false);
+#else
         proc->setProcessing(false); c->setActive(false);
+#endif
         block.unprepare();
 #ifdef _WIN32
         if (resetBank) {
@@ -266,6 +342,9 @@ void renderOffline(FILE* pipe, const fs::path& modulePath, const std::string& ci
         check(std::fwrite("QDR1",1,4,pipe)==4 && std::fwrite(&delay,4,1,pipe)==1 &&
               std::fwrite(audio.data(),sizeof(float),audio.size(),pipe)==audio.size() &&
               std::fflush(pipe)==0,"Output pipe unavailable");
+#ifdef QQD_DISPLAY
+        editor.send(pipe);
+#endif
         renderStage("unload");
         return;
     }

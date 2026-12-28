@@ -53,6 +53,18 @@ TOOLS={t['name']:t for t in [
          'to this preview only. Return metrics and handle valid for 180 seconds in this session. Release after use.',
          dict(**OPTIONS,start=number(0,864000),seconds=number(.05,30),preroll=number(0,10),
               changes=sequence(obj(EDIT,list(EDIT)),128)),[*SOURCE,'start','seconds'],True),
+    tool('render_display','For shared Qing Audio curves use plugin_history_list first. Windows only. Request native editor PNGs of one trusted offline VST3 insert '
+         'and the sound from that same in-memory render. Use render_chain first. No access to any live DAW. '
+         'Times relative to the requested audio. Optional region in client pixels. Stale or blank displays '
+         'are not measurements. Retry audio via render_segment if needed. Release the audio handle.',
+         dict(**OPTIONS,start=number(0,864000),seconds=number(.1,8),preroll=number(0,2),
+              changes=sequence(obj(EDIT,list(EDIT)),128),
+              slot=number(0,103,'integer'),cid=CID,at=number(0,8),stop_ms=number(0,2000,'integer'),
+              phases=sequence(dict(type='string',enum=['before','during','end','stopped']),4),
+              region=obj(dict(x=number(0,3839,'integer'),y=number(0,2159,'integer'),
+                              width=number(8,3840,'integer'),height=number(8,2160,'integer')),
+                         ['x','y','width','height'])),
+         [*SOURCE,'slot','cid','start','seconds'],True),
     tool('listen_render','Return up to 4 seconds from a RAM handle as PCM16 WAV, offset in seconds. '
          'release=true also discards the entire clip after encoding. No sound device.',
          dict(handle=HANDLE,offset=number(0,30),seconds=number(.05,4),release=dict(type='boolean')),['handle'],True),
@@ -201,6 +213,17 @@ def execute(name,a):
     start=round(a['start']*RATE)
     n=round(a['seconds']*RATE)
     pre=min(start,round(a.get('preroll',1)*RATE))
+    observer=None
+    if name=='render_display':
+        need(sys.platform=='win32','Native display observation is only available on Windows')
+        target=slots.get(a['slot'])
+        need(target and target['cid']==a['cid'].upper(),'Repeat render_chain and check slot and CID')
+        phases=a.get('phases',['during'])
+        need(phases and len(set(phases))==len(phases),'Choose distinct phases')
+        at=round(a.get('at',a['seconds']/2)*RATE)
+        need(0<at<n,'Choose a capture time strictly inside this preview')
+        observer=dict(phases=phases,region=a.get('region'),at_frame=pre+at,preroll_frames=pre,
+                      stop_ms=a.get('stop_ms',400))
     first=start-pre
     audio,notes,bpm,warnings=oa.material(path,track,first,n+pre,RATE)
     need(oa.fingerprint(path)==digest,'Source changed while reading')
@@ -209,7 +232,18 @@ def execute(name,a):
     media=hashlib.sha256(memoryview(audio).cast('B')).hexdigest()
     for stage,report in zip(specs,chain):
         edits=list(changes.get(stage['slot'],{}).values())
-        audio,delay=oa.execute_stage(stage,audio,notes,RATE,n+pre,first/RATE,bpm,edits)
+        if observer is not None and stage is target:
+            audio,delay=oa.execute_stage(stage,audio,notes,RATE,n+pre,first/RATE,bpm,edits,observer=observer)
+            result=observer['result']
+            meta['display']=dict(result,scope='isolated_offline_reproduction',live_host=False,
+                slot=stage['slot'],cid=stage['cid'],preset_sha256=report['preset_sha256'],
+                clock='input frames including preroll and latency flush, relative_seconds from preview start',
+                channel='stereo main bus',same_instance_audio=not result['audio_fallback'],
+                audition='Audio handle contains the resulting chain. Image shows only the selected insert.')
+            if result['status']!='captured' or result.get('during_to_end')!='pixels_changed':
+                warnings.append('Display unavailable, partial or refresh unverified. Do not infer silence or zero.')
+        else:
+            audio,delay=oa.execute_stage(stage,audio,notes,RATE,n+pre,first/RATE,bpm,edits)
         report.update(compensated_latency=delay,requested_changes=edits,
                       processing='paced_in_memory' if stage['slot']==-1 else 'offline')
     buf=audio[pre:].copy()
@@ -218,7 +252,7 @@ def execute(name,a):
     meta.update(start=start/RATE,seconds=n/RATE,preroll=pre/RATE,rate=RATE,channels=2,frames=n,
                 metrics=level,warnings=warnings)
     meta.update(retain(buf,(str(path),digest,track['track_id'],start,n,pre,media)))
-    return meta,[]
+    return meta,observer['images'] if observer is not None else []
 
 
 def response(request):

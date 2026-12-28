@@ -6,17 +6,25 @@
 
 ### 先选最短路径
 
-**全曲对拍，保持人声不动**　先读 [06-Cubase 全曲对拍.md](06-Cubase%20全曲对拍.md)。在解压目录运行 `python3 cpr_tempo.py inspect "TempoDemo.cpr"`（Windows 可用 python），再依次分析伴奏、核对锚点、另存、回读。示例有 4 个音频事件，3 个按拍定位、1 个按秒定位。真实工程要换成自己的速度图。脚本也为 1.5.4 和 1.5.5 CLI 提供兼容路径。分开汇报音频位置、节拍线和宿主回放的验收情况。
+**先按用户要的结果选一行。** 解压整个 ZIP，进入解压目录。下列 Python 命令要求 Python 3.10+，Windows 用 `python`，macOS 通常用 `python3`。CLI 是本机的命令行程序，能直接处理已保存的工程。普通离线任务不用先配 MCP 或 MIDI 端口。只收到 ZIP、还没有具体任务时，先说明能做什么，等用户指定目标。
 
-**已有 CPR / NPR 从这里开始。** 解压整个 ZIP，在解压目录用 Python 3.10+ 运行 `python saved_cpr.py "已有工程.cpr" --out "盘点01"`。这是只读盘点，输出目录须为新目录。先读 [04-已有工程离线操作.md](04-已有工程离线操作.md)。按 ID 查轨道、总线和有效片段，再选 8 秒试听，核对已有插件和可写字段，另存副本并回读。推子前试听无法证明编组后的声音。现有插槽的任意新增和移位只能先列方案。遇到缺失字段，报告轨道 ID、阶段和缺口。
+| 用户想做什么 | 先做这一步 | 做到哪一步才算有结果 |
+|---|---|---|
+| 从零写 CPR、NPR、Logic 或 FL 工程 | 看下方“从零创建工程”。新建 CPR 的例子是 `python create_and_verify.py score.json "Demo.cpr"`，其他格式直接选对应命令 | 对照音符、速度和 `verified`，报告新文件路径 |
+| 查看或修改已有 CPR / NPR | 按 [04-已有工程离线操作.md](04-已有工程离线操作.md) 运行 `python saved_cpr.py "已有工程.cpr" --out "盘点01"`，把工程名换成实际路径，输出目录用新名字 | 先查轨道和事件 ID、缺口和可写字段。要改时另存副本，再读同一对象 |
+| 全曲对拍，让拍线跟着录音走 | 看 [06-Cubase 全曲对拍.md](06-Cubase%20全曲对拍.md)，先用 `python cpr_tempo.py inspect "TempoDemo.cpr"` | 例子有 4 个事件，3 个按拍、1 个按秒。真实工程单独核准速度图，分开查拍线、音频起点和回放 |
+| 整段偏移、某字抢拍或拖拍、音不准 | 看 [07-Cubase AudioWarp 对轨与 VariAudio 修音.md](07-Cubase%20AudioWarp%20对轨与%20VariAudio%20修音.md)。先定位实际发声的那一遍。整段查起点，局部对轨看第 2 节 AudioWarp，修音看第 3 节 VariAudio | 有配套 CLI 就能离线盘点。原生节点和音段需在 Cubase 副本中核实与编辑。不可用改拍速代替。无宿主权限就交付定位和待验步骤 |
+| 加载音源、改参数或试听效果 | 看 [03-Cubase 离线音源与效果器.md](03-Cubase%20离线音源与效果器.md)，先用 `python check_instrument.py "工程绝对路径.cpr"` 列出实例，默认不加载音源 | 再选轨验音。遇到模板不兼容、缺库、无信号或进程报错，按该篇分步排查 |
+| 创建 Cubase 14 原生鼓机轨 | 看 [05-Cubase 14 Drum Machine.md](05-Cubase%2014%20Drum%20Machine.md)。Windows 用 `python drum_machine14.py demo --out DrumDemo` 试合成采样 | 包内实验脚本可用 WAV 和 MIDI 新建独立 CPR。勿给 `create_project` 编造 `drum` 类型 |
+| 按当前混音导出 Cubase 总线、二次缩混 | 读 [10-Cubase 二次缩混与验收.md](10-Cubase%20二次缩混与验收.md)。先跑 `cubase_mixdown.py --cli "<CLI路径>" demo`，再预检，去 Cubase 前台单次导出 | 核实左右定位、指定总线、文件解码和实际试听。不要启动旧队列，单轨试听不能代替总混 |
+| 读插件护士、单段超级压缩、DB-5035、QQ Host 的现场或冻结历史 | 看 [09-直接读取插件历史曲线.md](09-直接读取插件历史曲线.md)。用 plugin_history_list 核对已共享实例，再读已有数据。不要先截图或重播 | 报告来源、实例、时间、单位和有效范围。分开说明冻结、重算和实际播放结果 |
+| 查看压缩器、限制器或 EQ 的动态画面，同时听变化 | 看 [08-效果器原生界面与试听.md](08-效果器原生界面与试听.md)。Windows 用离线 MCP 的 `render_sources` → `render_chain` → `render_display` | 只读隔离实例。用 `listen_render` 对照声音，完成后 `release_render`。不能代表现场实例或停播历史 |
+| 迁徙工程或交给 Pro Tools | 看主指南的“转换保存的工程”。涉及 AAF、PTX 再看 [02-Pro Tools AAF.md](02-Pro%20Tools%20AAF.md) | 先读源格式与警告，再检查目标工程、媒体和待验项 |
+| 用户明确要改正在运行的宿主 | 再试实时 MCP，先核对宿主、当前工程和轨道。Ableton Live 的首次安装见 [01-Ableton Live 首次连接.md](01-Ableton%20Live%20首次连接.md) | 写后回读。隔离试听、文件回读和宿主实际回放分开报告。连接失败时还可以处理已保存的文件 |
 
-**Windows 单独提供了离线 CLI 时**　若安装版号与指南不一致，先查看用户提供的本版 ZIP 旁有没有 `Windows 离线 CLI` 文件夹。确认程序来源后，把 `--cli "该文件夹里 QQ Daddy CLI.exe 的完整路径"` 加在下面的 Python 脚本命令末尾。也可以只为本次进程设置 `QQ_DADDY_CLI`。请保持 EXE 与同目录的 `_internal` 配套。
+**遇到障碍先看这里。** 有 ZIP 但无法在本机执行时，准备请求与操作步骤，列明哪一步没做。找不到 CLI 或版本不匹配时，核对 `Agent接口索引.json` 的 `product` 和 `version`。Windows 可检查 ZIP 旁的同版“Windows 离线 CLI”文件夹。确认来源后，在调用 CLI 的示例脚本命令末尾加 `--cli "QQ Daddy CLI.exe 的绝对路径"`，保留同目录 `_internal`。也可在当前进程设置 `QQ_DADDY_CLI`。macOS 的入口见下方。只做 Logic 时可直接用随包工具。
 
-**要做 Cubase 14 原生鼓机轨？** 先读 [05-Cubase 14 Drum Machine.md](05-Cubase%2014%20Drum%20Machine.md)。Windows 解压后运行 `python drum_machine14.py demo --out DrumDemo`，可用合成采样练习。脚本也能接收自己的 WAV 和 MIDI。它只新建独立 CPR，属于 ZIP 内的实验工具。不要给 `create_project` 编造 `drum` 类型，也不要把备用试听说成宿主回放。
-
-- **从零写 CPR**　用下面的 `create_and_verify.py`。现有工程先 `summary` 和 `query`，绑定原文件指纹，用 `apply` 另存，重新查询。新建与修改都要返回实际路径和回读结果。
-- **需要带音色或处理插件**　先读 [03-Cubase 离线音源与效果器.md](03-Cubase%20离线音源与效果器.md)。先用 `python check_instrument.py "工程绝对路径.cpr"` 列出已存实例，再选轨验音。脚本默认不加载音源。模板不兼容、缺库、无信号和隔离进程报错有不同的处理办法。
-- **用户明确要操作正在运行的宿主**　再尝试实验性的实时 MCP，先确认宿主、当前工程和目标轨道。MCP 也包装了一些隔离试听工具，调用这些离线工具不需要宿主联机。实时连接不通时，已经保存的文件仍可独立处理。离线副本不含未保存的改动，也不会改动眼前的窗口。
+**默认保护原件。** 先读后写，另存到未占用的路径。读不到字段先报告任务、对象 ID、出错步骤和原文。离线副本不含宿主尚未保存的改动。推子前试听无法证明编组后的声音，已有插槽任意新增和移位只能先列方案。
 
 ### 从零创建工程，先看这里
 
@@ -74,6 +82,7 @@ QQ Daddy 1.4.66 起，完整版和 Lite 都能在 FL Studio 关闭时生成原�
 |---|---|---|
 | “把我的 Logic 工程改一下” | 先看「编辑 Logic Pro 工程」。已有 .logicx 用 `project_query` 读取，另存修改。Mac 可直接用 ZIP 内的 `QQ Daddy Logic.pyz` | 确认音符和目标轨，再用 Logic 验收副本。无需打开 Cubase |
 | “从零写一个有旋律的 Cubase 工程” | CLI 的 `create_project`，参考 `request.json`。目标扩展名用 .cpr 或 .npr。普通 MIDI 不需要音源，指定音色可使用已保存的乐器模板 | 用 `query` 读回轨名、音高、起止和力度 |
+| “人声没对齐，帮我对轨或修音” | 先分清拍线、整段位置、局部时间和音高。按 [07-Cubase AudioWarp 对轨与 VariAudio 修音.md](07-Cubase%20AudioWarp%20对轨与%20VariAudio%20修音.md) 查哪一遍在响 | 离线盘点后，原生 Free Warp 和 VariAudio 需要宿主操作或已单独验证的工具。只查到起点不能证明内部编辑成功 |
 | “看一下已保存的工程，改拍速、音符、CC 或音量自动化” | CLI 的 `summary`、`query`、`apply`、`set_tempo_map`。也可用 MCP 的 `project_formats`、`project_query`、`project_apply_copy` | 只改可写字段，保存到新路径。回读改动和需要保留的内容 |
 | “迁徙工程、把录音转成 MIDI，或核对 ARA 卷帘” | CLI 的 `transfer`、`transcribe`。独立 .qqscore 用 `score.read`、`score.edit`。ARA 按目标事件核对，详见「在 Cubase 事件中验收 QQ Daddy 谱面」 | 检查转换报告、源事件、谱面修订和导出结果。音频识别需要安装相应资源 |
 | “看看保存的 Kontakt 用了什么音色，改公开旋钮” | CLI 的 `instrument.list` → `instrument.parameters` → `instrument.set`。用实际实例返回的 track_id、cid 和参数编号 | 回读新文件里的同一实例。不猜音色名称或私有面板参数 |
@@ -201,6 +210,8 @@ ACEP → DAWproject 的淡化有两种交付方式。先询问或依据任务判
 
 ### 例子一　将一枚音符升高半音
 
+下面的 /Users/me/Music 是示例目录。请换成用户实际路径，输出用未占用的新文件名。
+
 1. 先用 `{"op":"summary","source":"/Users/me/Music/Song.logicx"}`。检查 counts 和 warnings。source_sha256 对应包内的主 ProjectData。看到缺轨提示时，不能把没读到的内容说成不存在。
 2. 调用下方查询。kind 可用 track、region、note、audio_region、tempo。可用 limit 和 offset 分页。track 填回读的轨名或 track_id，重名时用 ID。每个四分音符为 960 tick，start_tick 从工程起点算起，第一拍是 0。第 2 小节第 1 拍在 4/4 拍时是 3840。
 
@@ -263,7 +274,7 @@ ACEP → DAWproject 的淡化有两种交付方式。先询问或依据任务判
         }
     }
     if (!$qq) { throw "找不到 $expectedEdition 的 CLI，请核对实际安装或便携目录。" }
-    $base = if (Test-Path -LiteralPath 'D:\Codex\Outputs') { 'D:\Codex\Outputs' } else { [Environment]::GetFolderPath('MyDocuments') }
+    $base = [Environment]::GetFolderPath('MyDocuments')  # 若用户指定了输出文件夹，改用该目录的绝对路径
     $folder = Join-Path $base ('QQ Daddy MIDI ' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
     $null = New-Item -ItemType Directory -Path $folder
     $project = Join-Path $folder 'Melody.cpr'
@@ -516,7 +527,7 @@ def change_automation_point(project, track, lane_id, point_id, normalized_value,
 - **标记、和弦和编排。** 阅读 `summary.counts` 后按实际存在的 `kind` 查询。例如标记用 `marker`，和弦与音阶用 `chord`、`scale`。先从记录读取名称、ID、位置、长度和可写字段。有些和声记录只解出位置和载荷摘要；不能从摘要推断完整和弦名称。查询已有编排事件和重排轨道是两个操作。
 - **区分普通 MIDI、音频和 ARA。** 音频块的素材起点与其摆在工程时间线上的起点是两项数据。普通 MIDI Part 用 `query(kind="note")`，已保存到 QQ Daddy ARA 的修订需定位到对应音频事件和谱面，再按后文读取。不能用旧的 MIDI 导出去代替该事件当前的编辑结果。
 - **效果链和出声。** 已保存乐器可离线试听，支持的串联效果可隔离渲染。核实当前宿主的真实混音、总线和未保存状态，才需要宿主产生信号并在对应监听点取音。后文列有 QQ Daddy、QQ Host 与 QQ ChainScope 的接口和取点位置。
-- **对未覆盖的功能如实报告。** 工程里能看到某个对象，不等于发布版能任意重写它。1.4.58 的这套 CLI 没有任意创建插件自动化 lane、任意重接乐器多输出或通用离线编辑 Cubase VariAudio 分段的命令。只给出了状态摘要、缺少目标映射、校验报错时，交付只读结果和具体限制，不把工具外的手工操作写成产品能力。
+- **对未覆盖的功能如实报告。** 工程里能看到某个对象，不等于发布版能任意重写它。涉及插件自动化或乐器多输出时，先核对当前版本已列出的写入范围。原生伸缩和修音见 [07-Cubase AudioWarp 对轨与 VariAudio 修音.md](07-Cubase%20AudioWarp%20对轨与%20VariAudio%20修音.md)。只给出了状态摘要、缺少目标映射、校验报错时，交付只读结果和具体限制，不把工具外的手工操作写成产品能力。
 
 **交付回执示例。** “已读取你的已保存工程。轨道〈名称〉，目标〈音符／参数／lane 与位置〉，原值〈原值及单位〉，按要求写入〈新值及单位〉。新副本〈完整路径〉，独立回读〈结果〉。待你试听〈仅限尚需确认项〉。” 如果只查没改，就列来源、轨道和读数。速度、音色、力度和混音的目标值由本次委托提供。
 
@@ -921,7 +932,7 @@ with subprocess.Popen([str(exe), "--daw-mcp"], stdin=subprocess.PIPE,
 - Cubase 与 Nuendo 14 使用 MIDI Remote 和双向专用端口。Windows 可复用 loopMIDI，macOS 可用 IAC。它只传命令和回执，音频由监听插件传递。14 实测能操作已有插件，未能实时往空插槽加载任意插件。15.0.20 起按 plugin_manager 实际回执提供实验性 list_slot_plugins 与 load_slot_plugin，目标限于空槽。仅有 accepted 时不可报告成功。15 和 16 尚未真机验收。
 - 新建 CPR 或 NPR 时，CLI 的 create_project 可用已保存的 template_project 与 template_track 载入兼容音源状态。音频轨或只有一个输出且插槽为空的音源模板轨可加 `"inserts":[{"name":"QQ Daddy","cid":"ABCDEF019182FAEB516E676151646164"}]`，效果器还可填绝对 preset 路径指向同 CID 的 .vstpreset。只使用已安装、经用户同意的可信插件。保存后校验文件不能代替宿主载入。不能把这一步称为给正在运行的 14 工程动态插入插件。
 - Bitwig Studio 与 Ableton Live 用各自的本机扩展，详见随附连接说明。无需另开 Node、Python、loopMIDI。可试读宿主、轨道、音量、静音、独奏和 read_device_controls，写入只开放通道 volume。设备参数只读，Bitwig 仅返回当前远程控制页。FL Studio 试用脚本只映射混音器音量。三者通过模拟协议测试，均待对应 DAW 实机验证。请使用独立测试工程，关闭录音和自动化写入。
-- 逐音、CC 和事件编辑保留原有离线方式。VariAudio、AudioWarp 及插件未公开的私有控件仍无已验证的实时控制。支持 DAWproject 交换文件的产品不能一概列为已实时接入。
+- 逐音、CC 和事件编辑保留原有离线方式。VariAudio、AudioWarp 及插件未公开的私有控件仍无已验证的实时控制。要处理局部时间或音高，按 [07-Cubase AudioWarp 对轨与 VariAudio 修音.md](07-Cubase%20AudioWarp%20对轨与%20VariAudio%20修音.md) 先定位事件，再按权限选择宿主操作或交接。支持 DAWproject 交换文件的产品不能一概列为已实时接入。
 
 ## 实时 MIDI 的连接、回执与登录
 

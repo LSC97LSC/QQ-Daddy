@@ -175,6 +175,43 @@ def tempo_example(index):
     return files
 
 
+CUBASE_EDITS = '07-Cubase AudioWarp 对轨与 VariAudio 修音.md'
+
+
+def cubase_edits_guide(index):
+    """Document a workflow, never advertise custom CPR edits as callable tools."""
+    index['cubase_audio_edits'] = dict(
+        guide=CUBASE_EDITS, guide_revision='2026-12-18',
+        first_step='read_saved_events', inventory=index['saved_project_workflow']['guide'],
+        exercise=dict(command='python saved_cpr.py "TempoDemo.cpr" --out "Check01"',
+                      requires='Python 3.10+ and matching QQ Daddy CLI', report='Check01/inventory-*.json',
+                      track='Pulses', occurrence=2, expected_event_id='t3/e1', expected_start_tick=4980,
+                      verifies='event identity only'),
+        routes=dict(tempo_grid=index['tempo_alignment']['guide'], uniform_offset='check event start',
+                    local_timing='Cubase Sample Editor / AudioWarp / Free Warp',
+                    pitch='Cubase Sample Editor / VariAudio / Edit VariAudio'),
+        native_warp_and_pitch=dict(public_cli_writer=False, live_mcp='not_verified',
+                                   custom_scripts_included=False, host_reference='Cubase Pro 14',
+                                   fallback='Report target, proposed change and unverified steps.'),
+        positions_verified_scope='checked event starts only',
+        verify_separately=['saved file readback', 'Cubase save and reopen', 'matched audio A/B'])
+    return {CUBASE_EDITS: (HERE.parent/'Manuals'/CUBASE_EDITS).read_bytes()}
+
+
+def check_cubase_links(entries, index):
+    topic = index['cubase_audio_edits']['guide']
+    link = '(' + topic.replace(' ', '%20') + ')'
+    for page in ('00-先读我.md', AGENT_GUIDE_FILENAME, index['saved_project_workflow']['guide'],
+                 index['tempo_alignment']['guide']):
+        if link not in entries[page].decode('utf8'):
+            raise ValueError(f'{page} must link to {topic}')
+    text = entries[topic].decode('utf8')
+    for term in (index['cubase_audio_edits']['exercise']['command'], 'Free Warp', 'Edit VariAudio',
+                 'positions_verified', 'SrpS', 'ErpS'):
+        if term not in text:
+            raise ValueError(f'Missing Cubase exercise or verification note: {term}')
+
+
 def build(cli, lite):
     edition = LITE if lite else FULL
     kit = HERE / "agent-kits" / ("lite" if lite else "full") / AGENT_BUNDLE_FILENAME
@@ -228,10 +265,42 @@ def build(cli, lite):
         qq_daddy=dict(script='AbletonMCP',port=9877,verify=['host_status','list_channels']),
         producer_pal=dict(separate=True,url='http://localhost:3350/mcp',
             verify=['tools/list','ppal-connect','ppal-read-live-set'],install='https://producer-pal.org/installation/codex-cli'))
+    mix_guide='10-Cubase 二次缩混与验收.md'
+    mix_tools=[t['name'] for t in index['mcp']['tools'] if t['name'].startswith('cubase_mixdown_')]
+    if len(mix_tools)!=5 or mix_guide not in guide:
+        raise ValueError('Missing mixdown tools or guide')
+    index['cubase_mixdown']=dict(guide=mix_guide,script='cubase_mixdown.py',tools=mix_tools,
+        cli=['mixdown.preflight','mixdown.verify'],first='cubase_mixdown_preflight',
+        demo='python cubase_mixdown.py --cli "<CLI>" demo',
+        native_export='Cubase foreground only. Operator mode does not click. Optional Windows 14 button adapter simulated only.',
+        cancel_scope='local tracking only',offline_mix_bus=False,
+        evidence='Synthetic projects, WAV and MP3 checks. Confirm the actual mix and listen in the DAW.')
+    history_guide='09-直接读取插件历史曲线.md'
+    history_tools=[t['name'] for t in index['mcp']['tools'] if t['name'].startswith('plugin_history_')]
+    if len(history_tools)!=9 or history_guide not in guide:
+        raise ValueError('Missing native plugin history tools or guide')
+    index['plugin_history']=dict(guide=history_guide, tools=history_tools, first='plugin_history_list',
+        providers=['chainscope','super','db5035','bridge','live'],
+        example=dict(name='plugin_history_read',arguments=dict(provider='super',instance='<full instance ID>',from_ago=0,to_ago=2)),
+        evidence='Windows isolated ChainScope, single-band Super Compression and DB-5035. Host rack simulated.',
+        rules='Prefer shared data. Check identity. Never replay automatically or substitute offline screenshots for actual history.')
+    display_guide='08-效果器原生界面与试听.md'
+    if 'render_display' not in {t['name'] for t in index['mcp']['tools']} or display_guide not in guide:
+        raise ValueError('Missing Windows display tool or matching guide')
+    index['effect_display']=dict(guide=display_guide, script='display_preview.py', platform='Windows', live_host=False,
+        workflow=['render_sources','render_chain','render_display','listen_render','release_render'],
+        optional=['render_parameters','compare_renders'], requires='matching Windows CLI + trusted local stereo VST3',
+        limits='0.1-8 s, up to 2 s preroll. Pixel differences alone are not a measurement.',
+        invalid='Check display.status, audio_fallback, same_instance_audio and per-frame validity.')
     aaf_guide='## Pro Tools 12.5 '+guide.split('## Pro Tools 12.5 ',1)[1].split('\n## ',1)[0]
     start = guide.index('### 先选最短路径')
     end = guide.index('### 第一次操作 Ableton Live', start)
-    extras = {**drum_machine_example(index), **tempo_example(index),
+    extras = {mix_guide: (HERE.parent/'Manuals'/mix_guide).read_bytes(),
+              'cubase_mixdown.py': (HERE/'cubase_mixdown.py').read_bytes(),
+              history_guide: (HERE.parent/'Manuals'/history_guide).read_bytes(),
+              'display_preview.py': (HERE/'display_preview.py').read_bytes(),
+              display_guide: (HERE.parent/'Manuals'/display_guide).read_bytes(),
+              **drum_machine_example(index), **tempo_example(index), **cubase_edits_guide(index),
               troubleshooting: (HERE.parent/'Manuals'/troubleshooting).read_bytes(),
               existing: (HERE.parent/'Manuals'/existing).read_bytes(),
               **{name: (HERE/name).read_bytes() for name in ('saved_cpr.py','preview_cpr.py','routing_lab.py')},
@@ -240,14 +309,14 @@ def build(cli, lite):
               'live_check.py': (HERE/'live_check.py').read_bytes(),
               'audition_instrument.py': (HERE/'audition_instrument.py').read_bytes(),
               '00-先读我.md': ('# ' + edition.name + ' ' + edition.version + ' · 开始使用\n\n' +
-              '这份 ZIP 供 Agent 用 QQ Daddy 后台离线创建、修改和验收工程。默认用 CLI，实时 MCP 仅供试用。\n\n' +
+              '这份 ZIP 帮你把音乐人的要求变成能交付、能复查的工程。默认用 QQ Daddy 离线 CLI，实时 MCP 仅供试用。下表列出每种任务的第一步和验收方法。\n\n' +
               guide[start:end] + '## 其他任务\n\n' +
               '要把 ACE 交给 Pro Tools 或从 Pro Tools 转出音频，请读《02-Pro Tools AAF.md》。用 ptx_inspect 检查原生 PTX 音频剪辑和缺失素材。可从含音频的工程新建 PTX，交付 Project.ptx 和 Audio Files。Pro Tools 12.5 打开待验，ACEP / WAV 也可生成 AAF 备用。\n\n'
               '## 要操作正在运行的 Ableton Live？\n\n先读 [01-Ableton Live 首次连接.md](01-Ableton%20Live%20首次连接.md)。'
               '请主动告诉音乐人需要自行安装和启用的组件。用 QQ Daddy 查看轨道或调音量要先启用 AbletonMCP（9877）。'
               '在 Live 里加载 VST3、写入 MIDI 可另装 Producer Pal（3350），需要 Max for Live。两条连接分别查验。'
               '可运行 live_check.py 做只读检查。离线读取 .als 不需要安装这两项。\n' +
-              '\n其他任务及完整接口说明请读《' + AGENT_GUIDE_FILENAME + '》。\n').encode('utf8'),
+              '\n其他任务及完整接口说明请读 [' + AGENT_GUIDE_FILENAME + '](' + AGENT_GUIDE_FILENAME.replace(' ', '%20') + ')。\n').encode('utf8'),
               'create_and_verify.py': (HERE/'create_and_verify.py').read_bytes(),
               'score.json': (HERE/'score.json').read_bytes()}
     import tempfile
@@ -273,9 +342,15 @@ def build(cli, lite):
                INDEX: json.dumps(index, ensure_ascii=False, indent=2).encode("utf8"),
                **keep, SAMPLE: fixture(), LOGIC_APP: portable, LOGIC_CREATE: logic_example(),
                LOGIC_LICENSE: (HERE.parent/'App'/LOGIC_LICENSE).read_bytes()}
+    check_cubase_links(entries, index)
+    for page in ('00-先读我.md', AGENT_GUIDE_FILENAME, existing):
+        if '('+mix_guide.replace(' ','%20')+')' not in entries[page].decode('utf8'):
+            raise ValueError('Missing mixdown link in '+page)
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as archive:
-        for name, raw in entries.items():
+        # Some clients read archives sequentially. Put the task chooser ahead of demos.
+        for name in ['00-先读我.md', *(key for key in entries if key != '00-先读我.md')]:
+            raw = entries[name]
             item = zipfile.ZipInfo(name)
             item.compress_type = zipfile.ZIP_DEFLATED
             archive.writestr(item, raw)

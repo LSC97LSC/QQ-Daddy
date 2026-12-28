@@ -1,4 +1,10 @@
-# QQ Daddy 1.5.6 · Windows DAW MCP 联调包
+# QQ Daddy 1.5.9 · Windows DAW MCP 联调包
+
+在 Cubase 里交付完整混音时，先用 QQ Daddy 核对工程、左右定位器和输出文件。到“文件 → 导出 → 音频缩混”选择单个输出总线和定位器。看到“开始导出队列”请先收起队列，确认按钮为“导出音频”再继续。导出结束后可以检查 WAV 或 MP3 的时长、声道、峰值与文件完整性。单轨试听无法确认整首混音。
+
+Agent ZIP · 10 · `cubase_mixdown.py` · `mixdown.preflight` / `mixdown.verify` · `cubase_mixdown_preflight`
+
+从已共享的插件实例读取原生数据时，先用 plugin_history_list 核对目标。插件护士 B/C/D 和单段超级压缩可以直接读取曲线。DB-5035 读取已采集的块峰值与衰减。QQ Host 需核对当前机架绑定。历史重算后要重播同一段才能确认声音。两版 Agent ZIP 均附第 09 篇。
 
 ### Pro Tools 12.5 · 离线 PTX 试读与音频 AAF
 
@@ -39,6 +45,15 @@ ACEP 或 WAV 可生成内嵌 AAF。反向可直接读取 Pro Tools 12 的 PTX �
 Cubase 14.0.41、Nuendo 14.0.40 已在独立测试工程完成音源和效果器参数回读、恢复和音频回传。15、16 仍需实机验收。Bitwig、Live、FL Studio 目前完成协议模拟测试。Bitwig 与 Live 首次连接只试查轨道和设备，在测试副本中确认通道、录音状态和自动化写入关闭，再尝试音量。两者直接与扩展通信，QQ Daddy 只接入当前列明的命令，无需额外运行 Python 或 Node 服务。不提供所有上游工具的透传。
 
 本机端口只供受信任的程序使用。扩展启用时，同一台电脑上的其他程序也可能访问它。停止使用时可禁用相应扩展。不要把端口映射到局域网或互联网。MCP 返回的音频或工程信息会进入所选 Agent 的上下文，遵循客户端的数据处理设置。
+
+## 查看效果器画面并试听 A/B（Windows）
+
+先把与当前安装匹配的「请把这个喂给agent.zip」交给 Agent。更新版本或更换对话时重新提供。普通工程读写优先用离线 CLI。独立取图使用本地 MCP 服务，不必打开 DAW、配置虚拟 MIDI 端口或加载监听插件。
+
+1. 读取 ZIP 第 08 篇。用 render_sources、render_chain 选择已保存 CPR / NPR 的可还原插入，或给 WAV、AIFF、FLAC 添加已授权的立体声 VST3。按槽位和 CID 核实身份。
+2. 用 render_display 在独立实例渲染 0.1 到 8 秒，先看全图，再按客户区像素选择区域。对比参数变化时，两次请求保持相同素材、起点、长度和预卷。比较相同处理时刻，区分调参前、处理中、结尾和停止后的图。
+3. 先核对每帧有效性、刷新状态及 same_instance_audio。若 audio_fallback 为真，普通渲染得到的音频需单独说明。听取和比较用 listen_render、compare_renders，完成后 release_render。需要保存图片和声音时可用 ZIP 中的 display_preview.py。
+4. 图片来自离线实例。未保存的改动、实时宿主和过去的冻结历史无法由此取回。参数和专用测量数据优先，静止、过期或空白图都不能当作零值。
 
 ## 不播放工程，先在内存里试听一个片段
 

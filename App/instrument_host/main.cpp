@@ -244,6 +244,9 @@ static void run(const fs::path& dir, const fs::path& modulePath, const std::stri
     throw std::runtime_error("The VST3 module does not contain the preset class ID");
 }
 
+#ifdef QQD_DISPLAY
+#include "display_win.inc"
+#endif
 #include "offline_render.inc"
 
 #ifdef _WIN32
@@ -251,6 +254,12 @@ int wmain(int argc, wchar_t** argv) {
 #else
 int main(int argc, char** argv) {
 #endif
+#ifdef QQD_DISPLAY
+    if (argc==4 && !wcscmp(argv[1],L"--display")) return qdd::launch(argv[2],argv[3]);
+    if (argc!=5 || wcscmp(argv[1],L"--private") || !qdd::privateDesktop(argv[4])) return 26;
+    SetProcessDPIAware();
+    return pipeRender(fs::path(argv[2]),fs::path(argv[3]).u8string());
+#else
     if (argc != 4) return 2;
     fs::path dir(argv[1]);
     if (dir=="--render") return pipeRender(fs::path(argv[2]),fs::path(argv[3]).u8string());
@@ -270,5 +279,5 @@ int main(int argc, char** argv) {
     if (SUCCEEDED(hr)) CoUninitialize();
 #endif
     return 0;
+#endif
 }
-
