@@ -1,8 +1,311 @@
 # QQ Daddy · Agent 使用指南
 
-适用于 QQ Daddy 1.4.46。完整安装包含桌面应用、CLI、谱面编辑器、音频插件及基础分轨资源。Studio One 的 .song 与 Bitwig 的 .bwproject 提供只读试用。请按下面的格式表选择对应入口。
+这份指南写给第一次使用 QQ Daddy 的 AI Agent，目的是让你按音乐人的要求，在后台读取、创建和修改 DAW 工程，并核对交付的结果。
+
+音乐人告诉你想改哪条轨、哪个参数、改成什么样。这份指南教你找到对应的工程文件和对象、调用 QQ Daddy、读回结果。音乐人只让你查看时，就报告查到的内容；要求修改时，将改动写入新副本，交付可打开的文件。音色、节奏和混音的取舍由音乐人决定。
+
+例如，用户说「给我一个带旋律的 Cubase 工程」，你可以通过本机的 QQ Daddy CLI 直接写出含 MIDI 音符的 CPR，再从中读回音高和时间，无需启动 Cubase。用户要听乐器经过效果器之后的实际声音时，再进入宿主监听流程。只有网页对话、无法调用 CLI 的 Agent，可以准备请求，并明确告知用户哪一步仍需在本机执行。
+
+**音乐人只需把本版的 `请把这个喂给agent.zip` 整个拖给 Agent，再说想做什么。** Agent 收到后解压，在本指南所在目录运行 CLI。用 `--project-api 读取音符.json` 可从随包的 `Melody.cpr` 读回三颗音符（MIDI 60、64、67）。要生成自己的工程，复制 `request.json`，将 `destination` 改为用户电脑上新的绝对路径，按要求填写音符，再用同一 CLI 执行和回读。下节也有从零开始的完整命令。
+
+**遇到 Kontakt / NOIRE，先分清音乐人要做哪件事。** Lite 和完整版使用相同的下列接口。
+
+| 音乐人的目标 | Agent 的第一个动作 | loopMIDI 的作用 |
+|---|---|---|
+| 新建含指定音色的 CPR | 给 `create_project` 的乐器轨提供 `template_project` 和 `template_track`。模板须已保存所需音色；普通 MIDI 轨可直接写音符。 | 离线写文件，无需端口。 |
+| 读已保存工程中 Kontakt 公开的旋钮 | `instrument.list` 找实例，再用其 `track_id` 调 `instrument.parameters`。如需指定模块，传与该实例 CID 匹配的 `.vst3` 路径。 | 离线加载插件状态，无需端口。 |
+| 在正在运行的 Cubase / Nuendo 里读写当前音源参数 | 先发 `{"op":"instrument.live.ports"}`。检查 Agent 的发送端口出现在 outputs、返回端口出现在 inputs，再在宿主选中乐器轨，用 `instrument.live.parameters` 核对目标。 | Windows 可使用 loopMIDI；macOS 可使用 IAC。安装或启动 loopMIDI 之后仍要检查端口和宿主的 MIDI Remote 脚本。详情见「首次配置端口」。 |
+
+## 先看这里：直接把旋律写成 Cubase / Nuendo 工程
+
+**用户说“给我写段旋律，做成 Cubase 工程”时，交付物是一个含可编辑 MIDI 音符的 `.cpr` 文件。** 由 Agent 根据要求编写音符，再用 QQ Daddy 的 `create_project` 直接写到磁盘。Nuendo 用同一接口，目标后缀改为 `.npr`。这一步无需启动 Cubase、Nuendo 或 QQ Daddy 的图形界面，也无需配置 MCP、loopMIDI 或 ARA。已经打开的 DAW 可以继续使用，Agent 另存文件即可。
+
+**Windows 第一次运行：整段复制到 PowerShell 就能生成示例工程。** 下面会核对本指南对应的 CLI 版本类型，建立一个新文件夹，写出工程并读回音符。便携版可在程序目录打开 PowerShell，或把 `$env:QQ_DADDY_CLI` 设为 CLI 的完整路径。
+
+```powershell
+& {
+    $ErrorActionPreference = 'Stop'
+    $expectedEdition = 'QQ Daddy'
+    $candidates = @($env:QQ_DADDY_CLI, (Join-Path (Get-Location).Path 'QQ Daddy CLI.exe'))
+    $uninstall = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall'
+    $key = '{82903194-D52C-4127-ACA4-CC925EC33C11}_is1'
+    $dir = (Get-ItemProperty -LiteralPath (Join-Path $uninstall $key) -ErrorAction SilentlyContinue).InstallLocation
+    if ($dir) { $candidates += Join-Path $dir 'QQ Daddy CLI.exe' }
+    $candidates += "D:\Program Files\$expectedEdition\QQ Daddy CLI.exe"
+    $qq = $null
+    foreach ($path in ($candidates | Select-Object -Unique)) {
+        if (!$path -or !(Test-Path -LiteralPath $path -PathType Leaf)) { continue }
+        $state = & $path --check-runtime
+        if (($LASTEXITCODE -eq 0) -and (($state | ConvertFrom-Json).edition -eq $expectedEdition)) {
+            $qq = $path
+            break
+        }
+    }
+    if (!$qq) { throw "找不到 $expectedEdition 的 CLI，请核对实际安装或便携目录。" }
+    $base = if (Test-Path -LiteralPath 'D:\Codex\Outputs') { 'D:\Codex\Outputs' } else { [Environment]::GetFolderPath('MyDocuments') }
+    $folder = Join-Path $base ('QQ Daddy MIDI ' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
+    $null = New-Item -ItemType Directory -Path $folder
+    $project = Join-Path $folder 'Melody.cpr'
+    function Invoke-Project($request) {
+        $file = Join-Path $folder ($request.op + '.json')
+        [IO.File]::WriteAllText($file, ($request | ConvertTo-Json -Depth 8), [Text.UTF8Encoding]::new($false))
+        $response = & $qq --project-api $file
+        if ($LASTEXITCODE -ne 0) { throw ($response -join ' ') }
+        return ($response | ConvertFrom-Json)
+    }
+    $notes = @(
+        @{start=0; duration=0.5; pitch=60; velocity=90}
+        @{start=0.5; duration=0.5; pitch=64; velocity=84}
+        @{start=1; duration=1; pitch=67; velocity=96}
+    )
+    $made = Invoke-Project @{op='create_project'; destination=$project; bpm=120; meter=@(4,4); tracks=@(@{type='midi'; name='Melody'; notes=$notes})}
+    if (!$made.result.verified) { throw '工程写入未通过校验。' }
+    $read = Invoke-Project @{op='query'; source=$project; kind='note'; track='Melody'; limit=32}
+    if (($read.items.values.pitch -join ',') -ne '60,64,67') { throw '回读音高与示例不符。' }
+    "已核对三个音符。工程在 $project"
+}
+```
+
+| 音乐人想做什么 | Agent 的入口 |
+|---|---|
+| 给定拍速或风格，从零写一个带 MIDI 的新工程 | `create_project`。在普通 MIDI 轨的 `notes` 里写音符；可建多轨，也可让几个音符同时开始来写和弦。 |
+| 修改已有工程里的 MIDI | 先对已保存的原件用 `summary`、`query`。依据目标音符的 `writable` 字段用 `apply` 另存，核对用户要求保留的轨道和音符；从零新建会丢失原编排。 |
+| 从录音扒出 MIDI | 有音频输入时用 `transcribe`，详见下文「音频转 MIDI 与 ARA 谱面」。用户只给作曲要求时，可直接编写音符。 |
+| 听到宿主里某个音源或效果器实际发出的声音 | 用户需要这一项时才走宿主播放和监听接口。普通 MIDI 轨存储演奏数据，试听时要路由到音源；要在新工程里沿用某个已保存音色，使用乐器轨的 `template_project` 和 `template_track`。 |
+
+**第一个可运行的例子。** 下面是一小节 4/4、120 BPM 的旋律，三个音依次为 C、E、G，最后一个延长两拍。把 JSON 保存为 UTF-8 的 `request.json`。将 `destination` 换成用户实际选定的**绝对路径**，父目录须已存在，文件名须是新名字。普通 MIDI 轨无需用户提供模板。`start` 和 `duration` 都以秒计；固定速度下每个四分音符为 `60 / bpm` 秒。`pitch` 为 0–127，`velocity` 为 1–127。
+
+```json
+{
+  "op": "create_project",
+  "destination": "D:/Music/旋律练习-01.cpr",
+  "bpm": 120,
+  "meter": [4, 4],
+  "tracks": [
+    {"type": "midi", "name": "旋律", "notes": [
+      {"start": 0.0, "duration": 0.5, "pitch": 60, "velocity": 90},
+      {"start": 0.5, "duration": 0.5, "pitch": 64, "velocity": 84},
+      {"start": 1.0, "duration": 1.0, "pitch": 67, "velocity": 96}
+    ]}
+  ]
+}
+```
+
+**执行。** Windows 在所选版本的安装目录运行下面的 PowerShell 命令，把请求路径换成实际位置。默认安装目录为完整版 `D:\Program Files\QQ Daddy`、Lite 版 `D:\Program Files\QQ Daddy Lite`。macOS 同样使用 JSON 文件，将目标改为本机的绝对路径，并运行 `"/Applications/QQ Daddy.app/Contents/MacOS/QQ Daddy CLI" --project-api "/实际路径/request.json"`。
+
+```powershell
+& '.\QQ Daddy CLI.exe' --project-api 'D:\Music\request.json'
+```
+
+**回读后再交付。** 成功时检查退出码为 0、`result.verified` 为 `true`，取 `result.destination`。把下面请求的 `source` 设为这个实际输出路径，另存为 UTF-8 JSON，再用同一条 CLI 命令执行。例子应读到 3 个音符，`pitch` 依次为 60、64、67，力度为 90、84、96。将生成的工程完整路径发给用户，由用户打开试听。若 CLI 返回 `error`，按报错核对路径、字段和版本；需要改用宿主操作时先说明具体原因。
+
+```json
+{"op":"query","source":"D:/Music/旋律练习-01.cpr","track":"旋律","kind":"note","limit":32}
+```
+
+## 拿到一个已有的 Cubase 工程，如何在后台读写
+
+以下示例对应 **1.4.58 的发布版 CLI**。可以先在随附的 `Melody.cpr` 上练习。它是一个真正的 Cubase 二进制工程，内有一条名为「旋律」的 MIDI 轨和三个音符。下载的 `request.json` 可以重建它，把其中的 `destination` 改到本机的新路径即可。它只需 MIDI 数据就能重建，试听时才涉及音源。
+
+下载示例的 SHA-256 为 `43a31665969c2c94b48bd239d771581750ba81c896cdd6a118941dd8eba61b2e`，可用 PowerShell 的 `Get-FileHash -Algorithm SHA256 -LiteralPath .\Melody.cpr` 核对。这是下载件的指纹；在其他路径重新生成工程时，应核对轨道、时间和音符，不要求整文件哈希相同。
+
+**先弄清要改的对象。** “调音量”可能指一颗音符的力度、一条 CC、一个音频块的增益、一条通道的推子或时间线上的自动化点。它们写在不同位置。音乐人只说“看一下”就查询和报告。如果目标对象、目标数值或范围不明确，展示查到的选项，请音乐人决定。
+
+### 第一步：用一个本地调用函数读取工程
+
+有终端的 Agent 可以直接运行发布包里的 CLI。下面是 Python 3 标准库示例；没有 Python 也可把同一个请求写入 UTF-8 JSON，用前一节的 PowerShell 调用。把 `QQ` 和 `P` 两行换成本机实际绝对路径。后面的 Python 小段沿用这里的函数。
+
+```python
+import json
+import subprocess
+from pathlib import Path
+
+QQ = Path(r"D:/Program Files/QQ Daddy/QQ Daddy CLI.exe")
+P = Path(r"D:/Music/Melody.cpr")
+
+def ask(op, **fields):
+    payload = json.dumps({"op": op, **fields}, ensure_ascii=False).encode("utf-8")
+    p = subprocess.run([str(QQ), "--project-api", "-"], input=payload, capture_output=True)
+    if not p.stdout:
+        raise RuntimeError(p.stderr.decode("utf-8", errors="replace"))
+    body = json.loads(p.stdout)
+    if p.returncode or "error" in body:
+        raise RuntimeError(body.get("error", f"CLI exit {p.returncode}"))
+    return body
+
+def rows(project, **filters):
+    offset = 0
+    fingerprint = None
+    while True:
+        page = ask("query", source=str(project), offset=offset, limit=100, **filters)
+        if fingerprint is not None and page["source_sha256"] != fingerprint:
+            raise RuntimeError("工程在分页读取期间变更，请重新查询")
+        fingerprint = page["source_sha256"]
+        yield from page["items"]
+        offset = page["next_offset"]
+        if offset is None:
+            break
+
+summary = ask("summary", source=str(P))
+print(summary["ppq"], summary["counts"], summary["source_sha256"])
+print(ask("track_tree", source=str(P))["tracks"])
+```
+
+`summary` 给出各类记录数量、每四分音符的 tick 数（PPQ）和文件指纹。`track_tree` 给出可编排的轨道和文件夹层级。`query(kind="track")` 用于找查询接口里的轨道 ID。遇到同名轨，请结合文件夹、轨道类型及事件核实。`query` 每页最多 100 行，`next_offset` 为 null 才读完。如有 `gap_count`，用 `gaps` 携带 `offset`、`limit` 分页读具体缺口。查到 0 个点只能说明这次查询没有返回点。
+
+| 要找的对象 | 先查询什么 | 看哪些字段 |
+|---|---|---|
+| 当前 BPM、变速位置、拍号 | `kind="tempo"`、`kind="meter"` | `mode`、`fixed_bpm`、`bpm`、`curve_flag`、`tick`；拍号分子和分母 |
+| 一颗 MIDI 音符 | `kind="note"`，按轨道、时间段筛选 | `part`、`channel`、`start_tick`、`end_tick`、`pitch`、`velocity` |
+| MIDI CC | `kind="cc"`，再按控制器号、通道筛选 | `controller`、`channel`、`value`、`start_tick` |
+| 音频事件和电平 | `kind="audio"`；静态通道用 `kind="channel"` | 音频块查看实际返回的时长、素材偏移、静音和增益；通道查看 `fader_db`、`pan` |
+| 推子或插件的自动化 | 先查 `automation_lane`，再按返回的通道查 `automation` | `lane_id`、`name`、`target`、`tag`、`connection`、点数、点的位置和原值 |
+| 乐器实例、音色和旋钮 | `instrument.list` → `instrument.parameters` | 乐器轨、`track_id`、`cid`、参数名称、ParamID、单位、显示值与可写状态 |
+| 插入效果器 | `kind="channel", parameter="InsertFolder"` | 实际回包的完整字段路径、插槽名、Active/Bypass 及对应可写性 |
+
+### 第二步：读取拍速、拍号，按要求改速度图
+
+```python
+tempos = list(rows(P, kind="tempo"))
+meters = list(rows(P, kind="meter"))
+for row in tempos:
+    t = row["values"]
+    print("tick", t["tick"], "模式", t["mode"], "有效 BPM",
+          t["fixed_bpm"] if t["mode"] == 1 else t["bpm"], "曲线标记", t["curve_flag"])
+for row in meters:
+    m = row["values"]
+    print("tick", m["tick"], "拍号", m["numerator"], "/", m["denominator"])
+```
+
+固定速度工程读 `mode=1` 的 `fixed_bpm`；启用速度轨时读 `mode=0` 的各个速度事件。阶梯变速时，位置之前最近的那个点决定当前 BPM。存在渐变曲线时，两点之间还需按曲线解释。以文件的 PPQ 换算拍子。示例工程 PPQ=480、4/4，从 tick 0 起第一小节占 1920 tick。变拍号、变速、工程小节偏移和音频素材偏移都可能影响定位，不能把全曲秒数一律乘以第一个 BPM。
+
+以下例子专用于附带的小工程。假设用户要第一小节 120 BPM、第二小节起 96 BPM。写入阶梯速度图，并重新读取目标文件的拍号、速度和音符。
+
+```python
+dest = P.with_name(P.stem + "-tempo-01" + P.suffix)
+clock = ask("set_tempo_map", source=str(P), destination=str(dest),
+            source_sha256=summary["source_sha256"],
+            tempos=[{"tick": 0, "bpm": 120}, {"tick": 1920, "bpm": 96}])["result"]
+print(clock["output_sha256"], clock["checked_nonclock_records"])
+print([r["values"] for r in rows(dest, kind="tempo")])
+print([r["values"] for r in rows(dest, kind="meter")])
+print([(r["values"]["start_tick"], r["values"]["pitch"]) for r in rows(dest, kind="note")])
+```
+
+`tempos` 替换**整张**速度表并启用速度轨，省略 `meters` 会保留原拍号表。只改拍号时可只传 `meters=[{"tick":0,"numerator":3,"denominator":4}]`。每张传入的表从 tick 0 开始，后续位置严格递增。现有工程如果只改一个已有速度点，优先核对该行 `writable` 是否含 `bpm`，可写时用下节的 `apply`。不要为改一个点而拿示例的两行覆盖整首曲子；当前 `set_tempo_map` 写出阶梯点，用户要求保留的渐变段需另行核对。
+
+### 第三步：写 MIDI、改已有音符、读取和修改 CC
+
+**从零写音符**用第一页的 `create_project`。每颗音符有 `start`（秒）、`duration`（秒）、`pitch`（MIDI 编号）、`velocity`（1–127）。和弦的音可用相同起点；空拍由相邻音符间的时间差表达。**编辑已有工程**时，`query` 中的 `start_tick`、`end_tick` 是工程 tick。用轨道、片段、MIDI 通道、音高、时间位置共同定位。支持 `from_tick` 含起点、`to_tick` 不含终点。
+
+下面把随附样例里 tick 0 的 MIDI 60 从力度 90 改为 71。数值为演示输入。函数还可用于下文已确认的 CC、推子和自动化点。所有写入都绑定本次读取的指纹和该字段原值，使用同目录、同扩展名的新文件名，并从输出重新查询。
+
+```python
+def set_existing(project, fingerprint, row, field, value, destination):
+    if field not in row["writable"]:
+        raise ValueError(f"{row['id']} 没有公开可写字段 {field}")
+    result = ask("apply", source=str(project), source_sha256=fingerprint,
+                 destination=str(destination),
+                 changes=[{"id": row["id"], "parameter": field,
+                           "expect": row["values"][field], "value": value}])["result"]
+    saved, = rows(destination, id=row["id"])
+    print(result["changes"], "回读", saved["values"][field], result["output_sha256"])
+    return saved
+
+first, = [r for r in rows(P, track="旋律", kind="note", from_tick=0, to_tick=1)
+          if r["values"]["pitch"] == 60]
+set_existing(P, summary["source_sha256"], first, "velocity", 71,
+             P.with_name(P.stem + "-velocity-01" + P.suffix))
+```
+
+如果匹配到零行或多行，先报告查到的片段和通道，再缩小范围。改音高用 `pitch`。挪动原生音符的 `start_tick` 后先读回新的音尾；若还需独立改 `end_tick`，以该副本为源重读，再写下一份。当前接口对同一原生音符的起点与终点要求分两次验证。同一次需要改多颗已有音符时，`changes` 可以提交多行，各行使用自己的 ID 和原值。
+
+**CC 的定位。** 例如用户说“找出第一小节里第 1 通道的表情控制点”，将轨名换成目标轨：
+
+```python
+for r in rows(P, track="旋律", kind="cc", from_tick=0, to_tick=1920):
+    v = r["values"]
+    if v["channel"] == 1 and v["controller"] == 11:
+        print(r["id"], v["part"], v["start_tick"], v["value"], r["writable"])
+```
+
+CC1、CC7、CC11、CC64 一般分别表达调制、通道音量、表情和延音踏板。具体由接收乐器如何解释，须以该音色的映射为准。用户指定某点的新值后，取该行交给 `set_existing(..., "value", 新值, 新文件)`。常见范围是 0–127，某些原生记录的高精度表示只支持读取；以该行 `writable` 为准。`query(kind="pitch_bend")` 和 `query(kind="program")` 分别查弯音与音色切换。键位切换也可能只是普通 MIDI 音符，需有用户提供的音色映射才能赋予技法名称。三音示例没有 CC，查到空列表是预期结果。
+
+**已有事件和新增事件有不同入口。** 本版 `apply` 修改已存在记录。1.4.58 未提供向任意现成 CPR 的指定 Part 追加任意音符、全新 CC 点或全新自动化点的通用公开命令。`create_project` 的 `notes` 用于新工程。若用户需要的是原工程中的新增事件，要说明这处限制，和用户确认是否接受可导入的标准 MIDI 或经验证的其他编辑途径，不能拿从零生成的小工程冒充原工程的修改版。
+
+### 第四步：找推子音量、音量自动化及插入插件
+
+1. **先区分静态和随时间变化。** `rows(P, track=轨道, kind="channel")` 的 `values.fader_db` 是通道推子静态值，单位 dB。`kind="audio"` 中的事件增益只作用于相应音频块。MIDI 力度和 CC7/CC11 则发送给音源。要改用户画在时间线上的音量包络，查自动化通道和点。
+2. **列出自动化通道。** 下面的函数返回目标轨所有 lane，连空 lane 也可以辨认。结合名称、目标设备、连接和点数定位。如果原生记录只返回编号或空名称，用同一实例已知的命名自动化，或让宿主保存一对只改变目标参数的测试文件来建立对应。不要根据“第一条 lane”、单独的 tag 或数值看起来像音量就下笔。
+3. **取得该 lane 的点。** 候选 `lane` 是子串搜索，按完整 `lane_id` 再过滤一次。点的位置可能是 `start_tick` 或 `start_seconds`。记录的 `value` 往往在 0–1；它和面板 dB 的换算取决于目标参数。用户指定 dB 时应确认映射，有原始参照值时才按对应关系写。
+
+```python
+def lanes(project, track):
+    result = list(rows(project, track=track, kind="automation_lane"))
+    for r in result:
+        v = r["values"]
+        print(v["lane_id"], v["name"], v["target"], v["tag"], v["connection"], v["point_count"])
+    return result
+
+def points(project, track, confirmed_lane_id):
+    return [r for r in rows(project, track=track, kind="automation", lane=confirmed_lane_id)
+            if r["values"]["lane_id"] == confirmed_lane_id]
+
+# 先查看目标轨的通道目录。将目标工程、轨道和 lane 换为实际查询结果。
+available = lanes(P, "旋律")
+```
+
+取得确切目标后，用 `points(P, 轨道, 已确认的lane_id)` 查看点的位置、原值和 `writable`。音乐人指定哪一个点、改到多少后，才把该行传给 `set_existing`，字段用 `value`。需要移动已有点时，可写字段取该点实际返回的时间单位，并维持与相邻点的次序。曲线信息可读到 `shape`、`curve` 或 `curve_sha256` 时应保留。拿到只读点、空通道或无法定位的插件参数时，报告是哪一步缺数据。
+
+例如音乐人指定某个已确认的自动化点，要改成原始归一化值，可用下面的函数。点 ID 和 lane ID 从上一步回包复制；当前代码精确匹配两者。这样即使同一时间有多条插件自动化，也只会改选定的那一点。
+
+```python
+def change_automation_point(project, track, lane_id, point_id, normalized_value, dest):
+    fingerprint = ask("summary", source=str(project))["source_sha256"]
+    point, = [r for r in points(project, track, lane_id) if r["id"] == point_id]
+    return set_existing(project, fingerprint, point, "value", normalized_value, dest)
+```
+
+4. **枚举 Insert。** `rows(P, track=轨道, kind="channel", parameter="InsertFolder")` 返回平铺行，字段结构是 `parameter`、`value` 和布尔 `writable`，与普通行的 `values`、可写字段列表不同。先显示每个插槽的名称、状态和完整字段路径，区分整排 Bypass 与槽内 Active。有些插件状态只显示摘要。对于已确认且布尔 `writable` 为真的字段，构造 `changes` 时用本行的 `id`、`parameter` 和原始 `value` 作 `expect`，再用相同过滤条件复查。1.4.58 没有向任意 Cubase 原生 Insert 按插件名加载效果器的通用离线入口。若用户指定的是 QQ Host 机架里的插件，走后文的 QQ Host 接口。
+
+### 第五步：调用已保存的音源，让新工程带着音色
+
+**已有轨道，想动旋钮**：对原工程用 `instrument.list` 找音源实例，再用下一节的 `instrument.parameters` 和 `instrument.set`。普通查询的轨道 ID（如 `t2`）、乐器接口的 `track_id`（如 `track-2`）、VST3 参数 ID、MIDI CC 号和自动化 lane ID 各有用途。始终从对应请求的回包取值。
+
+**新建工程，想让写好的 MIDI 在某个音色上演奏**：选取用户有权使用、已经保存好乐器与音色的 CPR/NPR。先对模板调 `track_tree` 和 `instrument.list`，找到名称唯一的乐器轨。把磁盘路径填进 `template_project`，把准确轨名填进 `template_track`。下面假设一份模板有名为 `Keys` 的乐器轨。
+
+```json
+{
+  "op": "create_project",
+  "destination": "D:/Music/Keys-Demo-01.cpr",
+  "bpm": 120,
+  "meter": [4, 4],
+  "tracks": [{"type": "instrument", "name": "Keys Demo",
+    "template_project": "D:/Music/Instrument-Template.cpr", "template_track": "Keys",
+    "notes": [{"start": 0, "duration": 0.5, "pitch": 60, "velocity": 90}]}]
+}
+```
+
+核对 `result.verified`，再对目标文件调 `instrument.list` 比对插件 CID 和轨名，用 `query(kind="note")` 比对音符。需要核对某个旋钮时再查该实例的参数。模板克隆依赖受支持的原生轨道结构；若 CLI 返回 `unsupported MIDI input or device trailer`，换用已验证兼容、装载相同音色的模板，或向用户说明所缺模板。仅凭音源商品名或音色名不能从零重建私有状态。接收方要能实际试听，须有相应的插件、许可、采样库和有效输出。
+
+### 工程结构、音频事件与能力边界
+
+- **已有工程的轨道整理。** `track_tree` 返回层级和轨道 ID，`arrange_tracks` 接受工程指纹、新目标路径和完整的目标轨道树，可重排已有轨道、设文件夹、增加受支持的 WAV 音频轨。按实际返回的 ID 保留原轨、编组与次序，先读树再构造请求。此入口支持新增文件夹和音频轨；新增带 MIDI/乐器的独立工程用 `create_project`。
+- **标记、和弦和编排。** 阅读 `summary.counts` 后按实际存在的 `kind` 查询。例如标记用 `marker`，和弦与音阶用 `chord`、`scale`。先从记录读取名称、ID、位置、长度和可写字段。有些和声记录只解出位置和载荷摘要；不能从摘要推断完整和弦名称。查询已有编排事件和重排轨道是两个操作。
+- **区分普通 MIDI、音频和 ARA。** 音频块的素材起点与其摆在工程时间线上的起点是两项数据。普通 MIDI Part 用 `query(kind="note")`，已保存到 QQ Daddy ARA 的修订需定位到对应音频事件和谱面，再按后文读取。不能用旧的 MIDI 导出去代替该事件当前的编辑结果。
+- **效果链和出声。** 参数读取可以离线。要知道乐器、插件、推子或声像处理后实际发出的声音，需要宿主正在产生信号，并从对应的监听点取音。后文列有 QQ Daddy、QQ Host 与 QQ ChainScope 的接口和取点位置。
+- **对未覆盖的功能如实报告。** 工程里能看到某个对象，不等于发布版能任意重写它。1.4.58 的这套 CLI 没有任意创建插件自动化 lane、任意重接乐器多输出或通用离线编辑 Cubase VariAudio 分段的命令。只给出了状态摘要、缺少目标映射、校验报错时，交付只读结果和具体限制，不把工具外的手工操作写成产品能力。
+
+**交付回执示例。** “已读取你的已保存工程。轨道〈名称〉，目标〈音符／参数／lane 与位置〉，原值〈原值及单位〉，按要求写入〈新值及单位〉。新副本〈完整路径〉，独立回读〈结果〉。待你试听〈仅限尚需确认项〉。” 如果只查没改，就列来源、轨道和读数。速度、音色、力度和混音的目标值由本次委托提供。
 
 ## Agent 如何读取和修改 Kontakt 乐器参数
+
+### 遇到模板和插件标识报错时
+
+- `Unmeasured native instrument class version` 表示 1.4.58 的克隆器未支持这条模板轨的原生结构版本。记录模板来自哪个 DAW 版本及轨名；有兼容模板时选用已存好同一音色的轨。切换完整版或安装 MIDI 端口不能解决此项。
+- `Unknown field(s): plugin, plugin_path` 出现在新建乐器轨时，表示该请求只接受 `type`、`name`、`notes`、`template_project` 和 `template_track`。此处不能用插件路径或音色名代替模板。
+- `Choose the installed plugin_path for this CID. Found: []` 表示自动查找没有在宿主缓存中得到可用的同 CID 模块。先记下 `instrument.list` 返回的 `track_id`、`plugin`、`cid`，在 **参数查询请求** 中指定对应的已安装 `.vst3` 模块。NOIRE 是音色名，应匹配工程实际保存的 Kontakt 插件类。
+- `The VST3 module does not contain the preset class ID` 表示参数宿主未在所给模块中匹配工程记录的插件类。保留上述三个返回值、宿主版本及试过的模块路径供复核。若用户希望改为查看已打开工程里当前选中的乐器，另走实时流程，并说明结果来自当前宿主。
 
 用户说“看一下这轨 Claire 有哪些旋钮”时，可以直接从已保存的 Cubase 工程（`.cpr`）、Nuendo 工程（`.npr`）或单个 VST3 预置（`.vstpreset`）读取 Kontakt 当前音色公开的参数。用户指定修改时，可以写入一个新副本并回读确认。这个流程无需启动 QQ Daddy 界面、打开 DAW、插入 QQ Daddy 插件，或给旋钮逐个映射 MIDI CC。执行读取的机器需要安装并授权工程实际使用的 Kontakt VST3 和相应音色库。
 
@@ -49,7 +352,7 @@
 
 **首次配置端口。** 已有两条专用虚拟总线时，可发送 `{"op":"instrument.live.configure","host":"Cubase","layout":"buses","a":"发送总线全名","b":"返回总线全名"}`，然后重新加载 MIDI Remote 脚本。Nuendo 的 `host` 填 `Nuendo`，两个宿主各用一对端口。
 
-- **本机 Windows** 已为个人非商业用途安装 loopMIDI，登录后自动在后台运行。Cubase 的发送、返回端口分别为 `QQ Daddy CB To DAW`、`QQ Daddy CB From DAW`，Nuendo 分别为 `QQ Daddy NU To DAW`、`QQ Daddy NU From DAW`。其他电脑先枚举实际端口。
+- **Windows 上的 loopMIDI 配置示例。** 开发机已为个人非商业用途安装 loopMIDI。曾为 Cubase 配置发送、返回端口 `QQ Daddy CB To DAW`、`QQ Daddy CB From DAW`，为 Nuendo 配置 `QQ Daddy NU To DAW`、`QQ Daddy NU From DAW`。每次接入先查当前机器的 `instrument.live.ports`。如果只列出实体设备，即使 loopMIDI 进程已运行，也要先核对专用总线是否已建立并可见。端口可见后再配置相应宿主的 MIDI Remote 脚本，重载脚本并查询选中的乐器。端口就绪也不能代替对目标轨和参数的回读。
 - **其他 Windows 配置** 如已提供微软 MIDI Services 控制台，可使用 `{"op":"instrument.live.configure","host":"Cubase","layout":"paired","create_system_pair":true}` 建立专用端口对并安装脚本。旧系统使用适合当前用途的虚拟 MIDI 端口。
 - **macOS** 在「音频 MIDI 设置 → MIDI 工作室 → IAC 驱动程序」使设备联机、建立两条总线，再使用 `buses` 请求配置实际端口名。读取已保存工程的参数可以跳过端口配置。
 
@@ -157,7 +460,7 @@ printf '%s\n' '{"op":"stems.models"}' | "$qq" --project-api -
 
 1.4.42 的 ARA 编辑器在音头下方显示力度柱。用户可打开「力度」并在柱子的横坐标上单击，或按 Ctrl+Shift 在音符上拖动。界面显示 1 至 127；谱面音符的 `volume` 为归一化数值，写入 MIDI 力度 80 时使用 `80 / 127`。核对修改时一并比较音符的力度、音高、起点和终点。工程仍打开时，用户可以关闭再打开编辑窗口，继续撤销或重做该片段最近 48 步操作。重新载入工程后，以工程已保存的谱面为准。
 
-电影或歌曲配乐先对齐音频事件与工程速度，再识别。`project_start_seconds` 是事件在工程中的起点，`source_offset_seconds` 是在原音频中的偏移。只选了音频的一段时，再加 `region_duration_seconds`。目标目录用尚不存在的新目录。
+要让识别结果使用已有工程的时间坐标，请提供该工程的速度信息与目标音频事件的位置。`project_start_seconds` 是事件在工程中的起点，`source_offset_seconds` 是在原音频中的偏移。只选了音频的一段时，再加 `region_duration_seconds`。目标目录用尚不存在的新目录。
 
 ```json
 {"op":"transcribe","audio":"D:/Music/Piano.wav","tempo_source":"D:/Music/Scene.cpr","project_start_seconds":0,"source_offset_seconds":0,"destination":"D:/Music/Piano-review-01","device":"auto","native_formats":["cpr"]}
@@ -218,3 +521,35 @@ printf '%s\n' '{"op":"stems.models"}' | "$qq" --project-api -
 ```
 
 交付时引用 `result.output_dir` 和 `result.stems` 返回的实际路径。报告本轮检查的是保存文件、ARA 会话还是实时声音，以及真正回读到的结果。
+
+## 在 Cubase 事件中验收 QQ Daddy 谱面
+
+用户要在卷帘里对照 PITCH 校订 MIDI 时，交付位置是指定音频事件的 QQ Daddy 扩展。在任意位置多建一条 MIDI 轨，或仅导出 MID，用户双击原事件时都看不到这次校订。
+
+1. 离线工作前记录来源工程、目标轨、音频事件在工程中的起点、源偏移和时长，并另存副本。要使用整轨扩展时，还需核实目标轨已启用 QQ Daddy。事件绑定和整轨启用是两项独立状态。
+2. 已有工程使用宿主给这个事件的完整 `modification_id`。将它逐字与 QQ Daddy 容器 `qq-project-scores-1` 的 `regions[].modification` 对照。某次实际读回的来源是 `<UUID>`，修改对象是 `<UUID>.1`，其他事件的后缀可能不同。不能凭轨名、WAV 名或自己拼的后缀选择事件。只掌握来源 ID 时，把绑定记为待核实。保留 PITCH、原始识别和其他事件，修改时核对原谱面修订号。
+3. 已有谱面先读当前版本。独立原生核对工程可用 `score.export` 生成。已有 CPR 的任意事件绑定，不能假定这个导出操作会就地替换。保存并重开交付副本后，从同一目标事件验收，不要重新识别覆盖编辑稿。
+
+```powershell
+& $qq --prism-live panels
+& $qq --prism-live sessions
+& $qq --prism-live snapshot $sessionId --base $revision
+& $qq --prism-live pitch $sessionId --base $revision --axis project --start $start --end $end --low $low --high $high
+```
+
+先从活动会话取得会话 ID 和修订号。时间以工程秒为单位，音高使用 MIDI 音高编号，查询范围选实际有演奏的地方。比对该事件的音符数、音高、起止时间、力度，再检查同一修订同一位置的 PITCH 数据。报告分开写明离线文件回读、宿主重开后卷帘读回及屏幕叠加观察结果。仅通过文件校验时，写“已写入，宿主显示待验”。插件报告 `binding_mismatch` 时，对照返回的来源、修改对象与归档编号。
+
+## 实时 MIDI 的连接、回执与登录
+
+只在用户需要操作正在运行的 Cubase 或 Nuendo 时建立实时连接。在主程序的问号说明里打开“实时 MIDI 连接”，或向 `--project-api` 提交以下请求。离线读写工程、创建 MIDI、读取已保存的音源预置可直接执行。
+
+| 要检查什么 | 单次 JSON 请求 |
+| --- | --- |
+| 看本机 MIDI 输入和输出 | `{"op":"instrument.live.ports"}` |
+| 查看 Cubase 的端口及实际回执 | `{"op":"instrument.live.status","host":"Cubase"}` |
+| 复用保存的端口并配置宿主脚本 | `{"op":"instrument.live.configure","host":"Cubase"}` |
+| 指定一对已有专用总线 | `{"op":"instrument.live.configure","host":"Cubase","layout":"buses","a":"实际发送端口名","b":"实际返回端口名"}` |
+| 查看 Windows 登录设置 | `{"op":"instrument.live.login"}` |
+| 启用静默登录或恢复原设置 | `{"op":"instrument.live.login","enabled":true}` 或 `{"op":"instrument.live.login","enabled":false}` |
+
+Windows 的 `loopmidi_running` 只表示后端进程。分别看 `tx_visible`、`rx_visible` 和 `host_ack`。回执来自运行中宿主对本次请求标识的响应。使用其他虚拟 MIDI 后端时以端口和宿主回执为准。macOS 可在“音频 MIDI 设置”中启用 IAC 并建立两个专用总线。首次配置脚本后，在对应宿主重新载入 MIDI Remote。选中乐器轨后再读 `instrument.live.parameters`，确认目标音源、参数名和当前值，再用 `instrument.live.set` 修改并回读。超时后先查询再决定是否重试。

@@ -8,6 +8,7 @@ import re
 MANUALS = Path(__file__).resolve().parents[1] / 'Manuals'
 TEMPLATES = MANUALS / 'editions'
 AGENT_GUIDE_FILENAME = 'QQ Daddy - Agent 使用指南（请把这个喂给AI）.md'
+AGENT_BUNDLE_FILENAME = '请把这个喂给agent.zip'
 
 
 def user_manual(lite, product, version):
@@ -20,7 +21,8 @@ def user_manual(lite, product, version):
         image = ('home-lite' if lite else 'home-full') if key == 'home' else key
         data = (TEMPLATES / 'images' / (image + '.png')).read_bytes()
         doc = doc.replace('{{' + key + '}}', 'data:image/png;base64,' + base64.b64encode(data).decode('ascii'))
-    doc = doc.replace('{{agent_guide_filename}}', escape(AGENT_GUIDE_FILENAME))
+    doc = doc.replace('{{agent_bundle_filename}}', escape(AGENT_BUNDLE_FILENAME))
+    doc = doc.replace('{{edition_folder}}', 'Lite版' if lite else '完整版')
     if '{{' in doc:
         raise ValueError('Unresolved user-guide field')
     return doc
@@ -62,11 +64,11 @@ def install_guide(kind, product, version):
         zh = [
             '保存工程并退出使用 QQ Daddy 插件的宿主，然后运行本文件夹内对应版本的 Windows 安装程序。',
             '选择有足够空间的应用目录。安装完成后从所选目录打开 ' + product + '.exe。系统 VST3 组件使用宿主的标准 VST3 目录。',
-            f'打开同目录的用户使用说明书。需要通过 Agent 操作时，将《{AGENT_GUIDE_FILENAME}》提供给它。']
+            '打开同目录的《用户使用说明书》，按首页示例试用。']
         en = [
             'Save your projects and quit hosts using QQ Daddy. Run the Windows installer for this edition.',
             'Choose an application directory with sufficient space. Open ' + product + '.exe from that directory. The system plug-in uses the standard VST3 location.',
-            'Use the illustrated user guide to get started, and give the Agent guide to your local agent for automation.']
+            'Open the illustrated user guide in this folder to try the examples.']
     if kind == 'installer':
         zh += ['macOS 用户在“关于本机”查看芯片，Apple 芯片选 Apple Silicon，Intel 处理器选 Intel。打开对应的 PKG。分卷交付时，将同一架构的所有分卷与 Mac 安装助手放入同一文件夹，解压并运行助手。',
                'Mac 将所选版本装入 /Applications/QQ Daddy.app。完整版与 Lite 共用此应用位置，使用前请退出音频宿主。']
@@ -74,18 +76,28 @@ def install_guide(kind, product, version):
                'macOS installs the selected edition in /Applications/QQ Daddy.app. Both editions use this application path. Quit your audio host before installing.']
     def steps(rows):
         return '<ol>' + ''.join('<li>' + escape(r) + '</li>' for r in rows) + '</ol>'
+    bundle = '<strong>' + escape(AGENT_BUNDLE_FILENAME) + '</strong>'
+    edition_folder = 'Lite版' if product == 'QQ Daddy Lite' else '完整版'
+    zh_agent = (f'<h2>把 QQ Daddy 交给 Agent 使用</h2><p>打开下载资料中的「{edition_folder}」文件夹，'
+                f'将 {bundle} 整个拖进 Agent 对话框，再告诉它你想做什么。你只需拖这一个文件，解压和读取示例由 Agent 完成。</p>')
+    en_agent = (f'<h2>Use QQ Daddy with an agent</h2><p>In your {escape(product)} download folder, '
+                f'drag {bundle} into the chat and tell the agent what you want to do. '
+                'The agent can unpack the ZIP and read the example project.</p>')
     return ('<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             '<title>' + product + ' · 安装说明</title><style>body{max-width:780px;margin:32px auto;padding:0 22px;'
             'font:17px/1.7 "Segoe UI","Microsoft YaHei UI",sans-serif;color:#262824;background:#f6f4ef}li{margin:.7em 0}'
             'h1,h2{line-height:1.3}h2{border-top:1px solid #ac9d85;padding-top:24px}a{color:#79491f}</style>'
             '<p>' + product + (' · Windows / macOS · ' if kind == 'installer' else ' · Windows · ') + escape(version) + '</p><h1>安装与首次打开</h1>' + steps(zh)
             + '<a href="用户使用说明书.html">打开图文使用说明书 / Open user guide</a>'
-            + '<section lang="en"><h2>Installation and first launch</h2>' + steps(en) + '</section></html>')
+            + zh_agent + '<a href="用户使用说明书.html#agent">用随包的 Cubase 工程试一次 / Try the Cubase example</a>'
+            + '<section lang="en"><h2>Installation and first launch</h2>' + steps(en) + en_agent + '</section></html>')
 
 
 def agent_guide(lite, product, version):
     guide = (MANUALS / AGENT_GUIDE_FILENAME).read_text(encoding='utf-8')
-    sections = guide[guide.index('## Agent 如何'):].split('\n## ')
+    opening, chapters = guide.split('\n## ', 1)
+    purpose = opening.split('\n', 1)[1].strip()
+    sections = ('## ' + chapters).split('\n## ')
     content = []
     for index, section in enumerate(sections):
         section = section if index == 0 else '## ' + section
@@ -97,7 +109,11 @@ def agent_guide(lite, product, version):
                        '```powershell\n$qq = (Resolve-Path -LiteralPath ".\\QQ Daddy CLI.exe").Path\n'
                        '& $qq --check-runtime\n& $qq --project-api request.json\n```\n')
         if lite:
+            if index == 0:
+                section = section.replace("$expectedEdition = 'QQ Daddy'", "$expectedEdition = 'QQ Daddy Lite'")
+                section = section.replace('82903194-D52C-4127-ACA4-CC925EC33C11', '00482BD6-5A84-41EB-9E51-BA5A42770837')
             section = '\n'.join(line for line in section.splitlines() if 'stems.models' not in line)
+            section = section.replace('D:/Program Files/QQ Daddy/QQ Daddy CLI.exe', 'D:/Program Files/QQ Daddy Lite/QQ Daddy CLI.exe')
             section = section.replace('D:\\Program Files\\QQ Daddy\\QQ Daddy CLI.exe', '.\\QQ Daddy CLI.exe')
             section = section.replace(r'D:\\Program Files\\QQ Daddy\\QQ Daddy CLI.exe', r'<Lite目录的绝对路径>\\QQ Daddy CLI.exe')
             section = re.sub(r'macOS 使用 `[^\n]+?\-project-api -`。', '', section)
@@ -106,7 +122,7 @@ def agent_guide(lite, product, version):
         content.append(section.rstrip())
     edition = ('本版只提供工程迁徙、音频转 MIDI 和相应的 Agent/监听接口。分轨请求需要用户选择完整版或其他工具。'
                if lite else '本版提供工程迁徙、音频转 MIDI、拆分分轨及相应的 Agent/监听接口。')
-    return f'# {product} · Agent 使用指南\n\nWindows {version}。{edition}\n\n' + '\n\n'.join(content) + '\n'
+    return f'# {product} · Agent 使用指南\n\n{purpose}\n\nWindows {version}。{edition}\n\n' + '\n\n'.join(content) + '\n'
 
 
 def write_docs(edition, version, kind, destination):

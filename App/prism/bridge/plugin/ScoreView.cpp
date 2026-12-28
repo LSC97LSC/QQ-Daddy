@@ -108,6 +108,24 @@ void ScoreView::refreshPitchBrightnessTip(){
     pitchBrightness.setTooltip(tr(english,"PITCH brightness: ","PITCH 音高层亮度：")+String(roundToInt(pitchBrightness.getValue()))+"%"
         +tr(english,". Drag to adjust, Shift-drag for fine adjustment, Alt-click for 100%.","。拖动调整，Shift 拖动微调，Alt 单击恢复 100%。"));
 }
+void ScoreView::useHoverHelp(std::function<void()> dismissTip) {
+    help.setClickingTogglesState(true);
+    help.onClick = [this, dismissTip = std::move(dismissTip)] {
+        if (!help.getToggleState()) dismissTip();
+    };
+    updateHelpLabel();
+}
+
+void ScoreView::updateHelpLabel() {
+    if (help.getClickingTogglesState()) {
+        help.setTitle(tr(english, "Hover help", "悬停说明"));
+        help.setTooltip(tr(english, "Hover over a control or the score for help. Click ? again to hide tips.",
+                                  "将鼠标移到控件或谱面上查看说明。再点一次「？」即可关闭提示。"));
+    } else {
+        help.setTooltip(tr(english, "Gestures and shortcuts", "手势与快捷键"));
+    }
+}
+
 void ScoreView::setEnglish(bool en) {
     english=en;auto t=[en](auto a,auto b){return tr(en,a,b);};
     refreshPitchBrightnessTip();
@@ -132,7 +150,7 @@ void ScoreView::setEnglish(bool en) {
 
     play.setButtonText(t("Play / stop","播放 / 停止"));undo.setButtonText(t("Undo","撤销"));
     redo.setButtonText(t("Redo","重做")); remove.setButtonText(t("Delete","删除"));
-    help.setTooltip(t("Gestures and shortcuts","手势与快捷键"));
+    updateHelpLabel();
     saveMidi.setTooltip(t("Save the displayed notes as a MIDI file.","把当前显示的音符保存为 MIDI 文件。"));
     play.setTooltip(t("Start or stop playback. Space does the same.","开始或停止播放，也可以按空格。"));
     pitchLayer.setTooltip(t("Show or hide detected pitch in the roll.","显示或隐藏卷帘中的音高识别结果。"));
@@ -150,6 +168,7 @@ void ScoreView::showDocumentScore(var s, const String& trackKey, std::shared_ptr
     const bool changed = documentHistory != history;
     documentHistory = std::move(history);
     show(std::move(s), trackKey);
+    if (documentHistory && reference.isObject() && hasPrism && showingReference != documentHistory->preferPrism) switchEngine();
     if (changed) feedback();
 }
 void ScoreView::show(var s, const String& trackKey) {
@@ -198,6 +217,7 @@ void ScoreView::switchEngine(){
     gesture=Gesture::none;preview=var();dragRevision.clear();clickToSeek=false;marquee={};
     pendingSensitivity=false;
     showingReference=!showingReference;
+    if(documentHistory) documentHistory->preferPrism=showingReference;
     if(showingReference){
         previousIndices=selection;previousSelection=selected;selection.clearQuick();selected=-1;model=reference;
         previousPitch=pitchLayer.getToggleState();previousMidi=midiLayer.getToggleState();

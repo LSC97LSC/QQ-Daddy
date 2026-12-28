@@ -142,7 +142,7 @@ ScoreView::Overview ScoreView::overviewHit(Point<float> p)const{
     return Overview::move;
 }
 String ScoreView::getTooltip() {
-    if (gesture!=Gesture::none || overview!=Overview::none) return {};
+    if (!hoverHelpEnabled() || gesture!=Gesture::none || overview!=Overview::none) return {};
     const auto pos=getMouseXYRelative();
     if(chordBounds.contains(pos)){
         if(model.isObject() && midiLayer.getToggleState()){
@@ -182,8 +182,12 @@ String ScoreView::getTooltip() {
                        "单击选中并试听。Ctrl 或 Shift 加单击可逐个加选，再点已选音符可取消选中。拖动默认对齐网格，按住 Ctrl 或 Shift 可自由移动。Ctrl+Shift 上下拖动改力度。\nCtrl+C / X 复制或剪切，Ctrl+V 粘贴到播放指针（Mac 用 Cmd）。右键可跨模式锁定音符。\n↑／↓ 移半音，Shift+↑／↓ 移八度。Ctrl+D（Mac 用 Cmd+D）在选区末尾复制整组。\n右击可在指针处剪开、合并同音高音符，Q 对齐音头，W 填满网格，E 将前音尾截到后音的实际起点，保留节奏偏移。");
         }
     }
-    return tr(english,"Click empty space to seek. Click Overview to fit, then Restore to return.\nWheel pans time. Ctrl + wheel zooms time. Shift + wheel scrolls pitches.\nDrag to select. Ctrl-drag or Shift-drag from empty space to toggle the notes inside the box. Alt-click or double-click empty space: write one cell on the current grid. Q snaps starts. W fills cells. E trims an overlapping tail to the actual start of the next selected note of the same pitch. ? shows all shortcuts.",
-        "点空白处定位，点「全览」查看整份谱面，点「恢复」返回。\n滚轮左右浏览，Ctrl + 滚轮水平缩放，Shift + 滚轮上下浏览。\n从空白处拖动框选。按住 Ctrl 或 Shift 框选，框内音符逐个反选，框外维持原状。Alt 单击或双击空白处写入当前网格的一格，拖动可延长。Q 对齐起点，W 填格，E 剪去同音高重叠的音尾。「?」查看全部快捷键。");
+    return tr(english,"Click empty space to seek. Click Overview to fit, then Restore to return.\nWheel pans time. Ctrl + wheel zooms time. Shift + wheel scrolls pitches.\nDrag to select. Ctrl-drag or Shift-drag from empty space to toggle the notes inside the box. Alt-click or double-click empty space: write one cell on the current grid. Q snaps starts. W fills cells. E trims an overlapping tail to the actual start of the next selected note of the same pitch.",
+        "点空白处定位，点「全览」查看整份谱面，点「恢复」返回。\n滚轮左右浏览，Ctrl + 滚轮水平缩放，Shift + 滚轮上下浏览。\n从空白处拖动框选。按住 Ctrl 或 Shift 框选，框内音符逐个反选，框外维持原状。Alt 单击或双击空白处写入当前网格的一格，拖动可延长。Q 对齐起点，W 填格，E 剪去同音高重叠的音尾。")
+        + (help.getClickingTogglesState()
+            ? tr(english, "\nCtrl+Shift+wheel zooms pitch. Ctrl+Shift-drag pans. Ctrl+Alt-drag zooms a box. Esc clears the range.",
+                          "\nCtrl+Shift+滚轮缩放音高，Ctrl+Shift+拖动平移，Ctrl+Alt+拖动放大框选区域。Esc 清除选区。")
+            : tr(english, " ? shows all shortcuts.", "「?」查看全部快捷键。"));
 }
 int ScoreView::noteAt(Point<float> pos) const {
     if(!model.isObject() || !midiLayer.getToggleState() || !roll.contains(pos.toInt()))return -1;
@@ -724,13 +728,19 @@ void ScoreView::mouseMagnify(const MouseEvent& e,float factor){
 }
 bool ScoreView::keyPressed(const KeyPress& k){
     const int key=k.getKeyCode(); auto mods=k.getModifiers();
+    if (key=='?' || key==KeyPress::F1Key) {
+        if (help.getClickingTogglesState()) {
+            help.setToggleState(!help.getToggleState(), sendNotificationSync);
+            return true;
+        }
+        if (model.isObject()) { shortcuts(); return true; }
+    }
     if(!model.isObject())return false;
     // Native VST3 peers pass unhandled keys to the host and its active key map.
     if (mods.getRawFlags() == ModifierKeys::commandModifier) {
         if (key == 'C' || key == 'X') return copySelectedNotes(key == 'X');
         if (key == 'V') return pasteNotes();
     }
-    if(key=='?'||key==KeyPress::F1Key){shortcuts();return true;}
     if(key==KeyPress::deleteKey||key==KeyPress::backspaceKey){erase();return true;}
     if(key==KeyPress::spaceKey&&onPlay){onPlay();return true;}
     const bool editableSelection=hasEditableSelection();

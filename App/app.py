@@ -494,6 +494,9 @@ def gui(initial_files=()):
                         '把 ACE 工程转给 Studio One 或 Fender Studio Pro 时，输出格式选「Steinberg 轨道存档 (.xml)」。两款软件都支持导入这种 XML。',
                         '也可以把源工程路径和目标格式交给 Agent。Agent 能在后台迁移工程或读写已保存的工程参数，无需打开此窗口。'):
             ttk.Label(body, text=tr(message), wraplength=text_width, justify='left').pack(anchor='w', pady=(0, 12))
+        from midi_connection_ui import open_connections
+        ttk.Button(body,text='Live MIDI…' if lang=='en' else '实时 MIDI 连接…',
+                   command=lambda:open_connections(popup,lang)).pack(anchor='w',pady=(0,10))
         actions = ttk.Frame(body)
         actions.pack(fill='x', pady=(3, 0))
         hide = tk.BooleanVar(popup, value=preferences.get('hide_transfer_help', False))

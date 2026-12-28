@@ -8,6 +8,6 @@ class Edition(NamedTuple):
     has_stems: bool
 
 
-FULL = Edition('QQ Daddy', '1.4.58', True)
-LITE = Edition('QQ Daddy Lite', '1.4.58', False)
+FULL = Edition('QQ Daddy', '1.4.60', True)
+LITE = Edition('QQ Daddy Lite', '1.4.60', False)
 current = FULL

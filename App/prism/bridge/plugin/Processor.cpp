@@ -39,6 +39,12 @@ RegionBinding Document::binding(ARAPlaybackRegion& region)
         const auto percent=analysisPercent(&region);
         b.analysisState=percent==-3?"queued":percent!=-1?"analysing":saved.isObject()?"ready":"idle";
     }
+    if (b.analysisState=="idle" && b.sourceId!=b.modificationId &&
+        (scores.count(b.sourceId) || unmatchedArchives.count(b.sourceId))) {
+        b.analysisState="binding_mismatch";
+        b.analysisError=String::fromUTF8("找到谱面，但未匹配到当前事件 / Score binding mismatch. ")
+            +String("modification_id=")+b.modificationId+", archived="+b.sourceId;
+    }
     return b;
 }
 
@@ -117,6 +123,21 @@ void Document::open(ARAPlaybackRegion& region)
         messages[&region]=CharPointer_UTF8("已载入已有谱面。 / Saved score loaded.");return;
     }
     waiting.push_back({&region,binding(region),false});
+    startNext();
+}
+void Document::cancelAnalysis(ARAPlaybackRegion& region)
+{
+    for (auto* item : region.getAudioModification()->getPlaybackRegions()) {
+        auto* sibling = static_cast<ARAPlaybackRegion*>(item);
+        dropInput(sibling);
+        auto active = watches.find(sibling);
+        if (active != watches.end()) {
+            requestClose(active->second.paths);
+            watches.erase(active);
+        }
+        analysisErrors.erase(sibling);
+        messages[sibling] = CharPointer_UTF8("分析已取消 / Analysis cancelled");
+    }
     startNext();
 }
 void Document::startNext() {

@@ -181,7 +181,7 @@ def execute(q):
                                 'instrument.parameters':['source','track_id','optional: name, offset, limit, all, plugin_path'],
                                 'instrument.set':['source','track_id','source_sha256','cid','changes:[{id,value}]','destination','optional: plugin_path']},
                     source_formats=['cpr','npr','vstpreset'],write_formats=['same native project','vstpreset'],
-                    live_operations=['instrument.live.ports','instrument.live.configure','instrument.live.parameters','instrument.live.set'],
+                    live_operations=['instrument.live.ports','instrument.live.configure','instrument.live.status','instrument.live.login','instrument.live.parameters','instrument.live.set'],
                     guidance='Discover again after a track, preset or plugin change. Hidden panel widgets may have no VST3 ParamID.')
     need(op in ('instrument.list','instrument.parameters','instrument.set'),'Unknown instrument operation')
     source=Path(q['source']).resolve(strict=True)

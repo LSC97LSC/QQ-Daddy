@@ -10,6 +10,7 @@
 #include "CoordinatorPort.h"
 #include <atomic>
 #include <map>
+#include <set>
 #include <deque>
 #include <optional>
 
@@ -68,6 +69,7 @@ public:
     void setMidiRegion(juce::ARAPlaybackRegion*,bool reference);
     bool isEditing = false;
     void open(juce::ARAPlaybackRegion&);
+    void cancelAnalysis(juce::ARAPlaybackRegion&);
     void createReference(juce::ARAPlaybackRegion&);
     RegionBinding binding(juce::ARAPlaybackRegion&);
     bool busy(juce::ARAPlaybackRegion* region) const { return analysisPercent(region)!=-1; }
@@ -86,6 +88,7 @@ private:
     void didUpdatePlaybackRegionProperties(juce::ARAPlaybackRegion*) override;
     std::shared_ptr<const qqscore::GuidePiano> monitorPiano;
     std::map<juce::String, juce::var> scores;
+    std::set<juce::String> unmatchedArchives;
     std::map<juce::String, juce::Time> scoreStamps;
     qqscore::NoteFileCache noteFileCache;
     std::map<juce::String, std::shared_ptr<qqscore::ScoreHistory>> sessionHistories;

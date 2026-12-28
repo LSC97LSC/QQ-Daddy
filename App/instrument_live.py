@@ -63,6 +63,10 @@ def atomic_text(path, value):
 def configure(host, q):
     # Windows MIDI Services pairs are crossed: the Agent uses endpoint A in both
     # directions, and the DAW uses B. IAC/basic loopbacks use two separate buses.
+    previous = settings_path(host)
+    if previous.is_file() and not any(k in q for k in ('a','b','layout')):
+        saved = json.loads(previous.read_bytes())
+        q = dict(q, layout=saved['layout'], a=saved['tx'], b=saved['output'])
     pair = q.get('layout', 'buses')
     need(pair in ('buses','paired'), 'Use buses (IAC/basic) or paired (Windows MIDI Services)')
     prefix = 'QQ Daddy '+('CB' if host=='Cubase' else 'NU')
@@ -89,7 +93,8 @@ def configure(host, q):
     script = template.read_text('utf8').replace('__QQ_DADDY_CONFIG__',json.dumps(cfg,ensure_ascii=True))
     model='QQ Daddy '+host
     path=documents()/'Steinberg'/host/'MIDI Remote/Driver Scripts/Local/Qing Audio'/model/('Qing Audio_'+model+'.js')
-    atomic_text(path,script)
+    if not path.is_file() or path.read_text(encoding="utf8") != script:
+        atomic_text(path,script)
     atomic_text(settings_path(host),json.dumps(cfg,ensure_ascii=True))
     return dict(script=str(path), **cfg, next='Enable these ports in the host and reload MIDI Remote scripts or reopen the DAW.')
 
@@ -144,14 +149,46 @@ def exchange(cfg, request):
         reader.close_port()
 
 
+def live_status(host):
+    result = dict(host=host, backend='Windows MIDI' if os.name=='nt' else 'CoreMIDI',
+                  loopmidi_running=None, tx_visible=False, rx_visible=False, host_ack=False)
+    if os.name=='nt':
+        from midi_login import running
+        try:
+            result['loopmidi_running'] = running()
+        except (OSError,subprocess.SubprocessError) as exc:
+            result['backend_error']=str(exc)
+    path=settings_path(host)
+    if not path.is_file():
+        return dict(result, configured=False)
+    cfg=json.loads(path.read_bytes())
+    result.update(configured=True, tx=cfg['tx'], rx=cfg['rx'], layout=cfg['layout'])
+    try:
+        midi=backend()
+        result['tx_visible']=port_names(midi.MidiOut()).count(cfg['tx'])==1
+        result['rx_visible']=port_names(midi.MidiIn()).count(cfg['rx'])==1
+        if result['tx_visible'] and result['rx_visible']:
+            response=exchange(cfg,dict(action='get',offset=0))
+            result.update(host_ack=True,track=response.get('track'),plugin=response.get('plugin'))
+    except (OSError,RuntimeError,ValueError,ImportError) as exc:
+        result['detail']=str(exc)
+    return result
+
+
 def execute(q):
     op=q['op'].removeprefix('instrument.live.')
+    if op == 'login':
+        need(os.name == 'nt', 'On macOS, enable IAC buses in Audio MIDI Setup.')
+        from midi_login import configure_login, login_status
+        return configure_login(q['enabled']) if 'enabled' in q else login_status()
     if op == 'ports':
         rtmidi=backend()
         return dict(inputs=port_names(rtmidi.MidiIn()),outputs=port_names(rtmidi.MidiOut()),
                     windows_midi_console=shutil.which('midi.exe') if os.name=='nt' else None)
     host=q.get('host')
     need(host in HOSTS,'Choose host: Cubase or Nuendo')
+    if op == 'status':
+        return live_status(host)
     if op=='configure':
         return configure(host,q)
     need(op in ('parameters','set'),'Unknown live operation')

@@ -107,6 +107,15 @@ void ScoreView::layoutRecognition(Rectangle<int> row){
     sensitivity.setBounds(row.removeFromLeft(row.getHeight()+6));
     sensitivityValue.setBounds(row.removeFromLeft(jmin(66,row.getWidth())));
 }
+void ScoreView::cancelRecognition() {
+    auto it = profileWorkers.find(editable["file"].toString());
+    if (it == profileWorkers.end()) return;
+    pendingSensitivity = false;
+    it->second.process->kill();
+    profileWorkers.erase(it);
+    refreshRecognition();
+    if (onStatus) onStatus(tr(english,"Analysis cancelled","分析已取消"));
+}
 void ScoreView::prepareProfiles(){
     if(model.isObject() && !profileBusy() && !editable["recognition_banks"][showingReference?"A":"B"]["profiles"].isObject())
         chooseRecognition(currentAlgorithm(),sensitivity.getValue()/100.);

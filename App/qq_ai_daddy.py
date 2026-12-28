@@ -14,6 +14,9 @@ def main():
     if args[:1] == ['--live-audio']:
         from live_audio import main as live_audio_main
         return live_audio_main(args[1:])
+    if args[:1] == ['--prism-reference'] or (args[:1] == ['--recognition-settings'] and len(args)>3 and args[3]=='A'):
+        from analysis_lifetime import bind_worker
+        bind_worker()
     if args[:1] == ['--recognition-settings']:
         if len(args) not in (6,7):
             return 2

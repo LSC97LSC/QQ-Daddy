@@ -370,12 +370,13 @@ bool Document::doRestoreObjectsFromStream(ARAInputStream& input,const ARARestore
         payload.swapWith(clear);
     }
     auto root=JSON::parse(String::fromUTF8(static_cast<const char*>(payload.getData()),(int)payload.getSize()));
+    if (whole) unmatchedArchives.clear();
     std::map<String,var> incoming;
     auto add=[&](String archived,const var& score){
         if(archived.isEmpty()||!qqscore::valid(score))return;
         if(filter){
             auto* mod=filter->getAudioModificationToRestoreStateWithID(archived.toRawUTF8());
-            if (!mod) return;
+            if (!mod) { unmatchedArchives.insert(archived); return; }
             auto current = String::fromUTF8(mod->getPersistentID().c_str());
             if (current != archived) {
                 incoming[current] = forkScore(score);

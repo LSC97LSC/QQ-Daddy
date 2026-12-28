@@ -75,14 +75,44 @@ static void run(const ARAFactory& factory, const File& fixture) {
     var payload(new DynamicObject);
     payload.getDynamicObject()->setProperty("format","qq-project-scores-1");
     payload.getDynamicObject()->setProperty("regions",rows);
-    const auto json=JSON::toString(payload,true);
-    const auto hash=SHA256(json.toRawUTF8(),json.getNumBytesAsUTF8()).getRawData();
     const auto prefix=*encodeSessionState(Uuid().toDashedString().toStdString());
-    MemoryOutputStream bytes;
-    bytes.write(prefix.data(),prefix.size());bytes.write("QQSCORE1",8);bytes.write(hash.getData(),32);
-    bytes.write(json.toRawUTF8(),json.getNumBytesAsUTF8());
-    auto firstByte=static_cast<const ARAByte*>(bytes.getData());
-    ArchiveAccess::Bytes state(firstByte,firstByte+bytes.getDataSize());
+    const auto archiveFor=[&](const var& content) {
+        const auto json=JSON::toString(content,true);
+        const auto hash=SHA256(json.toRawUTF8(),json.getNumBytesAsUTF8()).getRawData();
+        MemoryOutputStream bytes;
+        bytes.write(prefix.data(),prefix.size());bytes.write("QQSCORE1",8);bytes.write(hash.getData(),32);
+        bytes.write(json.toRawUTF8(),json.getNumBytesAsUTF8());
+        auto firstByte=static_cast<const ARAByte*>(bytes.getData());
+        return ArchiveAccess::Bytes(firstByte,firstByte+bytes.getDataSize());
+    };
+    dc.endEditing();
+    dc.enableAudioSourceSamplesAccess(source,true);
+    const auto& beforeRestore=doc.getDocument()->getRegionSequences().front()->getPlaybackRegions();
+    auto& first=*beforeRestore.at(0);
+    auto& second=*beforeRestore.at(1);
+    doc.open(first);doc.open(second);
+    require(doc.busy(&first) && doc.busy(&second),"running and queued analysis are both visible");
+    doc.cancelAnalysis(second);
+    require(doc.busy(&first) && !doc.busy(&second),"cancelled queued event interrupted another event");
+    doc.cancelAnalysis(first);
+    require(!doc.busy(&first),"active analysis did not cancel");
+    doc.open(second);require(doc.busy(&second),"cancelled analysis cannot restart");
+    doc.cancelAnalysis(second);
+    dc.enableAudioSourceSamplesAccess(source,false);
+    dc.beginEditing();
+    auto incorrect=payload.clone();
+    auto badRow=incorrect["regions"][0].clone();
+    badRow.getDynamicObject()->setProperty("modification","S");
+    incorrect.getDynamicObject()->setProperty("regions",Array<var>{badRow});
+    auto broken=archiveFor(incorrect);
+    require(dc.restoreObjectsFromArchive(reinterpret_cast<ARAArchiveReaderHostRef>(&broken),nullptr),"restore mismatched test archive");
+    dc.endEditing();
+    const auto mismatch=doc.binding(first);
+    require(mismatch.analysisState=="binding_mismatch" && mismatch.analysisError.contains("modification_id=First") &&
+            mismatch.analysisError.contains("archived=S"),"missing wrong-source binding diagnostic");
+    std::cout<<"Cancellation: queued and active events, isolated tracks, retry, and wrong archive key diagnostics passed.\n";
+    dc.beginEditing();
+    auto state=archiveFor(payload);
     require(dc.restoreObjectsFromArchive(reinterpret_cast<ARAArchiveReaderHostRef>(&state),nullptr),"restore");
     dc.endEditing();
     auto all=doc.getDocument()->getRegionSequences().front()->getPlaybackRegions();
@@ -231,12 +261,15 @@ static void run(const ARAFactory& factory, const File& fixture) {
         auto pickA=[&]{
             auto* button=dynamic_cast<TextButton*>(view->findChildWithID("prism-ab"));
             require(button && button->isEnabled(),"Prism reference available");
-            button->onClick();
+            if (!view->usingReference()) button->onClick();
             require(view->usingReference(),"A take selected");
             require(doc.setMonitor(&doc,selected,0,1,true).wasOk(),"enable A guide");
         };
         pickA();checkSound(67);transpose();checkSound(68);
-        view.reset();open();pickA();key('Z',undoMods);checkSound(67);
+        bind(1);require(!view->usingReference(),"Prism view leaked to another event");
+        bind(0);require(view->usingReference(),"Prism view not restored when returning to event");
+        view.reset();open();require(view->usingReference(),"Prism view not restored on window reopen");
+        pickA();key('Z',undoMods);checkSound(67);
         view.reset();open();pickA();key('Z',redoMods);checkSound(68);
         auto preserved=doc.scoreFor(*selected);
         require(int(preserved["notes"][0]["pitch_midi"])==61 &&
@@ -262,7 +295,14 @@ static void run(const ARAFactory& factory, const File& fixture) {
     view.reset();open();bind(1);key('Z',undoMods);
     require(JSON::toString(doc.scoreFor(*selected)["notes"])==JSON::toString(group),"undo cut after editor reopen");
     key('Z',redoMods);require(doc.scoreFor(*selected)["notes"].size()==0,"redo cut");
-    bind(0);const int previous=doc.scoreFor(*selected)["notes"].size();
+    bind(0);
+    if(view->usingReference()) {
+        auto* mode=dynamic_cast<TextButton*>(view->findChildWithID("prism-ab"));
+        require(mode != nullptr,"mode button missing");
+        mode->onClick();
+    }
+    require(!view->usingReference(),"clipboard fixture requires B");
+    const int previous=doc.scoreFor(*selected)["notes"].size();
     view->setPlayhead(4.);key('V',undoMods);
     auto result=doc.scoreFor(*selected);
     require(result["notes"].size()==previous+2,"paste group into another track");
@@ -430,10 +470,56 @@ static void checkCopies(const ARAFactory& factory, const File& input, const File
     std::cout<<"Passed: legacy Cubase track copy, ARA clone, archive ID remapping, independent MIDI edit, unrelated track, fresh document reopen. Notes: "<<sheet["notes"].size()<<"\n";
 }
 
+static void checkHoverHelp() {
+    Component panel, valueLabel;
+    TextButton header;
+    ScoreTheme skin;
+    ScoreView view(skin), standalone(skin);
+    panel.addAndMakeVisible(view);
+    panel.addAndMakeVisible(header);
+    header.addAndMakeVisible(valueLabel);
+    header.setTooltip("Header help");
+    panel.setSize(1000,700);
+    ScoreTips tips(panel,view);
+    view.useHoverHelp([&tips] { tips.hideTip(); });
+    Button* help = nullptr;
+    for (auto* child : view.getChildren())
+        if (auto* button = dynamic_cast<Button*>(child); button && button->getButtonText()=="?")
+            help = button;
+    require(help && help->getClickingTogglesState(), "ARA question mark must be a toggle");
+    require(!help->getToggleState() && tips.getTipFor(view).isEmpty() &&
+            tips.getTipFor(valueLabel).isEmpty(), "tips appeared before enabling help");
+    require(standalone.hoverHelpEnabled(), "standalone hover help changed");
+
+    require(view.keyPressed(KeyPress(KeyPress::F1Key)) && help->getToggleState(),
+            "F1 must enable help on an empty editor");
+    require(tips.getTipFor(valueLabel)=="Header help" && tips.getTipFor(view).isNotEmpty() &&
+            tips.getTipFor(*help).contains(String::fromUTF8("关闭提示")), "context or Chinese help missing");
+    view.setEnglish(true);
+    require(help->getToggleState() && tips.getTipFor(*help).contains("hide tips"),
+            "language switch lost help state or translation");
+    tips.displayTip({100,100}, tips.getTipFor(valueLabel));
+    require(tips.isVisible(), "tip did not appear");
+    require(view.keyPressed(KeyPress('?')) && !help->getToggleState() && !tips.isVisible() &&
+            tips.getTipFor(valueLabel).isEmpty() && tips.getTipFor(view).isEmpty(),
+            "turning help off must immediately dismiss and suppress tips");
+
+    help->triggerClick();
+    auto* messages = MessageManager::getInstance();
+    MessageManager::callAsync([messages] { messages->stopDispatchLoop(); });
+    messages->runDispatchLoop();
+    require(help->getToggleState() && tips.getTipFor(valueLabel)=="Header help" &&
+            ModalComponentManager::getInstance()->getNumModalComponents()==0,
+            "clicking the question mark must toggle help without opening a dialog");
+    std::cout << "Passed: default off, contextual panel/control/score help, nested child, Chinese/English, "
+                 "instant dismissal, F1 and question-mark toggle, no modal, independent standalone defaults.\n";
+}
+
 int main(int argc,char** argv) {
     try {
         require(argc==2 || argc==4,"pass a QQ score fixture or --copies <fixture> <scratch directory>");
         ScopedJuceInitialiser_GUI gui;
+        if (argc==2 && String(argv[1])=="--hover-help") { checkHoverHelp(); return 0; }
         auto factory=createARAFactory();
         const SizedStruct<ARA_STRUCT_MEMBER(ARAInterfaceConfiguration,assertFunctionAddress)> config{kARAAPIGeneration_2_0_Final,nullptr};
         factory->initializeARAWithConfiguration(&config);

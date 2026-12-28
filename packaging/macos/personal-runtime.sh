@@ -3,6 +3,7 @@ set -euo pipefail
 export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 PIP_DISABLE_PIP_VERSION_CHECK=1
 export PIP_DEFAULT_TIMEOUT=120 PIP_RETRIES=6
 arch="$1"; work="$2"
+export MACOSX_DEPLOYMENT_TARGET=14.0
 engine="$work/payload/Applications/QQ Daddy.app/Contents/Resources/Stem Engine"
 cache="$HOME/Library/Caches/Qing Audio/QQ Daddy/runtime-$arch"
 export PIP_CACHE_DIR="${QQ_DADDY_PIP_CACHE:-$cache/pip}"

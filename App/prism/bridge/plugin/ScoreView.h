@@ -17,6 +17,8 @@ public:
     void refreshSkin();
     void parentHierarchyChanged() override;
     void prepareProfiles();
+    bool isRecognising() const { return profileBusy(); }
+    void cancelRecognition();
     void setFollow(bool enabled);
     std::function<void(bool)> onFollow;
     std::function<void(int,float,float)> onPreviewNote;
@@ -32,6 +34,8 @@ public:
     const juce::var& auditionScore() const noexcept {return model;}
     std::function<void()> onAuditionChanged, onCreateReference;
     void setEnglish(bool en);
+    void useHoverHelp(std::function<void()> dismissTip);
+    bool hoverHelpEnabled() const { return !help.getClickingTogglesState() || help.getToggleState(); }
     juce::File analyzerExecutable;
     bool transportPlaying = false;
     juce::String getTooltip() override;
@@ -203,6 +207,7 @@ private:
     void changedView();
     void history(bool redo);
     void shortcuts();
+    void updateHelpLabel();
     void select(int index);
     NoteRange marqueeRange() const;
     juce::BigInteger visibleSelection() const;
@@ -244,6 +249,7 @@ public:
         : TooltipWindow(&owner,550), panel(owner), score(editor) {}
 
     juce::String getTipFor(juce::Component& c) override {
+        if(!score.hoverHelpEnabled()) return {};
         if((&c!=&panel && !panel.isParentOf(&c)) || c.isCurrentlyBlockedByAnotherModalComponent()) return {};
         if(juce::ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown()) return {};
         // Sliders, editable values and combo boxes contain child labels. Walk to

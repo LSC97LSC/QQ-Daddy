@@ -172,7 +172,17 @@ def reference_state(document_id):
 
 def review_state(document_id, score):
     from score_document import encode
-    payload = encode(score)
+    # This writer creates a fresh event with modification version 1 in attach().
+    # Existing host projects must use their actual full modification ID instead.
+    modification = str(uuid.UUID(score['id'])).upper() + '.1'
+    normalized = json.loads(encode(score))
+    payload = json.dumps(dict(format='qq-project-scores-1',regions=[dict(modification=modification,score=normalized)]),
+                         ensure_ascii=False,allow_nan=False,separators=(',',':')).encode('utf8')
+    if len(payload)>32*1024*1024:
+        packed=zlib.compressobj(wbits=31)
+        compressed=packed.compress(payload)+packed.flush()
+        return (reference_state(document_id)+b'QQSCOREZ'+struct.pack('<I',len(payload))
+                +hashlib.sha256(compressed).digest()+compressed)
     return reference_state(document_id) + b'QQSCORE1' + hashlib.sha256(payload).digest() + payload
 
 def verify(path, wav, notes, state, grid, project_grid=None):

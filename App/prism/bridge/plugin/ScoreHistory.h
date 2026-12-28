@@ -36,6 +36,7 @@ struct NoteHistoryStack {
     }
 };
 struct ScoreHistory : NoteHistoryStack {
+    bool preferPrism = false;
     juce::String revision, scoreId;
     std::map<juce::String,NoteHistoryStack> referenceStacks;
     NoteHistoryStack& stackFor(const juce::String& key){

@@ -21,6 +21,7 @@ datas=[(str(app/'templates'),'templates'),(str(app/'assets/qq-ai-daddy.ico'),'as
 if not lite:
     datas.append((str(app/'Models'/'MSST'),'Models/MSST'))
 datas.append((str(app/'instrument_host/QQ_Daddy_Remote.js'),'instrument_host'))
+datas.append((str(app/'instrument_host/LoginBackground.vbs'),'instrument_host'))
 datas.append((str(app/'instrument_host/Steinberg-MIT.txt'),'instrument_host'))
 datas+=copy_metadata('python-rtmidi')
 datas+=copy_metadata('tkinterdnd2')

@@ -10,9 +10,9 @@
 [Setup]
 AppId={{82903194-D52C-4127-ACA4-CC925EC33C11}
 AppName=QQ Daddy
-AppVersion=1.4.58
+AppVersion=1.4.60
 AppPublisher=Qing Audio
-VersionInfoVersion=1.4.58.0
+VersionInfoVersion=1.4.60.0
 DefaultDirName=D:\Program Files\QQ Daddy
 DisableDirPage=no
 UsePreviousAppDir=no
@@ -23,7 +23,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=admin
 OutputDir={#Destination}
-OutputBaseFilename=QQ-Daddy-1.4.58-Windows-x64-Setup
+OutputBaseFilename=QQ-Daddy-1.4.60-Windows-x64-Setup
 Compression=lzma2/fast
 SolidCompression=no
 DiskSpanning=yes

@@ -17,6 +17,7 @@ public:
         setLookAndFeel(&skin);
         for (Component* c : std::array<Component*, 7>{&title, &choices, &open, &message, &score, &language, &ui}) addAndMakeVisible(c);
         addAndMakeVisible(midiOut);
+        score.useHoverHelp([this] { tips.hideTip(); });
         midiOut.setClickingTogglesState(true);
         midiOut.setMouseClickGrabsKeyboardFocus(false);
         midiOut.onClick=[this]{
@@ -35,7 +36,7 @@ public:
             chosen = isPositiveAndBelow(index, (int)regions.size()) ? regions[(size_t)index] : nullptr;
             refresh();
         };
-        open.onClick = [this] { openIndex(choices.getSelectedItemIndex()); };
+        open.onClick = [this] { openIndex(choices.getSelectedItemIndex(), true); };
         en=prefs->getBoolValue("english",false);
         language.onClick=[this]{en=!en;prefs->setValue("english",en);prefs->saveIfNeeded();labels();};
         ui.onClick=[this]{skin.toggle();score.refreshSkin();labels();sendLookAndFeelChange();repaint();};labels();
@@ -147,9 +148,8 @@ public:
         const bool alongside = busy && bar.getWidth() >= 430;
         auto action = bar.removeFromRight(108);
         open.setBounds(action);
-        open.setVisible(!busy || alongside);
-        if (busy)
-            progress.setBounds((alongside ? bar.removeFromRight(116) : action).reduced(2, 3));
+        open.setVisible(true);
+        if (busy) progress.setBounds(alongside ? bar.removeFromRight(116).reduced(2, 3) : juce::Rectangle<int>());
         choices.setBounds(bar);
         auto footer = area.removeFromBottom(26);
         midiOut.setBounds(footer.removeFromRight(118).reduced(1));
@@ -211,7 +211,11 @@ private:
     void updateButton()
     {
         auto* doc = document();
-        open.setEnabled(doc && chosen && !doc->busy(chosen));
+        const bool cancelling = chosen && doc && (doc->busy(chosen) || score.isRecognising());
+        open.setEnabled(doc && chosen && !doc->isEditing);
+        open.setButtonText(cancelling ? qqscore::tr(en,"Cancel","取消分析") : qqscore::tr(en,"Analyse audio","分析音频"));
+        open.setTooltip(cancelling ? qqscore::tr(en,"Cancel recognition for this event.","取消当前事件的分析，保留已有谱面。")
+                                  : qqscore::tr(en,"Analyse this event.","分析当前音频事件。"));
     }
     void refresh()
     {
@@ -268,6 +272,8 @@ private:
             resized();
         }
         auto text = monitorError.isEmpty() ? doc->currentStatus(chosen) : monitorError;
+        if (index>=0 && descriptions[(size_t)index].analysisState=="binding_mismatch")
+            text=descriptions[(size_t)index].analysisError;
         if (percent == -3) {
             progressValue=-1.;
             text=qqscore::tr(en,"Queued for analysis","等待分析");
@@ -285,7 +291,7 @@ private:
 
         message.setText(text,dontSendNotification);
     }
-    void openIndex(int index)
+    void openIndex(int index, bool allowCancel = false)
     {
         // Rebuild the current candidate set before dereferencing any UI-cached region pointer.
         auto* prior = isPositiveAndBelow(index, (int)regions.size()) ? regions[(size_t)index] : nullptr;
@@ -295,6 +301,14 @@ private:
         {
             chosen = prior;
             choices.setSelectedItemIndex(index, dontSendNotification);
+            if (doc->busy(chosen) || score.isRecognising()) {
+                if (allowCancel) {
+                    if (doc->busy(chosen)) doc->cancelAnalysis(*chosen);
+                    score.cancelRecognition();
+                    refresh();
+                }
+                return;
+            }
             doc->open(*chosen);
             refresh();
             if(doc->scoreFor(*chosen).isObject())score.prepareProfiles();
