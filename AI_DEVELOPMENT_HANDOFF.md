@@ -21,3 +21,9 @@ The maintainer designated 1.5.44 as stable. The preceding stable baseline was 1.
 - Verify unresolved Logic regions, media and outputs separately from ordinary folders. REAPER accepts only supported inactive extension records. Mac build checks used Apple silicon and Rosetta. Native Intel and DAW coverage are separate.
 - 需要回退时先保留发生问题的工程副本与当前结果，再选择经过验证的版本。1.5.42 是历史稳定基线，无独立正式下载。回退软件不会撤销另存后的工程修改。
 - Keep the project copy and failing result before rollback. 1.5.42 was an internal stable milestone, with no standalone public download. Reinstalling software cannot undo project edits.
+
+## 用户介绍与支持表 / User guide and DAW support
+
+每次更新先核实两版功能及 QQ 管理器同版本的 DAW 支持表。按用户任务同步首页中英文介绍、真实截图、下载资料、Release 正文及版本记录。离线改副本、现场控制、独立试听和宿主完整渲染须分开描述。每个宿主都写明能改什么、哪些需模板或资源、做过哪些实测和哪些仍需用户复查。功能、界面、许可或平台变化时同步复查相关说明。用专门的示例工程制作截图，避免出现个人资料。
+
+For each update, compare both editions with the matching QQ Manager support matrix. Keep bilingual descriptions, screenshots, guides, release notes and history in step. Separate saved-file edits, live control, previews and full DAW renders. State the tasks, prerequisites, tests and limits for each host. Use anonymous examples for screenshots.
