@@ -12,8 +12,22 @@
 
 “离线CLI操作，AI自己帮你挂插件、加音源、写MIDI、画自动化、自己听前后差异，自己调整。而你甚至连DAW都不用打开，它就可以直接把结果送到你面前。如果你不满意，你可以打开AI提供的的工程文件给你进去修改。不满意可以直接退回到你上一版的工程。”
 
+**QQ Daddy 是什么？** QQ Daddy 是一套供音乐制作人和 AI 助手读写音乐工程、迁移工程和试听声部的工具。比如，制作人说“在副歌的钢琴轨上补两小节”，Agent 可以用它找到原来的乐器轨，在工程副本里写入 MIDI，再逐音回读核对。处理已保存的 Cubase、Nuendo 工程时，许多操作可以在后台完成，无需先打开宿主。
+
+**Agent 去哪里学用法？** 每次新对话接手时，先从本机安装目录读取 `~:\Program Files\QQ Daddy\请把这个喂给agent.zip`，按[怎样查找和使用 QQ Daddy](#怎样查找和使用-qq-daddy)核对版本、查阅本轮任务的用法。能读到配套资料包时，制作人只需提供这份指南，无需再传 ZIP。
+
+### 怎样查找和使用 QQ Daddy
+
+把 **请把这个喂给agent.zip** 整包拖进 Agent 的对话框，告诉它「检查一下QQ Daddy的功能」。
+
+![拖入 Agent ZIP，输入“检查一下QQ Daddy的功能”的操作示意图](Manuals/editions/images/1.5.44/agent-start.png)
+
+- **Windows**　上面的 `~:` 代表实际安装盘符。找 `QQ Daddy CLI.exe` 旁边的 ZIP。安装时换过目录，就从实际安装位置找。
+- **Mac**　在「应用程序」里找到对应版本的 QQ Daddy，右键「显示包内容」，打开 `Contents/Resources/Manuals`。
+- **让 Agent 先检查**　本机装的是哪一版，ZIP 是否匹配，当前任务能不能离线做。先读包里的 `00-先读我.md`，再读相关章节。只检查功能时不用打开你的作品。
+
 <details>
-<summary>English · In the author's words</summary>
+<summary>English · Introduction and first steps</summary>
 
 “QQ Daddy’s core feature is a platform that lets your agent work on DAW projects offline through the command line.”
 
@@ -25,15 +39,15 @@
 
 “With an offline CLI, AI can load plug-ins and instruments, write MIDI, draw automation, listen to the difference and adjust the result. You can get the project without even opening your DAW. You can open the file the AI gives you to make your own changes, or go straight back to your previous version.”
 
+**What is QQ Daddy?** It helps musicians and AI assistants edit projects, transfer arrangements and audition parts. Ask for two more bars of piano in a chorus. An agent can locate the original track, write MIDI into a copy and check each note. Many saved Cubase and Nuendo projects can be edited with the DAW closed.
+
+**First steps.** Use an agent that can run local tools. Drop the entire Agent ZIP into the chat and ask it to check what QQ Daddy can do. New chats can read the matching local ZIP directly. On Windows, look beside the CLI in the actual installation directory. On Mac, open the app bundle and look in `Contents/Resources/Manuals`. Check the installed version and edition, then read `00-先读我.md` and the page for your task. A capability check needs no personal projects.
+
 </details>
 
 ### 让 Agent 离线处理工程 / Work on saved projects with your agent
 
-装好 QQ Daddy，按你装的完整版或 Lite 版，把同版本的 **「请把这个喂给agent.zip」** 交给能在你电脑上运行程序的 AI 助手。让它先读「00-先读我」，再把已保存的工程交给它。能直接改工程文件的任务，无须先接通 MCP。
-
 > 只改副歌的弦乐。先检查能不能读取现有音色。保留音符和力度，把表情曲线改得平缓一点。用同一段 MIDI 连续试听修改前后，给我两段试听和一份新工程。不要覆盖原稿。做不到的部分告诉我。
-
-Give your local tool-capable assistant the matching **Agent ZIP**. Ask it to start with the file beginning with “00”. Try this request.
 
 > Change only the chorus strings. Check that the saved sound can be loaded. Keep notes and velocities intact. Smooth the expression curve, audition the same phrase before and after, and give me both previews and a new project. Keep the original intact and tell me what you could not verify.
 
