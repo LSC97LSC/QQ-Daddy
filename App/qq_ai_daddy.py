@@ -6,6 +6,10 @@ import sys
 def main():
     sys.path.insert(0, str(Path(__file__).resolve().parent / 'prism'))
     args = sys.argv[1:]
+    if args == ['--setup-instrument-remote']:
+        from instrument_live import setup_defaults
+        setup_defaults()
+        return 0
     console = getattr(sys, 'frozen', False) and Path(sys.executable).stem.casefold() == 'qq daddy cli'
     if args[:1] == ['--live-audio']:
         from live_audio import main as live_audio_main

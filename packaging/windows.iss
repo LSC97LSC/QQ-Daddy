@@ -10,9 +10,9 @@
 [Setup]
 AppId={{82903194-D52C-4127-ACA4-CC925EC33C11}
 AppName=QQ Daddy
-AppVersion=1.4.42
+AppVersion=1.4.43
 AppPublisher=Qing Audio
-VersionInfoVersion=1.4.42.0
+VersionInfoVersion=1.4.43.0
 DefaultDirName=D:\Program Files\QQ Daddy
 DisableDirPage=no
 UsePreviousAppDir=no
@@ -23,7 +23,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=admin
 OutputDir={#Destination}
-OutputBaseFilename=QQ-Daddy-1.4.42-Windows-x64-Setup
+OutputBaseFilename=QQ-Daddy-1.4.43-Windows-x64-Setup
 Compression=lzma2/fast
 SolidCompression=no
 DiskSpanning=yes
@@ -109,6 +109,8 @@ var
 begin
   if CurStep <> ssPostInstall then Exit;
   CLI := ExpandConstant('{app}\QQ Daddy CLI.exe');
+  if not ExecAsOriginalUser(CLI, '--setup-instrument-remote', '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
+    Log('MIDI Remote setup deferred. Run QQ Daddy CLI --setup-instrument-remote under the DAW user account.');
   if not Exec(CLI, '--check-runtime', '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
     RaiseException(CustomMessage('RuntimeFailed'));
   if not ExecAsOriginalUser(CLI, '--retire-registered-ace', '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then

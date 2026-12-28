@@ -1,0 +1,170 @@
+"""QQ Daddy live instrument control over a dedicated Cubase or Nuendo MIDI Remote port."""
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+from native_events import need
+
+PREFIX = [0xf0, 0x7d, 81, 68, 1]
+HOSTS = ('Cubase', 'Nuendo')
+
+
+def backend():
+    import rtmidi
+    return rtmidi
+
+
+def port_names(ports):
+    names = ports.get_ports()
+    if os.name == 'nt':
+        # RtMidi's WinMM backend appends its enumeration index to each display name.
+        return [re.sub(r' '+str(i)+r'$', '', name) for i, name in enumerate(names)]
+    return names
+
+
+def settings_path(host):
+    folder = (Path(os.environ['LOCALAPPDATA']) if os.name == 'nt'
+              else Path.home()/'Library/Application Support')
+    return folder/'Qing Audio'/'QQ Daddy'/('remote-'+host+'.json')
+
+
+def documents():
+    if os.name != 'nt':
+        return Path.home()/'Documents'
+    import winreg
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                        r'Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders') as key:
+        return Path(os.path.expandvars(winreg.QueryValueEx(key, 'Personal')[0]))
+
+
+def atomic_text(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode='w', encoding='utf8', dir=path.parent, delete=False) as f:
+        tmp = Path(f.name)
+        try:
+            f.write(value)
+        except BaseException:
+            f.close()
+            tmp.unlink(missing_ok=True)
+            raise
+    try:
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def configure(host, q):
+    # Windows MIDI Services pairs are crossed: the Agent uses endpoint A in both
+    # directions, and the DAW uses B. IAC/basic loopbacks use two separate buses.
+    pair = q.get('layout', 'buses')
+    need(pair in ('buses','paired'), 'Use buses (IAC/basic) or paired (Windows MIDI Services)')
+    prefix = 'QQ Daddy '+('CB' if host=='Cubase' else 'NU')
+    default_a,default_b = (prefix+' To DAW',prefix+' From DAW') if pair=='buses' else (prefix+' Agent',prefix+' DAW')
+    a,b = q.get('a',default_a),q.get('b',default_b)
+    need(all(isinstance(n,str) and 0<len(n)<=128 and n.isprintable() for n in (a,b)) and a!=b,
+         'Two distinct dedicated endpoint names are required')
+    if q.get('create_system_pair',False):
+        need(os.name=='nt' and pair=='paired' and (a,b)==(default_a,default_b),
+             'System pair provisioning uses the default Windows MIDI Services pair names')
+        midi = shutil.which('midi.exe')
+        need(midi, 'Windows MIDI Services console is unavailable. Configure existing virtual buses instead.')
+        rtmidi=backend()
+        endpoints=set(port_names(rtmidi.MidiIn())) & set(port_names(rtmidi.MidiOut()))
+        if a not in endpoints or b not in endpoints:
+            need(not ({a,b}&endpoints),'An incomplete pair exists. Check Windows MIDI Loopback Setup.')
+            subprocess.run([midi,'loopback','create','--name-a',a,'--name-b',b,'--save-to-config'],
+                           check=True,timeout=30,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+            endpoints=set(port_names(rtmidi.MidiIn())) & set(port_names(rtmidi.MidiOut()))
+            need({a,b}<=endpoints,'System pair was requested but legacy DAW ports are not both available yet')
+    cfg = dict(host=host, input=a if pair=='buses' else b, output=b,
+               tx=a, rx=b if pair=='buses' else a, layout=pair)
+    template = Path(getattr(sys,'_MEIPASS',Path(__file__).parent))/'instrument_host/QQ_Daddy_Remote.js'
+    script = template.read_text('utf8').replace('__QQ_DADDY_CONFIG__',json.dumps(cfg,ensure_ascii=True))
+    model='QQ Daddy '+host
+    path=documents()/'Steinberg'/host/'MIDI Remote/Driver Scripts/Local/Qing Audio'/model/('Qing Audio_'+model+'.js')
+    atomic_text(path,script)
+    atomic_text(settings_path(host),json.dumps(cfg,ensure_ascii=True))
+    return dict(script=str(path), **cfg, next='Enable these ports in the host and reload MIDI Remote scripts or reopen the DAW.')
+
+
+def setup_defaults():
+    for host in HOSTS:
+        path = settings_path(host)
+        if path.exists():
+            cfg = json.loads(path.read_bytes())
+            a = cfg['tx']
+            b = cfg['output']
+            configure(host, dict(layout=cfg['layout'], a=a, b=b))
+        elif (documents()/'Steinberg'/host).is_dir():
+            configure(host, {})
+
+
+def exchange(cfg, request):
+    rtmidi=backend()
+    reader,writer=rtmidi.MidiIn(queue_size_limit=128),rtmidi.MidiOut()
+    rx,tx=port_names(reader),port_names(writer)
+    need(rx.count(cfg['rx'])==1 and tx.count(cfg['tx'])==1,
+         'Configured MIDI endpoints are missing or ambiguous. Use instrument.live.ports and configure dedicated buses.')
+    request.update(id=secrets.token_hex(12),host=cfg['host'])
+    encoded=json.dumps(request,ensure_ascii=True,separators=(',',':')).encode('ascii')
+    need(len(encoded)<1800,'Request too large')
+    try:
+        reader.ignore_types(sysex=False, timing=True, active_sense=True)
+        reader.open_port(rx.index(cfg['rx']))
+        writer.open_port(tx.index(cfg['tx']))
+        writer.send_message(PREFIX+[1]+list(encoded)+[247])
+        until=time.monotonic()+4.0
+        while time.monotonic()<until:
+            event=reader.get_message()
+            if not event:
+                time.sleep(.01)
+                continue
+            data=event[0]
+            if data[:6]!=PREFIX+[2] or data[-1:]!=[247]:
+                continue
+            try:
+                response=json.loads(bytes(data[6:-1]).decode('ascii'))
+            except (ValueError,UnicodeError):
+                continue
+            if response.get('id')!=request['id'] or response.get('host')!=cfg['host']:
+                continue
+            result=response['result']
+            need('error' not in result,result.get('error',''))
+            return dict(scope='running_host',host=cfg['host'],**result)
+        raise ValueError('No matching MIDI Remote reply. Check host, adapter and port directions. After a write timeout, read again before retrying.')
+    finally:
+        writer.close_port()
+        reader.close_port()
+
+
+def execute(q):
+    op=q['op'].removeprefix('instrument.live.')
+    if op == 'ports':
+        rtmidi=backend()
+        return dict(inputs=port_names(rtmidi.MidiIn()),outputs=port_names(rtmidi.MidiOut()),
+                    windows_midi_console=shutil.which('midi.exe') if os.name=='nt' else None)
+    host=q.get('host')
+    need(host in HOSTS,'Choose host: Cubase or Nuendo')
+    if op=='configure':
+        return configure(host,q)
+    need(op in ('parameters','set'),'Unknown live operation')
+    path=settings_path(host)
+    need(path.is_file(),'Run instrument.live.configure for this host')
+    cfg=json.loads(path.read_bytes())
+    if op=='parameters':
+        offset=q.get('offset',0)
+        need(type(offset) is int and 0<=offset<256,'offset must be 0..255')
+        return exchange(cfg,dict(action='get',offset=offset))
+    need(type(q.get('index')) is int and 0<=q['index']<256,'Invalid remote bank index')
+    need(all(type(q.get(k)) in (int,float) and 0<=q[k]<=1 for k in ('before','value')),
+         'before and value must be normalized to 0..1')
+    need(all(isinstance(q.get(k),str) and q[k] for k in ('target','name')),'Query the live target and parameter name first')
+    return exchange(cfg,dict(action='set',**{k:q[k] for k in ('target','index','name','before','value')}))
+

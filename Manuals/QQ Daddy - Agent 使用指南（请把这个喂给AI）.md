@@ -1,6 +1,21 @@
 # QQ Daddy · Agent 使用指南
 
-适用版本：QQ Daddy 1.4.40 Windows 试用构建（未标记为 Stable）；其中 `.song` 与 `.bwproject` 原生工程读取属于只读试用功能。QQ Daddy 让 Agent 更好地辅助音乐人控制 DAW。完整安装包提供桌面程序、CLI、谱面编辑器、音频插件及基础分轨资源。Windows 原生工程读取试用包只含桌面程序、CLI 和相关依赖。把这份文件单独交给另一个 Agent，即可按下表选择入口。
+适用于 QQ Daddy 1.4.43 Stable。桌面程序与 CLI 为 1.4.43，ARA 插件为 1.4.42。完整安装包含桌面应用、CLI、谱面编辑器、音频插件及基础分轨资源。Studio One 的 .song 与 Bitwig 的 .bwproject 提供只读试用。请按下面的格式表选择对应入口。
+
+## Cubase / Nuendo 乐器参数
+
+从安装目录运行 `QQ Daddy CLI.exe --project-api -`，将 UTF-8 JSON 写到标准输入。macOS 的入口是 `/Applications/QQ Daddy.app/Contents/MacOS/QQ Daddy CLI`。Windows 和 Mac 都可以通过 `{"op":"instrument.help"}` 查询操作。下列两种参数编号用途不同。
+
+**读取上一次保存的声音。** 使用 `instrument.list` 和绝对路径 `source` 枚举 CPR、NPR 内的乐器轨，或读取单个 VST3 预置。选取返回的 `track_id`，再用 `instrument.parameters` 取得该轨实际音源及当前音色公开的 VST3 参数。可用 `name` 搜索，`offset`、`limit` 翻页。返回名称、ParamID、归一化值及插件提供的显示单位。需要在本机安装并授权对应音源和音色库。自动查找有歧义时传入 `plugin_path` 指定 VST3 模块。每次更换音色、插件或工程后重新查询。
+
+**另存修改。** `instrument.set` 接受上次读取的 `source_sha256`、`cid`、`track_id` 以及 `changes`。例如 `"changes":[{"id":0,"value":0.25}]` 中的 0 仅适用于本次查询确认为目标的 ParamID。把 `destination` 指向尚不存在的同格式工程或 .vstpreset。QQ Daddy 在隔离进程中重新加载写出的音色状态，返回实际读回值。插件未向宿主公开的面板控件（例如某些自定义曲线点）不能按名称逐点修改。磁盘副本要在 DAW 中打开才能试听。
+
+**控制已经打开的宿主。** 在 Cubase 或 Nuendo 选中目标乐器轨。先用 `{"op":"instrument.live.ports"}` 列出本机端口。端口传递的是控制消息，音源通过宿主 MIDI Remote 参数库提供数值。无需逐个旋钮做 MIDI Learn。
+
+- Windows 有微软 MIDI Services 控制台时，可以执行 `{"op":"instrument.live.configure","host":"Cubase","layout":"paired","create_system_pair":true}` 建立专用端口对并安装脚本。已有两个专用虚拟总线时，用 `{"op":"instrument.live.configure","host":"Cubase","layout":"buses","a":"发送总线名称","b":"返回总线名称"}`。填写实际列出的全名。旧系统需要已有且适用于当前用途的虚拟 MIDI 端口。硬件控制器不适合借作回环。
+- Mac 在「音频 MIDI 设置 → MIDI 工作室 → IAC 驱动程序」使设备联机并建立两条总线。用上条 buses 请求配置实际端口名。Nuendo 的 `host` 填 `Nuendo`。两个宿主同时使用时各自使用专用端口。
+- 重新加载 MIDI Remote 脚本后发送 `{"op":"instrument.live.parameters","host":"Cubase","offset":0}`。按 `next_offset` 翻页，一次检查当前乐器参数库的 8 个位置，范围为前 256 个。核对宿主回报的轨道名、插件名及 `target`。拿到参数行的 `index`、`name`、`value` 后，用 `instrument.live.set` 传入同一个 `host`、`target`、`index`、`name`、`before`（即原值）和目标 `value`。检查返回的 `verified` 和实际值，超时后重新读，避免重复改动。实时编号是宿主参数库索引。保存工程后重新读取磁盘时，使用离线 API 返回的 VST3 ParamID。
+- 当前实时适配器面向 Cubase / Nuendo 的选中乐器轨。其他 DAW 的离线工程支持见下表。苹果 IAC 和 Windows 虚拟 MIDI 端口本身只负责应用间通信。
 
 ## DAW 开着时，怎样把当前工程交给 Agent
 
@@ -25,7 +40,7 @@
 
 ## DAW 与工程格式
 
-下表列出 1.4.40 的工程读写途径。**能读写已有工程的某些字段、能把整套工程迁徙到另一个格式、能在宿主中实时监听，是三项独立能力。** 编辑已有工程时以本次 `query` 的 `writable` 为准。
+下表列出本版可用的工程读写途径。**能读写已有工程的某些字段、能把整套工程迁徙到另一个格式、能在宿主中实时监听，是三项独立能力。** 编辑已有工程时以本次 `query` 的 `writable` 为准。
 
 | DAW | 给 QQ Daddy 的文件 | Agent 可以交付什么 |
 |---|---|---|
@@ -45,7 +60,7 @@
 
 `transfer` 当前接受的方向是 **ACEP → CPR / NPR / Steinberg XML**、**CPR / NPR / Steinberg XML → ACEP**。ALS、FLP、RPP、MMP、MMPZ、Ardour 和 DAWproject 走 `summary / query / apply`，生成同格式的新副本。Studio One .song 和 Bitwig .bwproject 的新增入口支持只读查询。Fender Studio Pro 可由用户用原生 .song 试验，普通版可用原文件或会话文件夹做格式诊断。Fender 两个产品尚缺原件验证。Logic Pro .logicx 和 Pro Tools .ptx 也没有已验证的原生编辑入口。MIDI 和 WAV 可交换音乐内容，不能据此承诺整个工程的路由或插件可还原。[Bitwig 与 Studio One 的交换说明](https://www.bitwig.com/stories/transferring-projects-between-bitwig-studio-and-other-daws-333/) · [Nuendo 的交换范围](https://www.steinberg.help/r/nuendo/15.0/en/cubase_nuendo/topics/exchanging_files_with_other_applications/exchanging_files_with_other_applications_dawproject_files_c.html) · [Fender Studio Pro 的格式说明](https://support.presonus.com/hc/en-us/articles/38331471997325-Fender-Unlimited-Site-Licenses-FAQ-s)
 
-## 试用 1.4.40 的原生工程读取
+## 试用原生工程读取
 
 在 Windows 试用包目录里运行 QQ Daddy CLI.exe。summary 读计数，query 可按轨道、记录类型和 ID 分页。把真实 .song 或 .bwproject 作为 source，按片段和轨道核对音符。要检查未知的 Fender 会话文件或文件夹，使用 native.probe。status 为 read 表示识别到实际映射的内容；unsupported_layout 或 unrecognized 表示尚未支持该布局。反馈报告包含格式特征、版本、计数或错误类别，可由用户选择是否分享。不要据此承诺原生写回或跨 DAW 转换。
 

@@ -16,6 +16,8 @@ mkdir -p "$mac" "$engine" "$res/product" "$(dirname "$editor")" "$work/out"
 py="$engine/bin/python3"
 test -x "$py"
 ditto "$root/App" "$res/product"
+bash "$root/packaging/macos/build-instrument-host.sh" "$arch" "$work" "$res/product/instrument_host"
+rm "$res/product/instrument_host/main.cpp" "$res/product/instrument_host/CMakeLists.txt"
 ditto "$root/Manuals" "$res/Manuals"
 # Both directories live in the same private workflow staging volume.
 mv "$inputs/Models" "$res/Models"
@@ -52,7 +54,7 @@ python3 - "$app" <<'PY'
 import plistlib,sys
 from pathlib import Path
 p=Path(sys.argv[1])/'Contents/Info.plist'
-p.write_bytes(plistlib.dumps(dict(CFBundleIdentifier='com.qingaudio.qqdaddy',CFBundleName='QQ Daddy',CFBundleDisplayName='QQ Daddy',CFBundleExecutable='QQ Daddy',CFBundlePackageType='APPL',CFBundleIconFile='QQDaddy',CFBundleShortVersionString='1.4.41',CFBundleVersion='1.4.41',CFBundleDevelopmentRegion='zh_CN',CFBundleLocalizations=['zh_CN','en'],NSHighResolutionCapable=True)))
+p.write_bytes(plistlib.dumps(dict(CFBundleIdentifier='com.qingaudio.qqdaddy',CFBundleName='QQ Daddy',CFBundleDisplayName='QQ Daddy',CFBundleExecutable='QQ Daddy',CFBundlePackageType='APPL',CFBundleIconFile='QQDaddy',CFBundleShortVersionString='1.4.43',CFBundleVersion='1.4.43',CFBundleDevelopmentRegion='zh_CN',CFBundleLocalizations=['zh_CN','en'],NSHighResolutionCapable=True)))
 PY
 icons="$work/QQDaddy.iconset"; mkdir "$icons"
 for z in 16 32 128 256 512; do
@@ -68,6 +70,8 @@ ditto "$native/$arch/QQ Daddy.vst3" "$vst"; ditto "$native/universal/QQ Daddy.co
 mkdir -p "$work/test-home" "$work/temporary"
 export HOME="$work/test-home" TMPDIR="$work/temporary" NUMBA_CACHE_DIR="$work/jit"
 "$mac/QQ Daddy CLI" --check-runtime --result-file "$work/runtime.json"
+echo '{"op":"instrument.help"}' | "$mac/QQ Daddy CLI" --project-api - | grep -q instrument.parameters
+echo '{"op":"instrument.live.ports"}' | "$mac/QQ Daddy CLI" --project-api - | grep -q inputs
 "$py" -B "$root/packaging/macos/check-portable-edit.py" "$mac/QQ Daddy CLI" "$work"
 "$py" -B "$root/packaging/macos/functional-check.py" "$mac/QQ Daddy CLI" "$work"
 "$py" -B "$root/packaging/check_ui_text.py" --window
@@ -75,7 +79,7 @@ for scale in 1.5 2.0; do "$py" -B "$root/packaging/check_ui_text.py" --window --
 codesign --force --deep --sign - "$app"
 codesign --verify --deep --strict "$app"
 codesign --verify --strict "$vst"; codesign --verify --strict "$au"
-pkg="$work/out/QQ-Daddy-1.4.42-macOS-$arch-personal.pkg"
+pkg="$work/out/QQ-Daddy-1.4.43-macOS-$arch-personal.pkg"
 echo "Available space and size of this build before pkgbuild:"
 df -h "$work"
 du -sh "$work/payload" "$work/test-home" "$work/temporary"

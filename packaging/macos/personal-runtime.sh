@@ -24,7 +24,7 @@ py="$engine/bin/python3"
 "$py" -c 'import _tkinter, platform, sys; assert platform.machine()==sys.argv[1]; print("Tk",_tkinter.TK_VERSION,platform.machine())' "$arch"
 # Wheels must be built for the interpreter being shipped, including under Rosetta.
 "$py" -m pip install "numpy==$numpy" "torch==$torch" "torchaudio==$torchaudio" "onnxruntime==$ort" \
-  'cbor2==5.6.5' 'zstandard==0.25.0' 'tkinterdnd2==0.7.0' 'soundfile==0.13.1' 'soxr==0.5.0.post1' \
+  'cbor2==5.6.5' 'zstandard==0.25.0' 'tkinterdnd2==0.7.0' 'python-rtmidi==1.5.8' 'soundfile==0.13.1' 'soxr==0.5.0.post1' \
   'PyYAML==6.0.2' 'scipy==1.15.3' 'librosa==0.11.0' 'beartype==0.18.5' 'rotary-embedding-torch==0.6.5' \
   einops julius ml_collections resampy requests tqdm pydub six packaging ${extra_wheels[@]+"${extra_wheels[@]}"}
 "$py" -m pip install 'setuptools<81' wheel 'Cython<4'

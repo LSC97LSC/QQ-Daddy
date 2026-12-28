@@ -1,4 +1,6 @@
-# QQ Daddy 1.4.42 User Guide
+# QQ Daddy 1.4.43 User Guide
+
+An agent can inspect the VST3 instrument state saved on a Cubase or Nuendo instrument track and write changes to a new project or preset. Give the agent the saved project path, track name and desired change. A dedicated MIDI Remote connection exposes the selected instrument track in a running host.
 
 ### Editing note velocity in the ARA editor
 

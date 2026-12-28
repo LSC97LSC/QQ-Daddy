@@ -275,6 +275,12 @@ def transfer_project(q):
 def execute(q):
     if type(q)!=dict:raise ValueError('Expected a JSON request object')
     op=q['op']
+    if isinstance(op, str) and op.startswith('instrument.live.'):
+        from instrument_live import execute as live_instrument
+        return dict(version=VERSION, **live_instrument(q))
+    if isinstance(op, str) and op.startswith('instrument.'):
+        from instrument_api import execute as saved_instrument
+        return dict(version=VERSION, **saved_instrument(q))
     if op == 'transfer':
         return transfer_project(q)
     if isinstance(op, str) and op.startswith('score.'):
