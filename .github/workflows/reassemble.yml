@@ -1,0 +1,42 @@
+name: Verify installer transfers
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        required: true
+        type: string
+      transfer:
+        required: true
+        type: string
+      destination:
+        required: true
+        type: string
+      checksum:
+        required: true
+        type: string
+run-name: Check QQ Daddy ${{ inputs.version }} files
+concurrency:
+  group: verify-installer-${{ inputs.destination }}
+  cancel-in-progress: false
+permissions:
+  contents: write
+jobs:
+  verify:
+    if: github.repository_id == '1514964759' && github.repository == 'Qing-Audio/QQ-Daddy' && github.ref == 'refs/heads/main' && github.actor_id == '207011801'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 42
+    steps:
+      - name: Read the installer verifier at this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/join_draft.py?ref=$GITHUB_SHA" -H 'Accept: application/vnd.github.raw+json' > "$RUNNER_TEMP/verify.py"
+      - name: Check each original file and populate an unpublished draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EDITION_VERSION: ${{ inputs.version }}
+          TRANSFER_ID: ${{ inputs.transfer }}
+          DRAFT_ID: ${{ inputs.destination }}
+          CHECKSUM_SHA256: ${{ inputs.checksum }}
+        run: python3 -I "$RUNNER_TEMP/verify.py"
