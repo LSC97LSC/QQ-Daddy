@@ -1,0 +1,3 @@
+BandIt inference model by Karn N. Watcharasupat and contributors.
+Adapted from ZFTurbo/Music-Source-Separation-Training at 315d2de0caa447c556c764c8bc279d4457ba64fd.
+The inference-only module uses torch.nn.Module in place of LightningModule, local package imports, and defers non-musical filterbank imports.

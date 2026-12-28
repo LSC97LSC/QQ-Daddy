@@ -1,0 +1,28 @@
+# QQ Daddy 安装与升级约定
+
+Windows 主程序默认路径为 `D:\Program Files\QQ Daddy`，安装界面可改。ARA 模块自动安装到 `%CommonProgramFiles%\VST3\QQ Daddy.vst3`。
+
+用户要求从下一次安装 QQ Daddy 起，一并卸载旧版 ACE-DAW。单纯开发、构建、测试包或标为 Stable 均不触发当前电脑的卸载。
+
+- Windows MSI 旧产品通过 Windows Installer 的 UpgradeCode `{4C9D61DD-4687-5641-A04D-EC1751B461E6}` 识别。1.4.11 ProductCode 为 `{7C2976CD-EBDD-5677-BF22-32919B1CA737}`。
+- 本机日常使用的是 `D:\Program Files\ACE-DAW-Transfer` 下的便携安装。成功安装并回读新版后，移除可确认归属于旧程序的文件及旧程序入口。遇到同目录的未知文件、工程或用户资料时保留。迁移失败须报告，并允许重新执行。
+- 用户工程、媒体、个人设置、原工作区、历史交付与冻结的备份均保留。Prism、ACE Studio、Cubase 和 Nuendo 属于独立产品。
+- QQ Daddy 在本机分析 WAV，负责音符识别、导听和工程内对拍。安装并授权原厂 Prism 后，可在「音频转MIDI」页为同一段录音生成原厂参照。A/B 范例附有两份可直接导入 DAW 的 MIDI。
+
+## macOS 排版与字体
+
+构建前在工程根目录运行 `python3 packaging/check_ui_text.py`，检查转换器、谱面编辑器及手册的 UTF-8 文本。Mac 构建机使用本次打包的 Python/Tk 和应用依赖，在图形桌面运行 `python3 packaging/check_ui_text.py --window`。检查会切换中英文，在最小和常用窗口尺寸测量文字控件、检查重叠，并用 Core Text 检查系统字体和界面实际使用的字体能否绘出中英文、音名和标点。
+
+最终使用安装包在 Mac 上核对以下画面，记录系统版本、界面语言、实际显示器缩放和截图。
+
+- 安装向导与转换器。核对简体中文和 English、首次说明、右上角问号、XML 格式说明、复选框和底部按钮。缩到最小再放大，确认长句能换行，底部控件可滚动到达。用含中文、空格和括号的测试工程名核对文件选择与路径显示，例如 `配乐 · 第03幕（修订）.acep`。
+- 谱面与 ARA。在独立谱面窗口和 Mac 上的 Cubase 或 Nuendo 中打开测试谱面，检查导听、对照和恢复按钮、钢琴键名与时间尺。切换中英文及 Dark / Light，拖动窗口并关闭重开，检查文字、图标和点击区域随布局对齐。
+- 显示缩放。分别在普通 1× 和 Retina 2× 显示模式核对截字、控件遮挡、异常字符和缺字方框。如当次设备只覆盖一种模式，在验证记录中写明另一种待测。Tk 的 `tk_scaling` 数值和实际显示器的 Retina 倍率分别记录。
+
+## Windows 统一安装包
+
+在 D 盘准备 QQ_DADDY_AUDIO_RUNTIME、两款鼓模型、packaging/song-models.json 列出的歌曲模型、独立 PyTorch 分轨运行环境和洁净的 ARA 成品。用 packaging/QQ-AI-Daddy.spec 冻结桌面程序与 CLI。packaging/build-ara.ps1 分别暂存 QQ Daddy ARA、谱面编辑器和可选的原厂参照读取程序。packaging/prepare_ab_examples.py 从已绑定的原版结果与同一 WAV 生成双份 MIDI 和谱面。packaging/assemble-windows.ps1 接收冻结目录、原生插件和谱面程序目录、Inno Setup 编译器、鼓模型、歌曲模型、分轨引擎、A/B 范例，以及 Reference Tools 中的 QQ Prism Reference.exe。安装时运行 --check-runtime 核对本地组件。整套程序可断网使用。
+
+完整安装包有一个 Setup.exe 和相邻的数据分卷。用户运行 Setup.exe 即可，分卷保持在同一目录。主程序、分轨引擎和模型随用户选择的安装目录，ARA 自动安装到系统 VST3 目录。
+
+Windows 歌曲分轨使用 CPython 3.10.11 x64 和 audio-separator 0.48.0。本机安装包包含 torch 2.5.1+cu121、torchaudio 2.5.1+cu121 和 torchvision 0.20.1+cu121。从 Python 官方嵌入式发行获取解释器，使用同位数、同 ABI 的 PyTorch 官方 wheel。python310._pth 包含标准库 zip、运行目录、Lib/site-packages 和 import site。分轨子进程按本地模型配置离线初始化，浮点 WAV 写完并校验后才发布结果目录。来源与本地使用说明见随包手册。

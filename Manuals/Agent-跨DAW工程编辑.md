@@ -1,0 +1,46 @@
+# QQ Daddy 1.4.39 · Agent 编辑工程
+
+Agent 可以从磁盘读取工程，查询现有对象、修改指定字段并写出一份可以回读的工程副本。用户可以把修改后的副本放回对应的 DAW 继续编辑。下面只列本版新增接口的覆盖范围。
+
+| 用户交来的文件 | Agent 可以改什么 | 已核对的样例 |
+| --- | --- | --- |
+| DAWproject 1.0 · `.dawproject` | 已有轨道名、静态速度、通道音量／声像／静音、片段起点和长度、音符音高／力度／时值、标记和支持的自动化点值。可查询插件标识和媒体引用 | Bitwig Studio 5.0 官方示例的工程 XML。音高从 65 改成 66 后通过官方 XSD 校验。测试归档中的媒体、插件状态等其他成员逐字节一致 |
+| Ableton Live · `.als` | 音符起点、时值、力度、释放力度和已有启用状态；片段和定位标记的名称。音高按所在键位组读取 | Live 12.3.6 工程，161 个轨道对象，音符力度 127 → 83 |
+| FL Studio 20 · `.flp` | Pattern 内音符的起点、时值、音高、力度、声像、微调音高和释放值 | FL Studio 20.8.4 多通道 Pattern，音高 60 → 58，工程只变化一个字节 |
+| REAPER · `.rpp` | 轨道名、片段名、片段起点和长度。起点和长度单位为秒 | 19 条轨道、88 个片段，其中一个片段从约 9.366 秒缩短到 2.25 秒 |
+| LMMS · `.mmp`、`.mmpz` | 轨道名称、静音和独奏，Pattern 起点，音符音高、起点、力度、声像和正时值等现有字段 | 官方多轨示例，压缩工程改音符力度，未压缩工程改含中文、引号与 & 的轨道名 |
+| Ardour · `.ardour` | 播放列表里的 Region 名称、普通 Location 标记名称。可读样例中保存的位置和长度 | Ardour 官方单 Region 工程，以中文重命名后回读 |
+
+以上验证在文件层完成。安装版本、插件可用性和各宿主对交换字段的实现会影响打开后的结果。格式概念包括多个层次。直接交来 Live 的 ALS 或 FL Studio 的 FLP，可以编辑该原生文件。交来 Studio One 或 Bitwig 导出的 DAWproject，编辑结果是新的 DAWproject，回到宿主后可继续另存为其原生工程。QQ Daddy 1.4.39 尚未验证直接编辑 Studio One 的 SONG、Bitwig 的 BWPROJECT、Logic 的 LOGICX 或 Pro Tools 的 PTX。
+
+## 让 Agent 调用
+
+Windows 入口是同目录下的 `QQ Daddy CLI.exe`。使用参数 `--project-api -` 从标准输入收发 UTF-8 JSON，或使用 `--project-api 请求文件.json`。调用时无需打开 QQ Daddy 窗口或 DAW。可从 QQ Daddy 源码使用同样的参数运行 `App/qq_ai_daddy.py`。
+
+1. 发送 `{"op":"summary","source":"D:/Music/Example.dawproject"}`，获取文件指纹 `source_sha256` 和对象数。
+2. 发送 `{"op":"query","source":"D:/Music/Example.dawproject","kind":"note","limit":20}`。使用返回对象的 `id`、`values` 和 `writable`；翻页继续传 `offset`。不同格式保留各自的字段名和单位。如需按轨道筛选，可使用返回的 `track`。
+3. 发送下方的 `apply` 请求。把示例中的指纹、ID 和旧值换成查询得到的实际值。输出使用未占用的同后缀路径，推荐和原工程放在一起，以便相对路径指向原音频。
+
+```json
+{
+  "op": "apply",
+  "source": "D:/Music/Example.dawproject",
+  "destination": "D:/Music/Example-edit.dawproject",
+  "source_sha256": "替换为 summary 返回的指纹",
+  "changes": [
+    {"id": "替换为 query 返回的音符 ID", "parameter": "key", "expect": 65, "value": 66}
+  ]
+}
+```
+
+写出前会检查原值和源文件指纹，写出后重新打开并核对改动。遇到旧值变化、同一字段重复修改或目标文件已存在时会报错。文件引用保持现有路径，DAWproject 内已嵌入的文件随新归档一同保存。这个接口处理已有对象的字段，没有提供跨格式导出、增删音轨或任意改写第三方插件内部状态。单份未压缩工程描述最大为 256 MiB，DAWproject 内嵌的音频、视频和插件资料按流复制，另行计量。
+
+音符起点保留各宿主的时间语义。例如 FL Studio 的 `position_ticks` 相对于 Pattern，`ppq` 表示每个四分音符的 tick 数；DAWproject 的音符和片段可以分别处于不同的时间容器，查看 `timeUnit`。同一音符在编排上可能因为循环或 Pattern 复用而播放多次。
+
+## DAWproject 与其他软件
+
+DAWproject 是 Bitwig 和 PreSonus 发起的免费开放交换格式。官方列出 Bitwig Studio 5.0.9、Studio One 6.5、Cubase 14、Cubasis 3.7.1、VST Live 2.2 和 n-Track Studio 10.2.2。Nuendo 14 也有 Steinberg 官方支持说明。VST Live 可确认的方向是导入，各 DAW 的双向字段覆盖并不相同。[Bitwig 的格式规范和宿主清单](https://github.com/bitwig/dawproject) · [Nuendo 14 公告](https://ocl-steinberg-live.steinberg.net/_storage/asset/584540/storage/master/Press%20Release%20-%202025-03-19%20-%20Nuendo%2014-%20EN.pdf) · [Steinberg 的 Cubasis 交换说明](https://helpcenter.steinberg.de/hc/en-us/articles/25142209226642-DAWproject-Exchange-Cubasis-projects-with-Cubase-and-other-DAWs) · [VST Live 的 DAWproject 导入记录](https://www.vstlive.net/installer/VST_Live_2.1.32_Version_History.pdf)
+
+Jürgen Moßgraber 的 ProjectConverter 是免费的独立转换器，可在 REAPER 的 RPP 和 DAWproject 之间互转。DawVert 的项目维护者另列了自己的输入和输出格式，包括 Ableton Live、FL Studio 和 LMMS。本版 QQ Daddy 通过自己的工程接口编辑上述已列字段。[ProjectConverter](https://mossgrabers.de/Software/ProjectConverter/ProjectConverter.html) · [DawVert 输出格式](https://github.com/DawVert/DawVert/blob/main/docs/output_plugins.md)
+
+公开样例与结构参考来自 [Bitwig](https://github.com/bitwig/dawproject)、[LMMS](https://github.com/LMMS/lmms/tree/master/data/projects)、[Ardour](https://github.com/Ardour/ardour/tree/master/libs/ardour/test)、[REAPER 工程解析器作者](https://github.com/GriffinSauce/reaper-project-parser)、[Ableton 测试工程作者](https://github.com/evanmusial/ableton-live-tools)和 [PyFLP](https://github.com/demberto/PyFLP)。

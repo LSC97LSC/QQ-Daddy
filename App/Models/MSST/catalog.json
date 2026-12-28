@@ -1,0 +1,114 @@
+{
+  "vocals_big": {
+    "file": "big_beta5e.ckpt",
+    "sha256": "32b876e1163716a9a007438b5a5107069586aa9b9ca653a5f63013b1edf6920c",
+    "bytes": 1479749810,
+    "url": "https://huggingface.co/Sucial/MSST-WebUI/resolve/90b617b15bd0dc0b784f3d361faca1b51173fe44/All_Models/vocal_models/big_beta5e.ckpt",
+    "config_sha256": "2e62059b2cca71f6ef6f71a8202e979acc8008593c1fc75035663d1c750a4b7b"
+  },
+  "pure_inst": {
+    "file": "melband_roformer_inst_v2.ckpt",
+    "sha256": "bd19766620f7d6f58fdf7aaada7e89907fe41bc64490ce3faa9a6dab15d6e1f2",
+    "bytes": 1574477088,
+    "url": "https://huggingface.co/Sucial/MSST-WebUI/resolve/90b617b15bd0dc0b784f3d361faca1b51173fe44/All_Models/vocal_models/melband_roformer_inst_v2.ckpt",
+    "config_sha256": "db5765c20d613149f108329d8dc92d506b7c2f364e785193d251447d0cbe2a21"
+  },
+  "duality": {
+    "file": "melband_roformer_instvox_duality_v2.ckpt",
+    "sha256": "b4a69558708f2857e36ac86a0e03ed95c4e3d8b9c5b8113963987d0d7df7e20f",
+    "bytes": 1719116358,
+    "url": "https://huggingface.co/Sucial/MSST-WebUI/resolve/90b617b15bd0dc0b784f3d361faca1b51173fe44/All_Models/vocal_models/melband_roformer_instvox_duality_v2.ckpt",
+    "config_sha256": "62dbc3ecf29c7ac99df35003f8cb72da3348d646cb5e6d50e07323551c3d968f"
+  },
+  "song4": {
+    "file": "bs_roformer_4stems_ft.ckpt",
+    "sha256": "a64c61c5972fe3fdf331d98f06bb4d6e237147c83a4bc71fd4e00e254c9b7652",
+    "bytes": 527245586,
+    "url": "https://huggingface.co/Sucial/MSST-WebUI/resolve/90b617b15bd0dc0b784f3d361faca1b51173fe44/All_Models/multi_stem_models/bs_roformer_4stems_ft.ckpt",
+    "config_sha256": "fba3856cd6e2a165ef69dbca6703752bd00acc3bb18144006c4531c398efe664"
+  },
+  "cinema": {
+    "file": "model_bandit_plus_dnr_sdr_11.47.chpt",
+    "sha256": "c48284779f7d1258a6527d3aaa18a532d45c1f506e2dcc25d5ab179a8c5e2573",
+    "bytes": 148891175,
+    "url": "https://huggingface.co/Sucial/MSST-WebUI/resolve/90b617b15bd0dc0b784f3d361faca1b51173fe44/All_Models/multi_stem_models/model_bandit_plus_dnr_sdr_11.47.chpt",
+    "config_sha256": "994b3c3802e225663aed578ba5e412eb68364a8272e1db556f06dd8428e1bf40"
+  },
+  "denoise": {
+    "file": "denoise_mel_band_roformer_aufr33_sdr_27.9959.ckpt",
+    "sha256": "7c1c39191edc34e942ca7f2346ce6b6c0e1208a5f76349ffce6f696bd12910de",
+    "bytes": 913097300,
+    "url": "https://huggingface.co/Sucial/MSST-WebUI/resolve/90b617b15bd0dc0b784f3d361faca1b51173fe44/All_Models/single_stem_models/denoise_mel_band_roformer_aufr33_sdr_27.9959.ckpt",
+    "config_sha256": "49f298a643f8e8d99c28f734dfd6c47d8687ff0f788b303e2e4ef5b5fda4d8cd"
+  },
+  "denoise_strong": {
+    "file": "denoise_mel_band_roformer_aufr33_aggr_sdr_27.9768.ckpt",
+    "sha256": "a25e3b233722cd81e2de7b8e798a3fef29d4b9799ccacda60b0dc958a1e2a5bb",
+    "bytes": 913097300,
+    "url": "https://huggingface.co/Sucial/MSST-WebUI/resolve/90b617b15bd0dc0b784f3d361faca1b51173fe44/All_Models/single_stem_models/denoise_mel_band_roformer_aufr33_aggr_sdr_27.9768.ckpt",
+    "config_sha256": "49f298a643f8e8d99c28f734dfd6c47d8687ff0f788b303e2e4ef5b5fda4d8cd"
+  },
+  "dry": {
+    "file": "dereverb_mel_band_roformer_anvuew_sdr_19.1729.ckpt",
+    "sha256": "9262877b87e9ebb0fb808a456b0a411fa677f5df31c8383c1254af531c078970",
+    "bytes": 913107578,
+    "url": "https://huggingface.co/Sucial/MSST-WebUI/resolve/90b617b15bd0dc0b784f3d361faca1b51173fe44/All_Models/single_stem_models/dereverb_mel_band_roformer_anvuew_sdr_19.1729.ckpt",
+    "config_sha256": "3d08da81c7ecf8abc7cd47cd156005878d0ec581a0a6dc72de4241bd35018e51"
+  },
+  "dry_soft": {
+    "file": "dereverb_mel_band_roformer_less_aggressive_anvuew_sdr_18.8050.ckpt",
+    "sha256": "0db8f1b41c00cead1112e967262a12802fd32e76c0c3a8eb207e772bae25d07b",
+    "bytes": 913107578,
+    "url": "https://huggingface.co/Sucial/MSST-WebUI/resolve/90b617b15bd0dc0b784f3d361faca1b51173fe44/All_Models/single_stem_models/dereverb_mel_band_roformer_less_aggressive_anvuew_sdr_18.8050.ckpt",
+    "config_sha256": "3d08da81c7ecf8abc7cd47cd156005878d0ec581a0a6dc72de4241bd35018e51"
+  },
+  "echo": {
+    "file": "dereverb_echo_mbr_fused_0.5_v2_0.25_big_0.25_super.ckpt",
+    "sha256": "1596b1063238f487d54a0510a8c92cb28c000c803a271dd618ac49efc99ef3f7",
+    "bytes": 455776577,
+    "url": "https://huggingface.co/Sucial/MSST-WebUI/resolve/90b617b15bd0dc0b784f3d361faca1b51173fe44/All_Models/single_stem_models/dereverb_echo_mbr_fused_0.5_v2_0.25_big_0.25_super.ckpt",
+    "config_sha256": "5ec06f3f872266d52e06335ebbcdf96e1d3458f0c3f39d986477e7a6f2dc1904"
+  },
+  "large_room": {
+    "file": "de_big_reverb_mbr_ep_362.ckpt",
+    "sha256": "0506455e74ffc02bbec700df9863ae243597034003815f1418227c6dee33b6ea",
+    "bytes": 455864012,
+    "url": "https://huggingface.co/Sucial/MSST-WebUI/resolve/90b617b15bd0dc0b784f3d361faca1b51173fe44/All_Models/single_stem_models/de_big_reverb_mbr_ep_362.ckpt",
+    "config_sha256": "5ec06f3f872266d52e06335ebbcdf96e1d3458f0c3f39d986477e7a6f2dc1904"
+  },
+  "crowd": {
+    "file": "mel_band_roformer_crowd_aufr33_viperx_sdr_8.7144.ckpt",
+    "sha256": "ca8799531fe51c94172cc047226209ed48bf7d8c02e04671795a15d2a1c318af",
+    "bytes": 913096801,
+    "url": "https://huggingface.co/Sucial/MSST-WebUI/resolve/90b617b15bd0dc0b784f3d361faca1b51173fe44/All_Models/single_stem_models/mel_band_roformer_crowd_aufr33_viperx_sdr_8.7144.ckpt",
+    "config_sha256": "53faf2dd7e5f9c80be06d33da77c4ff0b1064e14ab17c84617341e217aa4102b"
+  },
+  "breath": {
+    "file": "aspiration_mel_band_roformer_sdr_18.9845.ckpt",
+    "sha256": "9e791258c866c6c8da66052693d8cc3b64f1f42c01e052dbdc570cd278380cc5",
+    "bytes": 835983746,
+    "url": "https://huggingface.co/Sucial/MSST-WebUI/resolve/90b617b15bd0dc0b784f3d361faca1b51173fe44/All_Models/single_stem_models/aspiration_mel_band_roformer_sdr_18.9845.ckpt",
+    "config_sha256": "05e3b73161dfe8d921648a49788418edb394dde8270a4d4b78e1c24744c16da7"
+  },
+  "breath_soft": {
+    "file": "aspiration_mel_band_roformer_less_aggr_sdr_18.1201.ckpt",
+    "sha256": "83bfe991cec4fbadde9f30d1f79cd5293ad0b1f936256be327bba5cbb4883374",
+    "bytes": 835982664,
+    "url": "https://huggingface.co/Sucial/MSST-WebUI/resolve/90b617b15bd0dc0b784f3d361faca1b51173fe44/All_Models/single_stem_models/aspiration_mel_band_roformer_less_aggr_sdr_18.1201.ckpt",
+    "config_sha256": "05e3b73161dfe8d921648a49788418edb394dde8270a4d4b78e1c24744c16da7"
+  },
+  "voices": {
+    "file": "bs_roformer_male_female_by_aufr33_sdr_7.2889.ckpt",
+    "sha256": "3cf11736d1b42a11ae55d8299316585921477dd2a671b24b663660846ca9861b",
+    "bytes": 527119779,
+    "url": "https://huggingface.co/Sucial/MSST-WebUI/resolve/90b617b15bd0dc0b784f3d361faca1b51173fe44/All_Models/vocal_models/bs_roformer_male_female_by_aufr33_sdr_7.2889.ckpt",
+    "config_sha256": "e952a90412ed3e9d2f5b0c5076edf3fa15956657602f1b56581a8e57bd61b199"
+  },
+  "similarity": {
+    "file": "model_mdx23c_ep_271_l1_freq_72.2383.ckpt",
+    "sha256": "1227f8d97c7436004d03e46091427393abefebcc08ce53ef30082742c4e482f7",
+    "bytes": 437613512,
+    "url": "https://huggingface.co/Sucial/MSST-WebUI/resolve/90b617b15bd0dc0b784f3d361faca1b51173fe44/All_Models/single_stem_models/model_mdx23c_ep_271_l1_freq_72.2383.ckpt",
+    "config_sha256": "e231a3e32ec3bea40eefecd934bcdd1218f191cbb775c11910e976c5fcee1edb"
+  }
+}
