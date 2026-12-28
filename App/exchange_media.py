@@ -131,7 +131,26 @@ def verify_exchange(dest,tracks,bpm):
                 notes=lane.findall('Clips/Clip/Notes/Note')
                 need(len(clips)==1 and len(notes)==len(track['notes']),'DAWproject 音符计数不符')
                 equal(clips[0].get('time'),0)
+                # Large output files skip the external 512 MiB re-import.
+                # Verify all emitted MIDI lanes here against the source plan.
+                from collections import defaultdict
+                expected_cc=defaultdict(list)
+                for c in track.get('cc',()):
+                    expected_cc[(str(c['channel']-1),str(c['controller']))].append(c)
+                got_cc=lane.findall('Points')
+                need(len(got_cc)==len(expected_cc),'DAWproject CC 分组数量不符')
+                for points in got_cc:
+                    target=points.find('Target')
+                    need(target is not None and target.get('expression')=='channelController' and
+                         points.get('unit')=='normalized' and points.get('timeUnit')=='beats','DAWproject CC 目标不符')
+                    rows=expected_cc.pop((target.get('channel'),target.get('controller')),None)
+                    actual=points.findall('RealPoint')
+                    need(rows is not None and len(rows)==len(actual),'DAWproject CC 点数或通道不符')
+                    for c,x in zip(rows,actual):
+                        equal(x.get('time'),c['start']*bpm/60)
+                        equal(x.get('value'),c['value']/127)
                 for n,x in zip(track['notes'],notes):
+                    equal(x.get('channel'),n.get('channel',1)-1)
                     equal(x.get('key'),n['pitch'])
                     equal(x.get('time'),n['start']*bpm/60)
                     equal(x.get('duration'),n['duration']*bpm/60)

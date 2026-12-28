@@ -174,7 +174,20 @@ def _instrument(a, row):
     # Cubase Artist 14 Symphonic Orchestra uses a -1 sentinel in the
     # third 32-bit word. Accept and preserve only this exact layout.
     orchestra = midi_tail[:-12-a.width] + b'\xff'*4 + midi_tail[-8-a.width:]
-    need(stored_tail in (midi_tail, alternative, orchestra), 'Template uses an unsupported MIDI input or device trailer')
+    # Cubase Pro 14 Symphonic Orchestra stores a Unicode MIDI alias
+    # instead of a zero-length word. Retain the exact alias and flags.
+    base=midi_tail[:-20-a.width]
+    alias_ok=False
+    if _version(a,begin) in (9,10) and stored_tail.startswith(base+pack('II',0,1)):
+        pos=len(base)+8
+        size=int.from_bytes(stored_tail[pos:pos+4],'big')
+        if 4<size<=1028 and pos+4+size+12+a.width==len(stored_tail):
+            encoded=stored_tail[pos+4:pos+4+size]
+            alias_ok=(encoded.endswith(b'\0\xef\xbb\xbf') and b'\0' not in encoded[:-4]
+                      and bool(encoded[:-4].decode('utf8').strip())
+                      and stored_tail[pos+4+size:]==b'\xff'*4+bytes(8)+b'\xff'*a.width)
+    need(alias_ok or stored_tail in (midi_tail, alternative, orchestra),
+         'Unrecognized MIDI device trailer. Save one instrument with All MIDI Inputs in a fresh template. Do not patch the source.')
     midi_tail = stored_tail
     slot = attrs.find("./member[@name='Synth Slot']")
     plugin = None if slot is None else slot.find("./member[@name='Plugin']")
@@ -291,10 +304,28 @@ def _load_instrument(spec, name, output_bus, reserved):
             need(outlet in f.locations, 'Missing main instrument output routing')
             at = f.locations[outlet]
             updates[at] = (at+8, pack('q', output_bus))
-        # Runtime IDs and self-owned bus IDs link fields inside this device. Reject
-        # conflicts with other imported instruments instead of silently merging IDs.
+        # Never merge mixer or bus identities across imported devices.
         ids = {int(n.get('value')) for n in root.iter('int') if n.get('name') == 'RuntimeID'}
         buses = {int(n.get('value')) for n in root.iter('int') if n.get('name') == 'Bus UID'}
+        # Some older single-output templates allocate their *private* input
+        # and recorder buses in the seed's range. Only remap unreferenced
+        # owner IDs (mirrored channel copies share one identity). Never patch
+        # matching integers in the plugin, external sends or opaque state.
+        conflicts=buses.intersection(reserved[1])
+        if conflicts and len(channels)==2 and sig['configured_output_indices']==[0]:
+            fresh=max(buses|reserved[1]|{0})+1
+            for uid in sorted(conflicts):
+                if uid<=0 or fresh>=0x7fffffff:break
+                targets=[x for x in root.iter('int') if int(x.get('value'))==uid]
+                if not any(len(targets)==2 and all(
+                    c.find("member[@name='"+field+"']/int[@name='Bus UID']") in targets
+                    for c in channels) for field in ('OwnInputBus','RecorderBus')):continue
+                for n in targets:
+                    at=f.locations[n]
+                    updates[at]=(at+8,pack('q',fresh))
+                buses.remove(uid)
+                buses.add(fresh)
+                fresh+=1
         need(not ids.intersection(reserved[0]) and not buses.intersection(reserved[1]),
              'Template mixer IDs overlap another track; use a distinct saved instrument channel')
         reserved[0].update(ids)
@@ -327,19 +358,32 @@ def _load_instrument(spec, name, output_bus, reserved):
 
 def _midi(seed, spec, grid, duration, name, instrument):
     notes = spec['notes']
-    node = midi_track(seed, notes, grid, duration)
+    node = midi_track(seed, notes, grid, duration, controllers=spec['cc'], event_channels=True)
     listing = node.parts[1]
     listing.parts[0] = string(name)
     part = listing.parts[-1].parts[2]
     part.parts[0] = string(name)
-    if not notes:
+    if not notes and not spec["cc"]:
         listing.parts[-2:] = [pack('I', 0)]
     device_index = next(i for i,p in enumerate(node.parts) if isinstance(p, Node) and p.kind == 'MMidiTrack')
     if instrument is not None:
         node.kind = 'MInstrumentTrackEvent'
         node.parts[device_index:device_index+1] = [Abstract('MMidiTrack'), instrument]
     else:
-        mixer = next(p for p in node.parts[device_index].parts if isinstance(p, Node) and p.kind == 'PMidiChannel')
+        device = node.parts[device_index]
+        # Match the measured output selector, separate from the channel
+        # stored in each event. Never change an imported instrument device.
+        channels={n.get('channel',1) for n in notes}
+        channels.update(c['channel'] for c in spec['cc'])
+        if channels:
+            raw=device.parts[0]
+            need(len(raw)==70 and raw[58:]==bytes(9)+b'\xff\xff\x00',
+                 'Unrecognized new-track MIDI routing')
+            # The native import of a Type-1 track with events on channels
+            # 1 and 16 uses signed -1 (Any). Channel 5 uses 4.
+            selector=next(iter(channels))-1 if len(channels)==1 else -1
+            device.parts[0]=raw[:58]+selector.to_bytes(4,'big',signed=True)+raw[62:]
+        mixer = next(p for p in device.parts if isinstance(p, Node) and p.kind == 'PMidiChannel')
         old = string('Prism MIDI')
         need(mixer.parts[0].startswith(old), 'Unexpected MIDI channel name')
         mixer.parts[0] = string(name) + mixer.parts[0][len(old):]
@@ -406,7 +450,7 @@ def _prepare(layout):
                 for ev in current['events']:
                     duration = max(duration, ev['start'] + ev['duration'])
             elif kind in ('midi', 'instrument'):
-                accepted = 'type name notes' + (' template_project template_track inserts' if kind == 'instrument' else '')
+                accepted = 'type name notes cc' + (' template_project template_track inserts' if kind == 'instrument' else '')
                 keys(item, accepted)
                 if kind == 'instrument':
                     current['inserts']=_insert_specs(item.get('inserts',[]))
@@ -416,13 +460,17 @@ def _prepare(layout):
                 need(isinstance(notes, list) and len(notes) <= 100000, 'Expected at most 100000 notes')
                 current['notes'] = []
                 for n in notes:
-                    keys(n, 'start duration pitch velocity')
+                    keys(n, 'start duration pitch velocity channel')
                     start = number(n.get('start'), 0, 86400)
                     length = number(n.get('duration'), 1e-4, 86400)
                     pitch = number(n.get('pitch'), 0, 127, True)
                     velocity = number(n.get('velocity', 96), 1, 127, True)
-                    current['notes'].append(dict(start_s=start, end_s=start+length, pitch_midi=pitch, volume=velocity/127))
+                    current['notes'].append(dict(start_s=start, end_s=start+length, pitch_midi=pitch, volume=velocity/127, channel=number(n.get('channel',1),1,16,True)))
                     duration = max(duration, start+length)
+                from native_cc import parse_cc
+                current['cc']=parse_cc(item.get('cc',[]),'start')
+                if current['cc']:
+                    duration=max(duration,current['cc'][-1]['start'])
                 current['notes'].sort(key=lambda n: (n['start_s'], n['pitch_midi'], n['end_s'], n['volume']))
             else:
                 raise ValueError('Supported track types are audio, midi, instrument and folder')
@@ -473,15 +521,22 @@ def _verify(path, destination, tracks, bpm, meter):
                          and all(abs(got[k]['length']-ev[k])<1e-7 for k in ('fade_in','fade_out')), 'Audio readback mismatch')
             else:
                 notes = spec['notes']
-                need(len(items)==int(bool(notes)), 'MIDI part count mismatch')
-                if notes:
+                controllers = spec['cc']
+                need(len(items)==int(bool(notes or controllers)), 'MIDI part count mismatch')
+                if notes or controllers:
                     typ,b,z,mode,_=items[0]
                     need(typ=='MMidiPartEvent' and mode==0, 'Unexpected MIDI part or time domain')
-                    got = midi_part(a,'p',name,b,z,0)
-                    need(len(got)==len(notes),'MIDI note count mismatch')
+                    rows = midi_part(a,'p',name,b,z,0)
+                    got = [r for r in rows if r.kind=='note']
+                    cc = [r for r in rows if r.kind=='cc']
+                    need(len(rows)==len(notes)+len(controllers) and len(got)==len(notes) and
+                         len(cc)==len(controllers),'MIDI event count mismatch')
+                    from native_cc import match_cc
+                    for r,c in zip(cc,controllers):
+                        match_cc(r,c,480*bpm/60*c['start'])
                     for r,n in zip(got,notes):
                         scale = 480*bpm/60
-                        need(r.kind=='note' and r.values['pitch']==n['pitch_midi'] and r.values['velocity']==round(n['volume']*127)
+                        need(r.kind=='note' and r.values['channel']==n['channel'] and r.values['pitch']==n['pitch_midi'] and r.values['velocity']==round(n['volume']*127)
                              and abs(r.tick-n['start_s']*scale)<1e-6 and abs(r.values['end_tick']-n['end_s']*scale)<1e-6,
                              'MIDI pitch/velocity/time readback mismatch')
                 if spec['type']=='instrument':
@@ -575,6 +630,7 @@ def create_from_request(q):
         if s['type'] == 'folder':
             return dict(type='folder', name=s['name'], children=[describe(child) for child in s['children']])
         result = dict(name=s['name'], type=s['type'], events=len(s.get('events', [])), notes=len(s.get('notes', [])))
+        if 'cc' in s:result['cc']=len(s['cc'])
         if s.get('inserts'):
             result['inserts']=[dict(name=p['name'],cid=p['cid']) for p in s['inserts']]
         result.update((key, s[key]) for key in ('muted', 'instrument') if key in s)

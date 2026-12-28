@@ -17,7 +17,13 @@ mkdir -p "$mac" "$engine" "$res/product" "$(dirname "$editor")" "$work/out"
 py="$engine/bin/python3"
 test -x "$py"
 ditto "$root/App" "$res/product"
-bash "$root/packaging/macos/build-instrument-host.sh" "$arch" "$work" "$res/product/instrument_host"
+if [[ "${QQ_BODY_ONLY:-0}" == 1 ]]; then
+  for helper in QQDaddyInstrument QQDaddyDisplay QQDaddyCubaseAX; do
+    install -m755 "$work/baseline/Payload/Applications/QQ Daddy.app/Contents/Resources/product/instrument_host/$helper" "$res/product/instrument_host/$helper"
+  done
+else
+  bash "$root/packaging/macos/build-instrument-host.sh" "$arch" "$work" "$res/product/instrument_host"
+fi
 # No native sources in the staged user app.
 rm "$res/product/instrument_host/main.cpp" "$res/product/instrument_host/CMakeLists.txt" "$res/product/instrument_host/"*.mm "$res/product/instrument_host/"*.inc
 ditto "$root/Manuals" "$res/Manuals"
@@ -26,16 +32,16 @@ ditto "$root/packaging/daw-controllers" "$res/宿主扩展"
 if [[ "${QQ_EDITION:-full}" == lite ]]; then
   mkdir -p "$res/Models"; touch "$res/edition-lite"
 else
-  mv "$inputs/Models" "$res/Models"
+  if [[ "${QQ_BODY_ONLY:-0}" == 1 ]]; then mkdir -p "$res/Models"; else mv "$inputs/Models" "$res/Models"; fi
 fi
 ditto "$root/App/Models/Pitch" "$res/Models/Pitch"
 if [[ "${QQ_EDITION:-full}" != lite ]]; then ditto "$root/App/Models/MSST" "$res/Models/MSST"; fi
 mv "$inputs/Examples" "$res/Examples"
 ditto "$native/universal/QQ Score Editor.app" "$editor"
 for n in Models Examples 'Stem Engine'; do ln -s "../Resources/$n" "$mac/$n"; done
-ln -s ../Models "$engine/Models"
+if [[ ! -L "$engine/Models" ]]; then ln -s ../Models "$engine/Models"; else test "$(readlink "$engine/Models")" = ../Models; fi
 # The worker has a stable, interpreter-invoked entry filename in existing sessions.
-if [[ "${QQ_EDITION:-full}" != lite ]]; then
+if [[ "${QQ_EDITION:-full}" != lite && "${QQ_BODY_ONLY:-0}" != 1 ]]; then
 cp "$root/App/qq_stem_worker.py" "$engine/worker_main.py"
 for n in stem_catalog stem_output msst_assets msst_inference; do cp "$root/App/$n.py" "$engine/$n.py"; done
 ditto "$root/App/qq_bandit" "$engine/qq_bandit"
@@ -60,7 +66,7 @@ files=[*product.rglob('*.py'),res/'personal-entry.py',*engine.glob('*.py'),*(eng
 for f in files:
     py_compile.compile(str(f),cfile=str(f)+'c',dfile='QQ Daddy/'+f.relative_to(res).as_posix(),doraise=True,invalidation_mode=py_compile.PycInvalidationMode.CHECKED_HASH)
     f.unlink()
-if not (res/'edition-lite').exists(): (engine/'qq_stem_worker.py').write_text('import runpy\nrunpy.run_module("worker_main", run_name="__main__")\n')
+if not (res/'edition-lite').exists() and os.getenv('QQ_BODY_ONLY')!='1': (engine/'qq_stem_worker.py').write_text('import runpy\nrunpy.run_module("worker_main", run_name="__main__")\n')
 PY
 if [[ "${QQ_EDITION:-full}" == lite ]]; then
   mv "$engine" "$res/Runtime"
@@ -76,7 +82,7 @@ import plistlib,sys
 from pathlib import Path
 p=Path(sys.argv[1])/'Contents/Info.plist'
 name='QQ Daddy Lite' if (p.parent/'Resources/edition-lite').exists() else 'QQ Daddy'
-p.write_bytes(plistlib.dumps(dict(CFBundleIdentifier='com.qingaudio.qqdaddy',CFBundleName='QQ Daddy',CFBundleDisplayName=name,CFBundleExecutable='QQ Daddy',CFBundlePackageType='APPL',CFBundleIconFile='QQDaddy',CFBundleShortVersionString='1.5.15',CFBundleVersion='1.5.15',LSMinimumSystemVersion=sys.argv[2],CFBundleDevelopmentRegion='zh_CN',CFBundleLocalizations=['zh_CN','en'],NSHighResolutionCapable=True)))
+p.write_bytes(plistlib.dumps(dict(CFBundleIdentifier='com.qingaudio.qqdaddy',CFBundleName='QQ Daddy',CFBundleDisplayName=name,CFBundleExecutable='QQ Daddy',CFBundlePackageType='APPL',CFBundleIconFile='QQDaddy',CFBundleShortVersionString='1.5.19',CFBundleVersion='1.5.19',LSMinimumSystemVersion=sys.argv[2],CFBundleDevelopmentRegion='zh_CN',CFBundleLocalizations=['zh_CN','en'],NSHighResolutionCapable=True)))
 PY
 icons="$work/QQDaddy.iconset"; mkdir "$icons"
 for z in 16 32 128 256 512; do
@@ -91,8 +97,12 @@ ditto "$native/$arch/QQ Daddy.vst3" "$vst"; ditto "$native/universal/QQ Daddy.co
 # Isolate all user state for the tests. The installed application writes in the user's own Library.
 mkdir -p "$work/test-home" "$work/temporary"
 export HOME="$work/test-home" TMPDIR="$work/temporary" NUMBA_CACHE_DIR="$work/jit"
+if [[ "${QQ_BODY_ONLY:-0}" != 1 || "$QQ_EDITION" == lite ]]; then
 "$py" -B "$root/packaging/macos/ventura_runtime.py" smoke "$arch" "${QQ_EDITION:-full}"
 "$mac/QQ Daddy CLI" --check-runtime --result-file "$work/runtime.json"
+else
+  echo "Bundled playback and split tests follow with the verified external resources"
+fi
 echo '{"op":"instrument.help"}' | "$mac/QQ Daddy CLI" --project-api - | grep -q instrument.parameters
 echo '{"op":"instrument.live.ports"}' | "$mac/QQ Daddy CLI" --project-api - | grep -q inputs
 "$py" -B "$root/packaging/macos/check-portable-edit.py" "$mac/QQ Daddy CLI" "$work"
@@ -100,8 +110,10 @@ if [[ "${QQ_EDITION:-full}" == lite ]]; then
   test ! -e "$res/Models/Song"
   "$py" -c 'import json,sys; from pathlib import Path; assert "QQ Daddy Lite" in Path(sys.argv[1]).read_text()' "$work/runtime.json"
 fi
-"$py" -B "$root/packaging/macos/functional-check.py" "$mac/QQ Daddy CLI" "$work"
-"$py" -B "$root/packaging/edition_docs.py" "${QQ_EDITION:-full}" 1.5.15 installer "$res/Manuals"
+if [[ "${QQ_BODY_ONLY:-0}" != 1 || "$QQ_EDITION" == lite ]]; then
+  "$py" -B "$root/packaging/macos/functional-check.py" "$mac/QQ Daddy CLI" "$work"
+fi
+"$py" -B "$root/packaging/edition_docs.py" "${QQ_EDITION:-full}" 1.5.19 installer "$res/Manuals"
 cp "$root/packaging/agent-kits/${QQ_EDITION:-full}/请把这个喂给agent.zip" "$res/Manuals/"
 # Exercise the exact user kit with the bundled CLI, outside the application.
 sample="$work/agent-first-run"
@@ -116,13 +128,15 @@ python3 "$root/packaging/macos/check_minimum.py" "$work/payload" "$arch" "$MACOS
 codesign --force --deep --sign - "$app"
 codesign --verify --deep --strict "$app"
 codesign --verify --strict "$vst"; codesign --verify --strict "$au"
-pkg="$work/out/QQ-Daddy-1.5.15-macOS-$arch-personal.pkg"
+pkg="$work/out/QQ-Daddy-1.5.19-macOS-$arch-personal.pkg"
 echo "Available space and size of this build before pkgbuild:"
 df -h "$work"
 du -sh "$work/payload" "$work/test-home" "$work/temporary"
 if [[ "${QQ_EDITION:-full}" == lite ]]; then
-  pkg="$work/out/QQ-Daddy-Lite-1.5.15-macOS-$arch.pkg"
+  pkg="$work/out/QQ-Daddy-Lite-1.5.19-macOS-$arch.pkg"
   python3 "$root/packaging/macos/lite-component.py" "$work/payload" "$pkg"
+elif [[ "${QQ_BODY_ONLY:-0}" == 1 ]]; then
+  python3 -B "$root/packaging/macos/body_update.py" seal "$work" "$pkg" "$arch"
 else
   python3 "$root/packaging/macos/split_components.py" "$work" "$pkg" "$arch"
 fi

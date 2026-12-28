@@ -102,6 +102,12 @@ def _track(g,kind,p,end):
         return
     elif p<end:
         p=g.object(p,end,nullable=True)
+    if kind=='MSamplerTrackEvent' and p<end:
+        # Pro 14: in addition to the MIDI settings, follow the wrapper clip
+        # into the media pool. Its absolute object references must relocate.
+        p=g.object(p,end,expected=('SamplerTrackListNode',))
+        need(p+4==end and g.uint(p,4,end)==0,'Unknown sampler track trailer')
+        p+=4
     need(p==end,'Unrecognized native track trailer')
 
 
@@ -280,14 +286,46 @@ def _legacy_midi(g,kind,body,end):
     for shape in _midi_device_shapes().get(kind,()):
         p=body
         slots=[]
+        fixture=True
         try:
             for i,part in enumerate(shape):
                 if isinstance(part,bytes):
-                    if i==0 and kind=='PMidiChannel':
-                        p=g.text_end(p,end)
+                    if i==0 and kind in ('PMidiChannel','PMidiEffectBase','TrackParaEffect','PEventReader',
+                                          'PDuplicator','PExtendedDuplicator'):
+                        # Import uses narrow names, Save As may append a UTF-8
+                        # marker. Advance by the stored byte count, not characters.
+                        stop=g.text_end(p,end)
+                        if kind!='PMidiChannel':
+                            need(stop>p+4 and (g.data[stop-1]==0 or
+                                 g.data[stop-4:stop]==b'\x00\xef\xbb\xbf'), 'Invalid MIDI effect label')
+                        p=stop
                         part=part[4+int.from_bytes(part[:4],'big'):]
+                    if i==0 and kind=='MMidiTrack' and len(part)==70 and g.data[p:p+2]==part[:2]:
+                        # Cubase 14 can assign a rack output to an imported SMF.
+                        # Two length-prefixed fields surround the port selector.
+                        q=g.text_end(p+2,end)
+                        r=g.text_end(q+4,end)
+                        if r>p+14:
+                            need(g.data[q:q+4]==bytes(4) and g.data[q-1]==0 and g.data[r-1]==0
+                                 and g.data[r:r+44]==part[14:58], 'Unmeasured MIDI output or input port')
+                            p=r
+                            part=part[14:]
+                    if kind=='PMidiChannel' and i==15 and len(part)==492:
+                        # Native resaves name additional nodes MidiChannel 2, 3, ...
+                        # Their lengths move FAttributes. Never search for a tag in opaque state.
+                        name_at=p+336
+                        name_end=g.text_end(name_at,end)
+                        if name_end!=p+352:
+                            import re
+                            need(p+352<name_end<=p+360 and
+                                 re.fullmatch(rb'MidiChannel [1-9][0-9]{0,6}\x00',g.data[name_at+4:name_end]),
+                                 'Unsupported MIDI mixer identifier')
+                            fixture=False
+                            p=name_end
+                            part=part[352:]
                     if p+len(part)>end:
                         break
+                    if kind=='PMidiChannel' and g.data[p:p+len(part)]!=part:fixture=False
                     p+=len(part)
                 else:
                     child,_,_,after=g.archive.obj(p,end)
@@ -296,14 +334,23 @@ def _legacy_midi(g,kind,body,end):
                     slots.append((p,part))
                     p=after
             else:
-                if p==end:
+                # The GM drum track created by native Type-1 import stores
+                # an optional map name in place of the empty four-byte tail.
+                gm=(kind=='MMidiTrack' and g.data[p-4:end]==bytes.fromhex('00010000000a474d204d617000efbbbf0000'))
+                if p==end or gm:
                     match=slots
                     break
         except ValueError:
             continue
     need(match is not None,'Unmeasured MIDI routing shape: '+kind)
     if kind=='PMidiChannel':
-        g.size_to_end(g.text_end(body,end)+6,end)
+        at=g.text_end(body,end)+6
+        # Prior multi-track QQ Daddy files retained the first 4427-byte
+        # channel extent for the measured 4182-byte follow-up form. Only
+        # accept the pinned fixture's scalar spans and exact signed sizes.
+        if fixture and g.width==8 and g.uint(at,4,end)==4427 and end-at-4==4182:
+            g.legacy_midi_sizes[at]=end-at-4
+        g.size_to_end(at,end)
     for start,child in match:
         g.object(start,end,expected=(child,))
 
@@ -327,6 +374,18 @@ def read_children(g,kind,p,end):
     elif kind in ('MTempoEvent','MTimeSignatureEvent') and end-p==24:
         # Old clock versions retain individual scalar event records.
         return
+    elif kind=='SamplerTrackListNode':
+        p=_domain(g,g.text_end(p,end),end)
+        need(_list(g,p,end,expected=('MSamplerTrackWrapperEvent',))==end,'Unknown sampler clip list')
+    elif kind=='MSamplerTrackWrapperEvent' and g.versions[kind]==6:
+        p=g.object(p+26,end,expected=('PSamplerTrackAudioClip',))
+        p=_properties(g,p,end)
+        need(g.data[p:p+20]==b'\xff'*4+bytes(16),'Unknown sampler clip fields')
+        p=g.text_end(p+20,end)
+        need(g.data[p:p+14]==bytes(4)+b'\x3f\x80'+bytes(8),'Unknown sampler envelope settings')
+        need(g.object(p+14,end,expected=('VolumeCurveDataNode',))==end,'Unknown sampler envelope')
+    elif kind=='PSamplerTrackAudioClip':
+        _media_clip(g,'PAudioClip',p,end)
     elif kind.endswith('TrackEvent') or kind=='MFolderTrack':
         _track(g,kind,p,end)
     elif kind.startswith('MidiRemoteSavedDeviceInstancesInProject_'):
@@ -350,10 +409,22 @@ def read_children(g,kind,p,end):
         return
     elif kind=='PAudioWarpScale':
         n=g.uint(p,4,end)
-        need(end-p==52+16*n,'Unknown warp scale fields')
+        # The historical form has a fixed 48-byte trailer. Other measured
+        # scales have four identity doubles and a zero-filled float64 array.
+        # Never infer a layout solely from the object size or discard its tail.
+        stop=p+4+16*n
+        tail=end-stop
+        if tail!=48:
+            identity=b'\x3f\xf0'+bytes(6)
+            need(32<=tail<=8_000_032 and tail%8==0 and g.data[stop:stop+32]==identity*4
+                 and not any(g.data[stop+32:end]),
+                 f'Unknown warp scale fields (points={n}, tail_bytes={tail}). Preserve the original clip. No copy written.')
     elif kind in ('ScMeasureTrack','GlobalScoreSymbolsTrack'):
-        p=g.object(p+26,end,expected=('ScGlobalPart',))
+        p=g.object(p+26,end,expected=('ScGlobalPart','MPartNode'))
         need(not any(g.data[p:end]),'Unknown notation measure-track trailer')
+    elif kind=='MPartNode':
+        p=_domain(g,g.text_end(p,end),end)
+        need(p+4==end and g.uint(p,4,end)==0,'Unmeasured notation part')
     elif kind=='ScGlobalPart':
         p=_domain(g,g.text_end(p,end),end)
         need(_list(g,p,end)==end,'Unknown global notation part')

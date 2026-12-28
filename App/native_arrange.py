@@ -171,12 +171,13 @@ class Layout:
     def __init__(self, a, graph, tree, duration):
         self.a, self.graph, self.tree, self.duration = a, graph, tree, duration
         self.used = set()
+        self.renamed = {}
         self.added = []
         self.mixer = {}
         self.score = Score.for_tracks(duration, None, a.width)
 
     def existing(self, item, depth):
-        keys(item, 'id name children muted')
+        keys(item, 'id name children muted expect_name')
         tid = item['id']
         need(isinstance(tid, str) and tid in self.tree.by_id, 'Unknown existing track ID')
         old = self.tree.by_id[tid]
@@ -186,13 +187,13 @@ class Layout:
         cls, _, start, end, _, _, _ = old.row
         obj = graph.by_body[start]
         expected = dict(type=old.kind, name=old.name)
+        if 'expect_name' in item:
+            need('name' in item and item['expect_name']==old.name, f'{tid} name changed. Read track_tree again.')
         if 'name' in item:
-            need(cls in FOLDERS, 'Only existing folder names can be changed by arrange_tracks')
-            expected['name'] = text(item['name'])
-            if old.name != expected['name']:
-                _, b, z, _ = a.archive.obj(start+26, end)
-                _, p = a.text(b, z)
-                graph.replace_range(b, p, [string(expected['name'])])
+            from native_names import rename
+            expected['name']=text(item['name'])
+            if old.name!=expected['name']:
+                self.renamed[id(expected)]=rename(a,graph,old,expected['name'])
         if 'muted' in item:
             need(old.kind == 'audio', 'Track mute can be changed on an audio track')
             for lo, hi, raw in audio_mute_edits(a, old.row, item['muted']):
@@ -367,9 +368,14 @@ def fix_relative_audio_paths(a, graph, destination, raw):
 def arrange(q):
     from native_archive_graph import ArchiveGraph
     from native_document import Seed
-    keys(q, 'op source source_sha256 destination tracks')
+    batch=q['op']=='rename_tracks'
+    add_cc=q['op']=='add_cc'
+    edit_parts=q['op'] in ('edit_midi_parts','restore_midi_cc')
+    if not edit_parts:keys(q, 'op source source_sha256 destination '+('changes' if batch else 'part_id cc' if add_cc else 'tracks'))
     source = path_value(q.get('source'), NATIVE)
     dest = path_value(q.get('destination'), NATIVE)
+    if edit_parts:
+        need(source.parent==dest.parent, 'Use a new file in the original folder to preserve all media references')
     need(source.suffix.lower() == dest.suffix.lower(), 'Keep the saved host format when arranging an existing project')
     need(dest.parent.is_dir(), 'Destination folder does not exist')
     if dest.exists():
@@ -386,21 +392,35 @@ def arrange(q):
             need(cls == 'MRoot', 'Unrecognized arrangement root')
             duration = a.geometry(root, re_)[2]
             tree = TrackTree(a)
+            from native_names import plan_names, spans
+            requested=plan_names(tree,q.get('changes')) if batch else q.get('tracks')
             graph = ArchiveGraph(a)
+            if edit_parts:
+                if q['op']=='restore_midi_cc':
+                    from native_restore import stage as stage_parts
+                else:
+                    from native_parts import edit_parts as stage_parts
+                verify_cc=stage_parts(a,graph,tree,q)
+                requested=[dict(id=t.id) for t in tree.roots if not t.protected]
+            if add_cc:
+                from native_cc import merge
+                verify_cc=merge(a,graph,tree,q)
+                requested=[dict(id=t.id) for t in tree.roots if not t.protected]
             versions = Seed().index['versions'] | VERSIONS
             for cls, version in versions.items():
                 graph.versions.setdefault(cls, version)
             graph.versions.setdefault('MFolderTrack', 2)
             plan = Layout(a, graph, tree, duration)
-            nodes, expected = plan.group(q.get('tracks'))
+            nodes, expected = plan.group(requested)
             missing = {t.id for t in tree.by_id.values() if not t.protected} - plan.used
             need(not missing, 'Existing tracks missing from the layout: '+', '.join(sorted(missing)))
             nodes = keep_system_slots(tree.roots, nodes, graph)
             lo, hi = listing_range(a, root, re_)
             graph.replace_range(lo, hi, [pack('I', len(nodes)), *nodes])
             add_registration(a, graph, tree, plan.added, raw)
-            update_pool(a, graph, plan.score.media, dest, raw)
-            fix_relative_audio_paths(a, graph, dest, raw)
+            if not ((batch or add_cc or edit_parts) and source.parent==dest.parent):
+                update_pool(a, graph, plan.score.media, dest, raw)
+                fix_relative_audio_paths(a, graph, dest, raw)
             arrangement = graph.render()
             with tempfile.NamedTemporaryFile(prefix='.qq-folders-', suffix=dest.suffix, dir=dest.parent, delete=False) as out:
                 temp = Path(out.name)
@@ -408,16 +428,28 @@ def arrange(q):
                 out.flush()
                 os.fsync(out.fileno())
             with Arrangement(temp) as check:
-                ArchiveGraph(check)
+                checked=ArchiveGraph(check)
                 readback = TrackTree(check)
                 need(readback.visible(False) == expected, 'Saved hierarchy, order, names or channel mutes differ')
+                def verify_names(group,targets):
+                    visible=[t for t in group if not t.protected]
+                    need(len(visible)==len(targets),'Unexpected track count')
+                    for t,desc in zip(visible,targets):
+                        if id(desc) in plan.renamed:
+                            found={k:v[2] for k,v in spans(check,checked,t).items()}
+                            need(found==plan.renamed[id(desc)],'Track label or linked mixer name differs after saving')
+                        if t.kind=='folder':verify_names(t.children,desc['children'])
+                if plan.renamed:verify_names(readback.roots,expected)
+                cc_info=verify_cc(check,checked,readback) if add_cc or edit_parts else {}
+                if graph.legacy_midi_sizes:cc_info['repaired_midi_lengths']=len(graph.legacy_midi_sizes)
                 output_sha = hashlib.sha256(check.mapping).hexdigest()
             need(hashlib.sha256(a.mapping).hexdigest() == digest, 'Source changed during the operation')
         if os.name == 'nt':
             os.rename(temp, dest)
         else:
             os.link(temp, dest)
-        return dict(destination=str(dest), sha256=output_sha, tracks=readback.visible(), verified=True)
+        if add_cc or edit_parts:return dict(destination=str(dest),sha256=output_sha,verified=True,**cc_info)
+        return dict(destination=str(dest), sha256=output_sha, tracks=readback.visible(), renamed=len(plan.renamed), verified=True, **cc_info)
     finally:
         if temp is not None:
             temp.unlink(missing_ok=True)

@@ -13,6 +13,7 @@ class Note:
     pitch: int
     velocity: float
     release: float | None = None
+    channel: int = 0
 
 
 @dataclass(frozen=True)

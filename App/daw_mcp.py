@@ -122,7 +122,7 @@ def validate(name, args):
 def connection(host):
     path = midi.settings_path(host)
     if not path.is_file():
-        raise ValueError('Configure the MIDI Remote adapter first in Live MIDI connection.')
+        raise ValueError('Configure the MIDI Remote adapter first in Live MIDI connection. This is only for a live host. For a saved CPR/NPR use --project-api or project_track_tree / project_query offline. No screen access or MIDI Remote is required for file edits.')
     cfg = json.loads(path.read_bytes())
     if cfg.get('host') != host:
         raise ValueError('Unexpected DAW in port settings')

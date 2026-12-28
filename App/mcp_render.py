@@ -51,7 +51,7 @@ TOOLS={t['name']:t for t in [
     tool('render_parameters','Load one trusted local VST3 in a separate process. Get its native parameter IDs, '
          'names and normalized values. Use the same chain and effects as render_chain. No live writes.',
          dict(**OPTIONS,slot=SLOT,query=TEXT,**PAGE),[*SOURCE,'slot']),
-    tool('render_segment','Render a saved track or audio file independently into RAM at 48 kHz stereo. '
+    tool('render_segment','Independent preview in RAM at 48 kHz stereo. Never a native mixdown. Cubase edits, sends and master bus are not verified. '
          'Times in seconds. Use trusted files/plugins only. No host playback. Optional normalized changes apply '
          'to this preview only. Default pre-fader. For saved CPR/NPR audio, post_fader with explicit pan_law '
          'equal_power models static mono panning or stereo balance. No automation, routing or mix bus. '
@@ -189,6 +189,10 @@ def execute(name,a):
     path=oa.local(a['source'],oa.SOURCES)
     digest=oa.fingerprint(path)
     meta=dict(scope='independent_preview',source_sha256=digest,live_host=False)
+    if path.suffix.lower() in ('.cpr','.npr'):
+        meta['fidelity']=dict(native_mixdown=False,host_playback_verified=False,
+            unverified=['VariAudio','AudioWarp','automation','sidechains','FX sends and returns','groups','master bus'],
+            guidance='Check render_chain and warnings. Do not silently substitute dry audio. For native processing use verified Render in Place or a host export. For final Stereo Out use mixdown preflight and verify the exported file.')
     if name=='render_sources':
         return dict(meta,**page(oa.track_index(path),a)),[]
     need(digest==a['source_sha256'].lower(),'Source changed. Repeat render_sources.')

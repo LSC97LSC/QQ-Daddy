@@ -459,7 +459,7 @@ def time_factor(mode,period,bpm):
     return period
 
 
-def read_native_events(path, media_paths=None, *, clock=None, only_index=None, preview=False):
+def read_native_events(path, media_paths=None, *, clock=None, only_index=None, preview=False, with_cc=False):
     """Return transferable arrangement tracks and a list of explicit sound/layout limitations."""
     bpm = 60/clock.rows[0][0] if clock else read_project_timing(path)['bpm']
     warnings, tracks, omitted = [], [], []
@@ -497,14 +497,21 @@ def read_native_events(path, media_paths=None, *, clock=None, only_index=None, p
                         if right > left:
                             notes.append(dict(pos=left-start, dur=right-left, pitch=values['pitch'],
                                               velocity=values['velocity']))
-                    if any(r.kind != 'note' for r in rows):
+                            if with_cc:notes[-1]['channel']=values['channel']
+                    if with_cc:
+                        controls=[dict(pos=r.tick-start,channel=r.values['channel'],controller=r.values['controller'],
+                                       value=r.values['value']) for r in rows if r.kind=='cc' and start<=r.tick<start+length]
+                        if any(r.kind not in ('cc','note') for r in rows):
+                            warnings.append(name+'：本次只迁徙音符和 CC，其他 MIDI 事件未写入。')
+                    elif any(r.kind != 'note' for r in rows):
                         omitted.append(dict(code='midi_controllers',detail=name+'：此 MIDI 片段的非音符事件未写入 ACE。',bakeable=False))
                     if length:
                         track['events'].append(dict(name=rows[0].values['part'] if rows else name,
                             start=clock.time(start), duration=clock.time(start+length)-clock.time(start),
                             start_tick=start, duration_ticks=length, notes=notes,
                             enabled=not bool(flags&2), _source_event_index=[ei]))
-                if kind == 'MInstrumentTrackEvent':
+                        if with_cc:track['events'][-1]['cc']=controls
+                if kind == 'MInstrumentTrackEvent' and not with_cc:
                     omitted.append(dict(code='midi_instrument',detail=name+'：已迁移音符，ACE 中需指定音源。',bakeable=False))
                 tracks.append(track)
                 continue

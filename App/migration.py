@@ -18,7 +18,7 @@ def digest(p):
 
 
 def counts(rows):
-    return dict(midi_notes=sum(len(t.get('notes',())) for t in rows),
+    return dict(midi_cc=sum(len(t.get('cc',())) for t in rows),midi_notes=sum(len(t.get('notes',())) for t in rows),
                 midi_tracks=sum(t['type']=='midi' for t in rows),
                 audio_tracks=sum(t['type']=='audio' for t in rows),
                 audio_events=sum(len(t.get('events',())) for t in rows))
@@ -49,7 +49,7 @@ def inspect(source):
             if 'aaf_audio' not in aaf:raise
             s=live
         return dict(**aaf,source_sha256=digest(p),bpm=s.bpm,**counts(s.rows.values()),tracks=[t['name'] for t in s.rows.values()],
-                    warnings=s.warnings,outputs=outputs(p.suffix.lower()))
+                    warnings=s.warnings,outputs=outputs(p.suffix.lower()),cc_skipped=getattr(s,'skipped_cc',0))
 
 
 def needs_general(p,target):
@@ -70,12 +70,17 @@ def verify(dest,tracks,work,bpm):
         cnt=lp.Session(lp.main_data(dest)).report()['counts']
         need(cnt.get('note',0)==expected['midi_notes'] and cnt.get('audio_region',0)==expected['audio_events'],'Logic region count mismatch')
         return
-    r=Session(dest,work).read()
+    r=Session(dest,work)
+    r.with_cc=kind in ('cpr','npr','mid','dawproject')
+    r.read()
     got=counts(r.rows.values())
     need(all(expected[k]==got[k] for k in ('midi_notes','audio_events')),f'输出回读不一致 · {expected} / {got}')
     def score(rows):
         return sorted((n['pitch'],round(n['start'],7),n['duration']) for t in rows for n in t.get('notes',[]))
     tick=60/bpm/(48 if kind in ('mmp','mmpz') else 480)
+    if expected['midi_cc'] or got['midi_cc']:
+        from migration_cc import verify as verify_controllers
+        verify_controllers(tracks,r.rows.values(),tick+.0001)
     for (a,x,l),(b,y,m) in zip(score(tracks),score(r.rows.values())):
         need(a==b and abs(x-y)<=tick+.0001 and abs(l-m)<=tick+.0001,'音符音高、位置或时值回读失败。')
     clips=lambda rows:sorted((a['start'],a['duration'],a['offset']) for t in rows for a in t.get('events',[]))
@@ -135,11 +140,13 @@ def transfer(p,parent,target,log,*,bake_fades=False):
                 s.warn('渐入渐出已按时长用平滑 S 曲线写入音频。片段可移动，原淡化手柄不可编辑。请勿重复添加淡化。' if bake_fades else
                        '已写入片段淡化时长。若接收软件忽略淡化，请重新转换并勾选「将淡化写入音频」。')
             s.warn('ACE → DAWproject · 片段增益与推子、主输出合并为轨道电平，片段间的差值写入 WAV。保留静态声像。未迁徙音源、效果器、自动化、CC 和路由。')
+        elif s.with_cc:
+            s.warn(f"已读取 {found['midi_cc']} 个 MIDI CC 点，按 7 位值和事件通道写入。未重建自动化曲线、音源、效果器、路由和特殊轨道。请在目标宿主核实 CC 数量。")
         elif not hasattr(s,'ptx'):s.warn('试用迁徙 · 请在目标 DAW 核对。仅重建可识别的音符和音频片段，未还原音源、效果器、CC、自动化、混音、路由和特殊轨道。')
         if hasattr(s,'ptx'):s.warn(f'输出速度 {s.bpm:g} BPM，按 4/4 拍定位。片段、音量控制点和场景标记详见 PTX-编辑信息.json。')
         else:s.warn('输出使用固定速度和 4/4 拍。请保留原始媒体与工程。')
         if target in ('mid','mmp','mmpz'):
-            if found['audio_events']:s.warn('此目标仅转写 MIDI 音符，音频未迁徙。')
+            if found['audio_events']:s.warn('此目标不包含音频，已跳过音频片段。')
             tracks=[t for t in tracks if t['type']=='midi']
         if target in ('mmp','mmpz'):
             for t in tracks:
@@ -215,6 +222,10 @@ def transfer(p,parent,target,log,*,bake_fades=False):
                     experimental=True,readback_verified=True,host_open_verified=False,
                     output_directory=str(folder),project=str(dest),output_sha256=digest(dest),
                     source_counts=found,**counts(tracks),bpm=s.bpm,warnings=s.warnings)
+        if s.with_cc:
+            from migration_cc import report
+            result.update(cc_by_controller=report(tracks),cc_skipped=s.skipped_cc)
+            if s.skipped_cc:result.update(partial=True,status='partial')
         if hasattr(s,'ptx'):
             result.update(ptx=s.ptx,tempo_known=bool(s.ptx.get('fixed_bpm')),partial=bool(s.ptx['skipped']))
             (folder/'PTX-编辑信息.json').write_text(json.dumps(dict(
@@ -228,7 +239,7 @@ def transfer(p,parent,target,log,*,bake_fades=False):
         if fades is not None:result['dawproject_fades']=fades
         if target=='xml':result['xml']=str(dest)
         (folder/'转换结果.json').write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding='utf8')
-        (folder/'迁徙说明.txt').write_text(f"QQ Daddy {VERSION} · {target.upper()}\n{dest.name}\nMIDI {result['midi_notes']} 个音符 · 音频 {result['audio_events']} 个片段\n\n"+'\n'.join(s.warnings),encoding='utf8')
+        (folder/'迁徙说明.txt').write_text(f"QQ Daddy {VERSION} · {target.upper()}\n{dest.name}\nMIDI {result['midi_notes']} 个音符 · CC {result['midi_cc']} 个点 · 音频 {result['audio_events']} 个片段\n\n"+'\n'.join(s.warnings),encoding='utf8')
         for w in s.warnings[:10]:log(w)
         if hasattr(s,'ptx') and s.ptx['skipped']:log(f"PTX · {s.ptx['readable']} / {s.ptx['clips']}")
         log('已回读 · '+str(dest))

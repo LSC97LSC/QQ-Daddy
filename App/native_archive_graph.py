@@ -30,6 +30,7 @@ class ArchiveGraph:
         self._ends = {}
         self._edits = defaultdict(list)
         self._owner = None
+        self.legacy_midi_sizes = {}
         self._depth = 0
         self._active = set()
         stop = self.object(0, len(self.data), expected=('PArrangement',))
@@ -37,7 +38,12 @@ class ArchiveGraph:
         self._starts = sorted(self.by_body)
         self._original_versions = self.versions.copy()
         # Reject class orders, stream layouts and aliasing we cannot reproduce.
-        need(self.render() == self.data, 'This native archive did not round-trip byte-for-byte')
+        expected=self.data
+        if self.legacy_midi_sizes:
+            expected=bytearray(expected)
+            for loc,value in self.legacy_midi_sizes.items():
+                expected[loc:loc+4]=value.to_bytes(4,'big')
+        need(self.render() == expected, 'This native archive did not round-trip byte-for-byte')
 
     def uint(self, pos, n, end):
         return self.archive.uint(pos, n, end)
@@ -113,8 +119,19 @@ class ArchiveGraph:
             self._owner = parent
         return stop
 
+    def children_of(self, body, kind):
+        """Return direct, locally stored children. Never follow a shared label."""
+        children=[]
+        for lo,hi,node in self._entries[self.by_body[body]]:
+            if getattr(node,'kind',None)==kind:
+                cls,start,end,after=self.archive.obj(lo,hi)
+                need(cls==kind and lo<start<=end==after==hi and self.by_body.get(start) is node,
+                     'Shared device needs an independent track')
+                children.append((start,end))
+        return children
+
     def size_to_end(self, address, end):
-        need(self.uint(address,4,end)==end-address-4,'Native embedded payload size mismatch')
+        need(self.legacy_midi_sizes.get(address,self.uint(address,4,end))==end-address-4,'Native embedded payload size mismatch')
         self._entries[self._owner].append((address,address+4,_SIZE_TO_END))
 
     def replace_range(self, start, end, parts):

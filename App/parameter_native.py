@@ -142,7 +142,7 @@ def midi_fields(a,p,end):
     return fields,p
 
 
-def midi_part(a,part_id,track,b,z,origin):
+def midi_part(a,part_id,track,b,z,origin,*,event_spans=None):
     _,start,length,offset=a.geometry(b,z)
     cls,g,h,_=a.archive.obj(b+26,z)
     need(cls=='MMidiPart','Unknown MIDI part')
@@ -223,6 +223,7 @@ def midi_part(a,part_id,track,b,z,origin):
             if tag==144:
                 setters['end_tick']=scalar(a.offset+q,'>d',tick,tick+1e9,lambda v, t=tick:v-t)
             q+=26 if tag==112 else 25
+        if event_spans is not None:event_spans.append((p,q))
         rows.append(Row(f'{part_id}/{i}',track,names[tag],vals,tick,setters=setters))
         p=q
     # Part attributes may follow the counted event list; never rewrite them.
@@ -242,7 +243,8 @@ def mixer(a,row,idx,tid,track):
     kind,_,_,end,_,node_end,_=row
     if kind not in ('MAudioTrackEvent','MInstrumentTrackEvent'):return
     loc={}
-    attrs,flags,_=_device(a.archive,node_end,end,kind.removesuffix('Event'),locations=loc)
+    legacy=[]
+    attrs,flags,_=_device(a.archive,node_end,end,kind.removesuffix('Event'),locations=loc,legacy_values=legacy)
     vals={'device_flags':flags} if kind=='MAudioTrackEvent' else {}
     setters={}
     def walk(el,path):
@@ -270,6 +272,10 @@ def mixer(a,row,idx,tid,track):
             elif child.get('ref') is not None:vals[full]={'object_ref':child.get('ref')}
             else:walk(child,full)
     walk(attrs,'')
+    if legacy:
+        vals['_text_encoding_warning']=dict(count=len(legacy),offsets=legacy[:16],
+            mode='narrow_non_utf8_escaped',read_only=True,
+            message='Legacy byte escapes are for display only. Identify by track ID. Original bytes preserved.')
     vol=attrs.find("member[@name='Volume']")
     if vol is not None:
         db=vol.find("float[@name='AnchorValue']")

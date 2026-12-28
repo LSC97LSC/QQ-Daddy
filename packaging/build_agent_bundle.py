@@ -235,7 +235,7 @@ def build(cli, lite):
     existing = '04-已有工程离线操作.md'
     index['saved_project_workflow'] = dict(
         guide=existing, default='offline_cli', entry='python saved_cpr.py "Mix.cpr" --out "Inventory01"',
-        cli_read=['summary', 'track_tree', 'query', 'gaps'], cli_copy=['apply', 'query'],
+        cli_read=['summary', 'track_tree', 'query', 'gaps'], cli_copy=['apply', 'rename_tracks', 'add_cc', 'query'],
         sample='python saved_cpr.py --demo --out "Exercise01"',
         scripts=dict(inventory='saved_cpr.py', preview='preview_cpr.py', simulation_only='routing_lab.py'),
         preview=dict(transport='local_stdio_optional', live_host=False, point='before_fader',
@@ -251,7 +251,7 @@ def build(cli, lite):
                                   'complete routing or post-fader/group/master bounce', 'automatic DSP cache invalidation'])
     index['default_workflow'] = dict(transport='cli', offline=True, requires_daw=False, requires_mcp=False,
         requires_midi_port=False, new_cpr='create_project', edit_copy=['summary','query','apply','query'],
-        live_mcp='experimental, only for explicit live requests')
+        live_mcp='experimental; ask for a live connection only for an explicit live task')
     index['instrument_workflow'] = dict(script='audition_instrument.py', saved_check='check_instrument.py',
         guide=troubleshooting, default='cli', cli_saved=['instrument.list','instrument.parameters','instrument.set','instrument.parameters','instrument.audition'],
         cli_presets=['instrument.discover','instrument.probe','instrument.presets','instrument.load','instrument.parameters','instrument.audition'],
@@ -358,7 +358,58 @@ def build(cli, lite):
             dict(name='Complete Signal Path + Master FX', inserts='printed', pan='printed', master_fx=True)],
         evidence='Windows Cubase Pro 14.0.41, stereo event, insert, L50 and Stereo Out insert. Mac and other versions unverified.',
         warning='Disk preferences, selected mixer channel and offline preview cannot confirm live render settings or event selection.')
-    extras = {driver_path: stereo.template().encode('utf8'),
+    cpr_topic = '13-Cubase 离线改名与 CC.md'
+    quick = 'cpr_quickstart.py'
+    offline_tools = ['project_track_tree','project_rename_tracks','project_add_cc']
+    if not set(offline_tools) <= {t['name'] for t in index['mcp']['tools']}:
+        raise ValueError("Missing saved-project tools in the matching CLI")
+    index['cubase_offline_edits'] = dict(
+        guide=cpr_topic, script=quick, live_host=False, requires_midi_port=False,
+        read_only='python cpr_quickstart.py --source "Project.cpr"',
+        demo='python cpr_quickstart.py --demo "NewExercise"',
+        expected=dict(verified=True, renamed=1, notes=1, cc=5, source_unchanged=True, host_playback_verified=False),
+        rename=['track_tree','rename_tracks','track_tree'], update=['query','apply','query'],
+        add=['query','add_cc','query'], new='create_project',
+        units=dict(create_project='start in seconds',add_cc='absolute start_tick, 480 PPQ'),
+        supported='Recognized CPR/NPR tracks and unshared, nonempty musical-time Parts only.',
+        mcp_offline=offline_tools)
+    part_topic = '14-Cubase MIDI 片段与诊断.md'
+    part_tools = ['project_midi_parts','project_edit_midi_parts','project_diagnose','project_restore_midi_cc']
+    if not set(part_tools) <= {t['name'] for t in index['mcp']['tools']}:
+        raise ValueError('Missing MIDI Part or aggregate diagnostic tool')
+    index['midi_parts'] = dict(
+        guide=part_topic, script='cpr_parts.py', live_host=False, requires_midi_port=False,
+        cli=['midi_parts','edit_midi_parts','midi_parts','query'], mcp_offline=part_tools,
+        actions=['create','insert','copy','move'], ppq=480, unit='absolute project ticks',
+        read_only='python cpr_parts.py --source "Project.cpr"',
+        demo='python cpr_parts.py --demo "NewFolder"',
+        expected=dict(verified=True,parts=2,notes=4,cc=4,starts=[0,1920],host_playback_verified=False),
+        restore=dict(op='restore_midi_cc', script='cpr_restore_cc.py', mcp='project_restore_midi_cc',
+            demo='python cpr_restore_cc.py --demo "NewFolder"', actions=['check','save'],
+            required=['source','source_sha256','reference','reference_sha256','targets'],
+            pair=['track_id','reference_track_id','expect_name'], restore_channels=False,
+            save_only='destination', track_output_changed=False, output_modes=['fixed','any','unknown'],
+            expected_demo=dict(verified=True,added_cc=1,note_channels_changed=1,output_check='fixed_override'),
+            modes=dict(strict='Default: one Part per track. No target CC.',
+                       missing_only='Explicit opt-in: merge only missing CC across independent Parts. Keep existing points.'),
+            merge_demo='python cpr_restore_cc.py --demo-merge "NewFolder"',
+            merge_expected=dict(existing_cc=2,matching_cc=1,target_only_cc=1,added_cc=3,
+                                total_cc=5,changed_parts=2,repeat_check='nothing_missing'),
+            merge_check='python cpr_restore_cc.py --target "Target.cpr" --reference "Reference.cpr" --missing-only --pair t2=t4',
+            part_selection='Replace --pair with --part t2/e1=t4/e0 for one exact Part pair. Repeat --part as needed.',
+            optional_part_pair=dict(parts=[dict(part_id='t2/e1',reference_part_id='t4/e0')]),
+            decisions=dict(ready='Review counts and scope before save. Script requires --check-id and --save-as.',
+                           nothing_missing='Do not write.',conflict='Stop. Inspect conflicts and conflict_examples on each track.'),
+            stop='Require uniquely matching notes. No linked, overlapping or ambiguous parts. Inspect output_review_tracks. Guide 14 sections 5-6.'),
+        diagnostics=dict(op='diagnose_project',script='project_check.py',
+            example='python project_check.py --source "A.cpr" --compare-to "B.dawproject" --report "New.json"',
+            scope='aggregate_counts_only',older_cli='summary_only',automatic_upload=False))
+    extras = {part_topic:(HERE.parent/'Manuals'/part_topic).read_bytes(),
+              'cpr_parts.py':(HERE/'cpr_parts.py').read_bytes(),
+              'cpr_restore_cc.py':(HERE/'cpr_restore_cc.py').read_bytes(),
+              'project_check.py':(HERE/'project_check.py').read_bytes(),
+              cpr_topic:(HERE.parent/'Manuals'/cpr_topic).read_bytes(), quick:(HERE/quick).read_bytes(),
+              driver_path: stereo.template().encode('utf8'),
               'Cubase MIDI Remote/Steinberg-MIT.txt': (HERE.parent/'App/instrument_host/Steinberg-MIT.txt').read_bytes(),
               rip_guide: (HERE.parent/'Manuals'/rip_guide).read_bytes(),
               bank_guide: (HERE.parent/'Manuals'/bank_guide).read_bytes(),
@@ -410,7 +461,21 @@ def build(cli, lite):
                INDEX: json.dumps(index, ensure_ascii=False, indent=2).encode("utf8"),
                **keep, SAMPLE: fixture(), LOGIC_APP: portable, LOGIC_CREATE: logic_example(),
                LOGIC_LICENSE: (HERE.parent/'App'/LOGIC_LICENSE).read_bytes()}
+    for page in ('00-先读我.md', AGENT_GUIDE_FILENAME, troubleshooting, existing, cpr_topic):
+        if '('+part_topic.replace(' ','%20')+')' not in entries[page].decode('utf8'):
+            raise ValueError('Missing MIDI Part guide in '+page)
+    for page in ('00-先读我.md', AGENT_GUIDE_FILENAME, part_topic):
+        if not all(item in entries[page].decode('utf8') for item in ('--demo-merge','--missing-only','mode=missing_only')):
+            raise ValueError('Missing partial controller recovery instructions in '+page)
+    for name in ('cpr_parts.py','project_check.py','cpr_restore_cc.py','restore_midi_cc','project_restore_midi_cc','midi_parts','edit_midi_parts','diagnose_project'):
+        if name not in entries[part_topic].decode('utf8'):
+            raise ValueError('Missing Part or diagnostic example in '+part_topic)
     check_cubase_links(entries, index)
+    for page in ('00-先读我.md', AGENT_GUIDE_FILENAME, troubleshooting, existing):
+        if '('+cpr_topic.replace(' ','%20')+')' not in entries[page].decode('utf8'):
+            raise ValueError('Missing offline editing guide in '+page)
+    if quick not in entries[cpr_topic].decode('utf8'):
+        raise ValueError('Missing offline quick start')
     for page in ('00-先读我.md', AGENT_GUIDE_FILENAME, troubleshooting):
         if '('+bank_guide.replace(' ','%20')+')' not in entries[page].decode('utf8'):
             raise ValueError('Missing Cubase 12 link in '+page)

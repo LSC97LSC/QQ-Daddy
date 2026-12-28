@@ -37,6 +37,20 @@ class _Fields:
         raw = raw[:-4] if wide else raw.removesuffix(b'\0')
         return raw.decode('utf8'),wide
 
+    def value_text(self):
+        # Only opt in for read-only text values. Never guess a code page
+        # for field names, classes or UTF-8 strings with a Unicode trailer.
+        pos=self.pos
+        try:
+            return self.text()
+        except UnicodeDecodeError:
+            raw=bytes(self.data[pos+4:self.pos])
+            warnings=getattr(self,'legacy_values',None)
+            if warnings is None or not raw.endswith(b'\0') or b'\0' in raw[:-1]:
+                raise
+            warnings.append(pos)
+            return raw[:-1].decode('utf8','backslashreplace'),False
+
     def count(self):
         n = self.num(4)
         if n > 1000000 or n > self.end-self.pos:
@@ -66,8 +80,11 @@ class _Fields:
                 node = ET.SubElement(parent,'float',name=name,value=format(v,'.50g'))
                 if getattr(self,'locations',None) is not None: self.locations[node] = self.pos-8
             elif tag == 8:
-                v,wide = self.text()
+                start=self.pos
+                v,wide = self.value_text()
                 node = ET.SubElement(parent,'string',name=name,value=v)
+                if getattr(self,'string_spans',None) is not None:
+                    self.string_spans[node]=(start,self.pos,wide)
                 if wide or not v: node.set('wide','true')
             elif tag == 2:
                 typ=self.num(2)
@@ -99,13 +116,13 @@ class _Fields:
                         elif typ==2: item.set('value',str(self.num(8,True)))
                         elif typ==3: item.set('value',format(struct.unpack('>d',self.take(8))[0],'.50g'))
                         else:
-                            v,wide=self.text()
+                            v,wide=self.value_text()
                             item.set('value',v)
             else:
                 raise MixerFormatError(f'{name}：未知属性类型 {tag}。')
 
 
-def _device(archive, start, end, expected='MAudioTrack', locations=None):
+def _device(archive, start, end, expected='MAudioTrack', locations=None, *, legacy_values=None):
     # Device Name is an explicitly length-delimited field of the class. Verify
     # both the parent type and its full size; a string in plugin data is not a
     # channel. Accept only a unique bounded MAudioTrack with this device name.
@@ -131,6 +148,7 @@ def _device(archive, start, end, expected='MAudioTrack', locations=None):
     f.take(4)                       # Host runtime object reference
     attrs=ET.Element('member',name='DeviceAttributes')
     f.locations = locations
+    f.legacy_values = legacy_values
     f.fields(attrs)
     flags=f.num(2) if expected=='MAudioTrack' else 0
     if expected=='MInstrumentTrack' and locations is not None and f.pos<stop:

@@ -2,6 +2,7 @@
 from universal_cache import here,cache,path,inputs,transfer,sha,checkdir
 from universal_zip import build,filenames,validate_inputs
 from check_minimum import TARGET
+from runner_mode import compatibility_cmd,hardware
 import platform
 from pathlib import Path
 import os,shutil,json,zipfile,tempfile,subprocess,sys,hashlib
@@ -52,9 +53,9 @@ def accept():
             bundle,=dest.glob('*.app')
             subprocess.run(['codesign','--verify','--strict','--deep','--all-architectures',bundle],check=True)
             role=mode
-            cmd=[bundle/'Contents/MacOS/Setup','--check-compatibility']
+            cmd=compatibility_cmd(bundle/'Contents/MacOS/Setup')
             report=subprocess.check_output(cmd,text=True,timeout=45).strip()
-            if report!=f'QQ Daddy 1.5.15 {role} {platform.machine()} {TARGET}':
+            if report!=f'QQ Daddy 1.5.19 {role} {hardware()} {TARGET}':
                 raise RuntimeError('Wrong installer startup report: '+report)
             print('Started',report,flush=True)
         # Exercise the two actual downloads in isolation and remember separate drives.

@@ -39,24 +39,39 @@ def midi_properties(seed, channel_name=None):
     return [decode(item) for item in fixture['parts']]
 
 
-def midi_track(seed, notes, grid, duration, channel_name=None):
+def encode_note(at, channel_zero, pitch, velocity, duration):
+    return (pack('BdBBBH',144,at,channel_zero,pitch,velocity,0)
+            + pack('I4sHq4sHd4sHd4sHd4sHq',5,b'GLFX',1,0,b'Pler',4,0.,
+                   b'TDRH',4,velocity/127,b'VffO',4,0.,b'adcn',1,0x2000000000)
+            + pack('d',duration) + bytes(17))
+
+
+def midi_track(seed, notes, grid, duration, channel_name=None, *, controllers=(), event_channels=False):
     musical = [pack('I', 0), seed.nodes[611], seed.nodes[708]]
     offset = grid.seconds[0]/grid.durations[0] * 480
     def tick(seconds):
         return max(0., offset + 480 * grid.beat(seconds))
     length = max(tick(duration), max((tick(n['end_s']) for n in notes),default=0.)) + 1.
     events = bytearray()
+    pos=0
+    def through(seconds):
+        nonlocal pos
+        while pos<len(controllers) and controllers[pos]['start']<=seconds:
+            from native_cc import encode_cc
+            c=controllers[pos]
+            events.extend(encode_cc(c, tick(c['start'])))
+            pos+=1
     for n in sorted(notes, key=lambda n: (n['start_s'], n['pitch_midi'], n['end_s'], n['volume'])):
+        if controllers:through(n['start_s'])
         at = tick(n['start_s'])
         velocity = min(127, max(1, round(127*n['volume'])))
-        events.extend(pack('BdBBBH', 144, at, 0, n['pitch_midi'], velocity, 0))
-        events.extend(pack('I4sHq4sHd4sHd4sHd4sHq',5,b'GLFX',1,0,b'Pler',4,0.,
-                                b'TDRH',4,velocity/127,b'VffO',4,0.,b'adcn',1,0x2000000000))
-        events.extend(pack('d', max(.001, tick(n['end_s'])-at)) + bytes(17))
+        events.extend(encode_note(at, n.get('channel',1)-1 if event_channels else 0,
+                                  n['pitch_midi'],velocity,max(.001,tick(n['end_s'])-at)))
+    if controllers:through(float('inf'))
     types = ('MMidiNote','MMidiPolyPressure','MMidiAfterTouch','MMidiProgramChange',
              'MMidiController','MMidiPitchBend','MMidiSysex')
     seed.index['versions'].update({kind:0 for kind in types[1:]})
-    part = Node('MMidiPart', string('QQ MIDI'), *musical, pack('IB', len(notes), len(types)),
+    part = Node('MMidiPart', string('QQ MIDI'), *musical, pack('IB', len(notes)+len(controllers), len(types)),
                 Abstract('MMidiEvent'), *(Node(kind) for kind in types), bytes(events))
     clip = Node('MMidiPartEvent', geometry(0, 0, length), Abstract('MPartNode'), part,
                 pack('I4sHq', 1, b'treV', 1, 0) + pack('iI', -1, 0))

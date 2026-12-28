@@ -6,14 +6,18 @@ from native_events import need
 from product_edition import current
 
 
-def events(notes,bpm):
+def events(notes,bpm,cc=()):
     out=[]
     scale=bpm*960/60
     for n in notes:
         a=round(n['start']*scale)
         b=max(a+1,round((n['start']+n['duration'])*scale))
-        out.extend([(a,144,n['pitch'],n['velocity']),(b,128,n['pitch'],0)])
-    return sorted(out)
+        ch=n.get('channel',1)-1
+        out.extend([(a,144+ch,n['pitch'],n['velocity']),(b,128+ch,n['pitch'],0)])
+    if not cc:return sorted(out)
+    for c in cc:
+        out.append((round(c['start']*scale),175+c['channel'],c['controller'],c['value']))
+    return sorted(out,key=lambda x:(x[0],{128:0,176:1,144:2}[x[1]&240]))
 
 def midi(dest,tracks,bpm):
     from parameter_midi import packed
@@ -27,7 +31,7 @@ def midi(dest,tracks,bpm):
             name=t['name'].encode()
             buf=bytearray(b'\0\xff\3'+packed(len(name))+name)
             prev=0
-            for tick,tag,key,v in events(t['notes'],bpm):
+            for tick,tag,key,v in events(t['notes'],bpm,t.get('cc',())):
                 buf+=packed(tick-prev)+bytes([tag,key,v])
                 prev=tick
             f.write(chunk(buf))
@@ -90,12 +94,17 @@ def exchange(dest,tracks,bpm):
         if 'exchange_volume' in t:
             node(channel,'Pan',id='pan'+str(i),unit='normalized',value=str(t['exchange_pan']),min='0',max='1')
             node(channel,'Volume',id='volume'+str(i),unit='linear',value=str(t['exchange_volume']),min='0',max=str(max(2,t['exchange_volume'])))
-        clips=node(node(lanes,'Lanes',track=tid),'Clips',timeUnit='beats')
+        clips_parent=node(lanes,'Lanes',track=tid)
+        clips=node(clips_parent,'Clips',timeUnit='beats')
         if typ=='notes':
-            end=max(n['start']+n['duration'] for n in t['notes'])
+            end=max((n['start']+n['duration'] for n in t['notes']),default=0.)
+            if t.get('cc'):
+                from migration_cc import emit
+                emit(clips_parent,t,beat)
+                end=max(end,t['cc'][-1]['start']+.001)
             notes=node(node(clips,'Clip',time='0',duration=beat(end),name=t['name'],contentTimeUnit='beats'),'Notes')
             for n in t['notes']:
-                node(notes,'Note',channel='0',key=str(n['pitch']),time=beat(n['start']),duration=beat(n['duration']),vel=str(n['velocity']/127))
+                node(notes,'Note',channel=str(n.get('channel',1)-1),key=str(n['pitch']),time=beat(n['start']),duration=beat(n['duration']),vel=str(n['velocity']/127))
         else:
             for a in t['events']:
                 path=a['path']

@@ -76,6 +76,15 @@ class Encoder:
             for child in part.parts:
                 self.emit(child)
             struct.pack_into('>Q', self.buffer, at, len(self.buffer) - at - 8)
+            if part.kind=='PMidiChannel':
+                # Later channels refer to types declared by the first one.
+                # A length copied from the first fixture would include those
+                # declarations a second time, even when the names match.
+                body=at+8
+                pos=body+4+struct.unpack_from('>I',self.buffer,body)[0]+6
+                if pos+4>len(self.buffer) or self.buffer[pos-6:pos]!=b'\x02\x00\x10\x00\x00\x06':
+                    raise ValueError('Unknown MIDI channel payload header')
+                struct.pack_into('>I',self.buffer,pos,len(self.buffer)-pos-4)
 
 
 class Seed:

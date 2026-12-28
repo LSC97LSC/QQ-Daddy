@@ -51,14 +51,39 @@ def backend(cli, logic):
     raise ValueError('CPR/NPR requires QQ Daddy. Locate the installed QQ Daddy CLI and supply --cli with its absolute path.')
 
 
+def require_version(version):
+    require(version == INDEX['version'],
+            'Use the matching CLI and Agent ZIP. Detected CLI ' + str(version or 'unknown') +
+            '. This ZIP requires ' + INDEX['product'] + ' ' + INDEX['version'] +
+            '. Pass --cli with the matching executable path. No MIDI Remote setup is needed.')
+
+
 def call(command, **request):
     proc = subprocess.run([*command, '--project-api', '-'], input=json.dumps(request).encode(),
                           capture_output=True, timeout=120)
-    if proc.returncode:
-        raise RuntimeError((proc.stdout or proc.stderr).decode('utf-8', 'replace')[:1200])
+    if proc.returncode or (len(proc.stdout) < 4096 and b'Unknown operation' in proc.stdout):
+        # Old CLIs may reject a new operation without identifying themselves.
+        # On that specific error only, query version via a project-free, read-only request.
+        try:
+            rejected = json.loads(proc.stdout)
+        except (ValueError, UnicodeError):
+            rejected = None
+        if (isinstance(rejected, dict) and rejected.get('error') == 'Unknown operation'
+                and request.get('op') != 'instrument.help' and len(command) == 1):
+            try:
+                probe = subprocess.run([*command, '--project-api', '-'],
+                                       input=b'{"op":"instrument.help"}',
+                                       capture_output=True, timeout=10)
+                details = json.loads(probe.stdout) if not probe.returncode else None
+            except (OSError, ValueError, subprocess.TimeoutExpired):
+                details = None
+            if isinstance(details, dict) and details.get('version'):
+                require_version(details['version'])
+        if proc.returncode:
+            raise RuntimeError((proc.stdout or proc.stderr).decode('utf-8', 'replace')[:1200])
     result = json.loads(proc.stdout)
     require(not result.get('error'), str(result.get('error')))
-    require(result.get('version') == INDEX['version'], 'Use the matching CLI and Agent ZIP.')
+    require_version(result.get('version'))
     return result
 
 

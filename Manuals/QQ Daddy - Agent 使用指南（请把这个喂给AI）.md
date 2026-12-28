@@ -6,10 +6,19 @@
 
 ### 先选最短路径
 
+**遇到 `Configure the MIDI Remote adapter first`，先问自己是否真的需要操作正在运行的宿主。** 如果用户交来已保存的 CPR 或 NPR，直接用下表的文件命令，不要先要屏幕权限。只想试听保存的设置，可以使用本地离线渲染工具。完整 Stereo Out 要单独验证宿主导出。
+
 **先按用户要的结果选一行。** 解压整个 ZIP，进入解压目录。下列 Python 命令要求 Python 3.10+，Windows 用 `python`，macOS 通常用 `python3`。CLI 是本机的命令行程序，能直接处理已保存的工程。普通离线任务不用先配 MCP 或 MIDI 端口。只收到 ZIP、还没有具体任务时，先说明能做什么，等用户指定目标。
+
+**先核对版本。** 若出现 `Detected CLI` 或 `Unknown operation`，先用 `--project-api -` 只读调用 `{"op":"instrument.help"}` 核对 `version` 和本包 `Agent接口索引.json`。若装有多个版本，给练习脚本追加 `--cli "同版 CLI 可执行文件的完整路径"`。版本不符或没有本地执行能力时停下，别改用户工程、装端口或申请屏幕权限。
 
 | 用户想做什么 | 先做这一步 | 做到哪一步才算有结果 |
 |---|---|---|
+| 在已有乐器轨或 MIDI 轨写音符、复制或移动片段 | 读 [第 14 篇 · 已有轨道写 MIDI 与工程自检](14-Cubase%20MIDI%20片段与诊断.md)。`python cpr_parts.py --source "工程.cpr"` 只读盘点。初次使用可用 `python cpr_parts.py --demo "片段练习"` | 练习得到 2 段、4 个音符、4 个 CC。处理作品时只另存，再回读目标及无关轨道 |
+| 有些 CC 还在，或一轨的片段被拆开、合并 | 读[第 14 篇第 6 节](14-Cubase%20MIDI%20片段与诊断.md)。先跑 `python cpr_restore_cc.py --demo-merge "多片段练习01"`。对真实文件用 `--missing-only` 或 `restore_midi_cc` 的 `mode=missing_only` 先检查 | 练习保留 2 点、补入 3 点。真实文件只按要求另存，遇冲突停下。`nothing_missing` 不写文件 |
+| 迁徙后 CC 消失或 MIDI 通道变了 | 先读[第 14 篇第 5 节](14-Cubase%20MIDI%20片段与诊断.md)。`python cpr_restore_cc.py --demo "CC练习01"` 用合成数据自测。原 DAWproject 可先用 `transfer` 直转。已有工程补回用 `restore_midi_cc` 先检查 | 文件写回、轨道输出、宿主导出分开核对。`fixed_override` 或 `unknown` 需要核对路由，不能重复插入 CC |
+| 迁徙后怀疑丢音符或 CC，想反馈 | `python project_check.py --source "原件.cpr" --compare-to "转出.dawproject" --report "对照.json"`，见第 14 篇 | 看读取状态和差值。数量相同还要核对事件。仅分享核准的统计报告 |
+| 给已有轨道改名、写 CC，或看到 MIDI Remote 未配置 | 先读 [13-Cubase 离线改名与 CC.md](13-Cubase%20离线改名与%20CC.md)。`python cpr_quickstart.py --source "工程.cpr"` 只读盘点，`python cpr_quickstart.py --demo "练习01"` 只用合成样例 | 只读应有源指纹和轨道树。练习应改名 1 轨，保留 1 个音符和 5 个 CC。无需实时连接 |
 | 从零写 CPR、NPR、Logic 或 FL 工程 | 看下方“从零创建工程”。新建 CPR 的例子是 `python create_and_verify.py score.json "Demo.cpr"`，其他格式直接选对应命令 | 对照音符、速度和 `verified`，报告新文件路径 |
 | 查看或修改已有 CPR / NPR | 按 [04-已有工程离线操作.md](04-已有工程离线操作.md) 运行 `python saved_cpr.py "已有工程.cpr" --out "盘点01"`，把工程名换成实际路径，输出目录用新名字 | 先查轨道和事件 ID、缺口和可写字段。要改时另存副本，再读同一对象 |
 | 全曲对拍，让拍线跟着录音走 | 看 [06-Cubase 全曲对拍.md](06-Cubase%20全曲对拍.md)，先用 `python cpr_tempo.py inspect "TempoDemo.cpr"` | 例子有 4 个事件，3 个按拍、1 个按秒。真实工程单独核准速度图，分开查拍线、音频起点和回放 |
@@ -469,7 +478,7 @@ for r in rows(P, track="旋律", kind="cc", from_tick=0, to_tick=1920):
 
 CC1、CC7、CC11、CC64 一般分别表达调制、通道音量、表情和延音踏板。具体由接收乐器如何解释，须以该音色的映射为准。用户指定某点的新值后，取该行交给 `set_existing(..., "value", 新值, 新文件)`。常见范围是 0–127，某些原生记录的高精度表示只支持读取；以该行 `writable` 为准。`query(kind="pitch_bend")` 和 `query(kind="program")` 分别查弯音与音色切换。键位切换也可能只是普通 MIDI 音符，需有用户提供的音色映射才能赋予技法名称。三音示例没有 CC，查到空列表是预期结果。
 
-**已有事件和新增事件有不同入口。** 本版 `apply` 修改已存在记录。1.4.58 未提供向任意现成 CPR 的指定 Part 追加任意音符、全新 CC 点或全新自动化点的通用公开命令。`create_project` 的 `notes` 用于新工程。若用户需要的是原工程中的新增事件，要说明这处限制，和用户确认是否接受可导入的标准 MIDI 或经验证的其他编辑途径，不能拿从零生成的小工程冒充原工程的修改版。
+**改点与加点分开。** 对现有 CC 用 `apply` 按 `writable` 修改。已有独立音乐时间 Part 可用 `add_cc` 插入新点，以工程绝对 `start_tick` 定位。新工程在 `create_project` 的 MIDI 或乐器轨提供 `notes` 和 `cc`，`start` 单位是秒。普通轨道改名用 `track_tree → rename_tracks`。见 [13-Cubase 离线改名与 CC.md](13-Cubase%20离线改名与%20CC.md)。在已有轨道新建、复制、移动片段或增加音符，用 `midi_parts → edit_midi_parts`，见[第 14 篇 · 已有轨道写 MIDI 与工程自检](14-Cubase%20MIDI%20片段与诊断.md)。仅限可识别的普通音乐时间片段。新增自动化节点需单独核实。
 
 ### 第四步：找推子音量、音量自动化及插入插件
 
@@ -528,6 +537,7 @@ def change_automation_point(project, track, lane_id, point_id, normalized_value,
 
 ### 工程结构、音频事件与能力边界
 
+- **只需改名。** 先读 `track_tree`，用 `rename_tracks` 的 `changes` 传目标 ID、原名 `expect` 和新名 `name`，无需重排全树。
 - **已有工程的轨道整理。** `track_tree` 返回层级和轨道 ID，`arrange_tracks` 接受工程指纹、新目标路径和完整的目标轨道树，可重排已有轨道、设文件夹、增加受支持的 WAV 音频轨。按实际返回的 ID 保留原轨、编组与次序，先读树再构造请求。此入口支持新增文件夹和音频轨；新增带 MIDI/乐器的独立工程用 `create_project`。
 - **标记、和弦和编排。** 阅读 `summary.counts` 后按实际存在的 `kind` 查询。例如标记用 `marker`，和弦与音阶用 `chord`、`scale`。先从记录读取名称、ID、位置、长度和可写字段。有些和声记录只解出位置和载荷摘要；不能从摘要推断完整和弦名称。查询已有编排事件和重排轨道是两个操作。
 - **区分普通 MIDI、音频和 ARA。** 音频块的素材起点与其摆在工程时间线上的起点是两项数据。普通 MIDI Part 用 `query(kind="note")`，已保存到 QQ Daddy ARA 的修订需定位到对应音频事件和谱面，再按后文读取。不能用旧的 MIDI 导出去代替该事件当前的编辑结果。
@@ -575,7 +585,7 @@ python .\audition_instrument.py ".\QQ Daddy CLI.exe" "FM8" "Soft Rhodes" "D:\QQ-
 ### 遇到模板和插件标识报错时
 
 - `Unmeasured native instrument class version` 表示 1.4.58 的克隆器未支持这条模板轨的原生结构版本。记录模板来自哪个 DAW 版本及轨名；有兼容模板时选用已存好同一音色的轨。切换完整版或安装 MIDI 端口不能解决此项。
-- `Unknown field(s): plugin, plugin_path` 出现在新建乐器轨时，表示该请求只接受 `type`、`name`、`notes`、`template_project` 和 `template_track`。此处不能用插件路径或音色名代替模板。
+- `Unknown field(s): plugin, plugin_path` 出现在新建乐器轨时，表示该请求只接受 `type`、`name`、`notes`、`cc`、`template_project` 和 `template_track`。此处不能用插件路径或音色名代替模板。
 - `Choose the installed plugin_path for this CID. Found: []` 表示自动查找没有在宿主缓存中得到可用的同 CID 模块。先记下 `instrument.list` 返回的 `track_id`、`plugin`、`cid`，在 **参数查询请求** 中指定对应的已安装 `.vst3` 模块。NOIRE 是音色名，应匹配工程实际保存的 Kontakt 插件类。
 - `The VST3 module does not contain the preset class ID` 表示参数宿主未在所给模块中匹配工程记录的插件类。保留上述三个返回值、宿主版本及试过的模块路径供复核。若用户希望改为查看已打开工程里当前选中的乐器，另走实时流程，并说明结果来自当前宿主。
 

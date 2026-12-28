@@ -64,7 +64,13 @@ struct Settings:Codable {
     var resourceFolder:String?
     var previousResourceFolder:String?
 }
+// An isolated Intel fixture must exercise its own payload even on Apple Silicon.
+// The production installer always follows the physical Mac.
+#if INSTALL_TEST && arch(x86_64)
+let cpu="x86_64"
+#else
 let cpu=physicalArch()
+#endif
 let modelKeys=["drumsep5","drumsep6","htdemucs","karaoke","sw6"]
 let parts=modelKeys+["runtime-"+cpu,"worker-"+cpu]
 let appName="QQ Daddy.app"
@@ -73,7 +79,7 @@ let resources="Contents/Resources"
 let resourceFolder="Install QQ Daddy Resources.app"
 let mainFolder="Install QQ Daddy.app"
 let plugs=["VST3/QQ Daddy.vst3","Components/QQ Daddy.component"]
-let version="1.5.15"
+let version="1.5.19"
 let cver="1.0.0"
 
 final class Installer {
@@ -451,6 +457,7 @@ final class Panel:NSObject, NSApplicationDelegate {
 }
 
 #if INSTALL_TEST
+if CommandLine.arguments.dropFirst().elementsEqual(["--check-test-target"]) {print(cpu);exit(0)}
 let args=CommandLine.arguments
 let fixture=URL(fileURLWithPath:args[1],isDirectory:true)
 precondition(fixture.lastPathComponent.hasPrefix("qq-install-test-") && fixture.exists)

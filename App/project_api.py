@@ -183,6 +183,8 @@ def apply_copy(source,idx,q):
         patches[start]=(sz,data)
     for edit in changes:
         rid,key=edit['id'],edit['parameter']
+        if source.suffix.lower() in ('.cpr','.npr') and key in ('name','track','Name/String') and rid in idx.rows and idx.rows[rid].kind in ('channel','track'):
+            raise ValueError('Use track_tree then rename_tracks with changes=[{id,expect,name}] for saved track names. No live connection needed.')
         if rid not in idx.rows and isinstance(rid, str) and rid.startswith(('tempo/', 'meter/')):
             raise ValueError(f'{rid} does not exist. Use set_tempo_map to add or remove native clock events.'
                              if source.suffix.lower() in ('.cpr', '.npr') else f'{rid} does not exist.')
@@ -393,7 +395,16 @@ def execute(q):
         from native_probe import probe
         return probe(Path(q['source']),VERSION)[1]
 
-    if op in ('track_tree', 'arrange_tracks'):
+    if op=='diagnose_project':
+        from project_diagnosis import diagnose
+        return dict(version=VERSION,**diagnose(q))
+    if op=='midi_parts':
+        from native_parts import inventory
+        return dict(version=VERSION,**inventory(q))
+    if op=='restore_midi_cc' and q.get('action')!='save':
+        from native_restore import check
+        return dict(version=VERSION, result=check(q))
+    if op in ('track_tree', 'arrange_tracks', 'rename_tracks', 'add_cc', 'edit_midi_parts', 'restore_midi_cc'):
         from native_arrange import arrange, read_tree
         if op == 'track_tree':
             return dict(version=VERSION, **read_tree(q))
@@ -440,7 +451,11 @@ def execute(q):
         if op!='query':raise ValueError('Articulation maps apply to queries')
         map_articulations(idx,q['articulations'])
     base=dict(version=VERSION,source_sha256=idx.sha,ppq=idx.ppq,gap_count=len(idx.gaps))
-    if op=='summary':return dict(base,counts=dict(Counter(r.kind for r in idx.rows.values())))
+    if op=='summary':
+        summary=dict(base,counts=dict(Counter(r.kind for r in idx.rows.values())))
+        text_warnings=[r.id for r in idx.rows.values() if r.kind=='channel' and '_text_encoding_warning' in r.values]
+        if text_warnings:summary['escaped_channel_text']=text_warnings
+        return summary
     if op=='apply':return dict(base,**{'result':apply_copy(path,idx,q)})
     if op=='query':items=records(idx,q)
     elif op=='gaps':items=iter(idx.gaps)

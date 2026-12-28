@@ -11,7 +11,8 @@ cpus=('arm64','x86_64')
 from universal_zip import roles, payload_keys, validate_inputs, validate_split, MODELS
 output=Path(os.environ['RUNNER_TEMP'])/('mac-universal-'+os.environ['GITHUB_RUN_ID']+'.zip')
 names=list(MODELS)
-def package(work):
+from runner_mode import hardware,compatibility_cmd
+def package(work,reuse_resources=False):
     source=here/'UniversalInstaller.swift'
     native=platform.machine()
     assert native in cpus
@@ -42,6 +43,7 @@ def package(work):
     shells={}
     records={}
     for mode,title in roles.items():
+        if reuse_resources and mode=='resources':continue
         role=mode
         folder=work/mode/(title+'.app')
         shells[mode]=folder
@@ -53,7 +55,7 @@ def package(work):
         app=mac/'Setup'
         shutil.copyfile(main,app)
         app.chmod(0o755)
-        ver='1.5.15'
+        ver='1.5.19'
         info=dict(CFBundleIdentifier='com.qingaudio.qqdaddy.setup.'+mode,CFBundleName=title,
             CFBundleDisplayName=title,CFBundleExecutable='Setup',CFBundleIconFile='Setup',
             CFBundlePackageType='APPL',CFBundleShortVersionString=ver,CFBundleVersion=ver,QQInstallerRole=role,
@@ -94,10 +96,13 @@ def package(work):
         run('/usr/bin/codesign','-f','-s','-',folder)
         run('/usr/bin/codesign','--verify','--strict','--deep',folder)
         run('lipo','-archs',app)
-        report=subprocess.check_output([app,'--check-compatibility'],text=True,timeout=45).strip()
-        if report!=f'QQ Daddy {ver} {role} {native} {TARGET}':
+        report=subprocess.check_output(compatibility_cmd(app),text=True,timeout=45).strip()
+        if report!=f'QQ Daddy {ver} {role} {hardware()} {TARGET}':
             raise RuntimeError('Wrong installer startup report: '+report)
         print('Started',report,flush=True)
+    if reuse_resources:
+        if set(records)!={'full','lite'}:raise RuntimeError('Expected two new body archives')
+        return shells
     validate_split(records)
     with zipfile.ZipFile(output,'x',compression=zipfile.ZIP_DEFLATED) as z:
         z.writestr('shells.json',json.dumps(records))
@@ -171,6 +176,18 @@ def test(work,shells):
     install('full','previous')
     audit('先装本体')
     assert json.loads(state.read_text())['resourceFolder']==str(work/'第三资源目录')
+    if os.getenv("QQ_BODY_ONLY")=="1":
+        import zipfile
+        app=work/'先装本体/QQ Daddy.app/Contents'
+        for tag,product in [('full',app),('lite',work/'精简 Lite/QQ Daddy.app/Contents')]:
+            kit=product/'Resources/Manuals/请把这个喂给agent.zip'
+            assert sha(kit)==sha(here.parent/'agent-kits'/tag/kit.name)
+            demo=work/('bundle-'+tag)
+            with zipfile.ZipFile(kit) as z:z.extractall(demo)
+            cli=product/'MacOS/QQ Daddy CLI'
+            result=json.loads(subprocess.check_output([sys.executable,'-B',demo/'cpr_restore_cc.py','--demo-merge',demo/'对照','--cli',cli],env=env,timeout=180))
+            assert result['repeat_check']=='nothing_missing' and result['verified'] and result['total_cc']==5
+            print('SEALED_AGENT_PASS',tag,platform.machine(),flush=True)
     run(sys.executable,here/'functional-check.py',work/'先装本体/QQ Daddy.app/Contents/MacOS/QQ Daddy CLI',work,env=env,timeout=1200)
     # Simulate a damaged external input in an isolated installer copy.
     damaged=work/'damaged'/shells['resources'].name

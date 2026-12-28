@@ -1,4 +1,8 @@
-# QQ Daddy 1.5.15 · Windows 与 macOS DAW MCP 联调包
+# QQ Daddy 1.5.19 · Windows 与 macOS DAW MCP 联调包
+
+已保存的 CPR / NPR 用 `midi_parts` 盘点，`edit_midi_parts` 按指纹另存，`diagnose_project` 只读比较统计。对应的离线 MCP 工具为 `project_midi_parts`、`project_edit_midi_parts`、`project_diagnose`。无需连接现场。范围和示例见 Agent 包第 14 篇。 一轨一段且目标 CC 全缺失时可用 `restore_midi_cc` 或 `project_restore_midi_cc`，显式核对两份工程、轨道和音符后仅另存。输出通道保持原样。 已有部分 CC 或片段切分不同，读第 14 篇第 6 节。用 `cpr_restore_cc.py --demo-merge "多片段练习01"` 自测，`--missing-only` 对应 `mode=missing_only`。先检查，冲突即停，只向新副本补缺。
+
+处理已保存的工程，默认使用 CLI 的 `--project-api`。本地 MCP 的 `project_track_tree`、`project_rename_tracks`、`project_add_cc` 也可在宿主关闭时使用。实时控制器提示只适用于联机操作。单轨独立试听时请读取 `fidelity` 并区分文件回读、试听和宿主总线导出。
 
 需要看刚才那一遍时，请 Agent 用 `plugin_display` 的 `history` 核对现有记录。只想听保存的设置时用 `effect`，无需打开宿主或共享现场。只有明确同意缺图时另行试听才用 `prefer_history`。找不到记录时不能断定是静音，也不要反复开窗。
 

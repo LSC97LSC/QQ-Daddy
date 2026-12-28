@@ -1,5 +1,9 @@
 # Cubase / Nuendo 离线音源与效果器
 
+已有乐器轨要增加 MIDI 片段、向片段中写音符，或要比较工程转换前后的事件数量，请读[第 14 篇 · 已有轨道写 MIDI 与工程自检](14-Cubase%20MIDI%20片段与诊断.md)。`cpr_parts.py` 用合成工程练习，`project_check.py` 只输出汇总报告。 如果有完整参考，见第 14 篇第 5 节。用 `cpr_restore_cc.py` 先做只读检查，分清事件通道与实际输出。 已有部分 CC 或片段切分不同，读第 14 篇第 6 节。用 `cpr_restore_cc.py --demo-merge "多片段练习01"` 自测，`--missing-only` 对应 `mode=missing_only`。先检查，冲突即停，只向新副本补缺。
+
+从模板新建带 CC 的乐器轨、定位已有 Part 或处理同名轨，请先读 [13-Cubase 离线改名与 CC.md](13-Cubase%20离线改名与%20CC.md)。先验证音符和 CC 事件，再独立核对插件是否真的载入及发声。
+
 仅当用户明确要改正在运行的 Cubase 12 时转到 [11-Cubase 12 实时乐器参数.md](11-Cubase%2012%20实时乐器参数.md)。离线 ParamID 与实时映射 index 不能按编号互换。
 
 这份手册帮助 Agent 从空白开始建立 CPR / NPR，或在已保存的工程里定位音源、检查插件、另存修改和试听。默认在后台使用 QQ Daddy CLI，不需要运行 Cubase。只在音乐人要求操作当前窗口时才尝试实时 MCP。音乐人决定用哪个音色、改哪个参数和改到多少。

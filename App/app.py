@@ -755,7 +755,7 @@ def gui(initial_files=()):
                             append_log('\n'.join(value['tracks']+value['warnings']))
                             continue
                         append_log('\n'.join(value['tracks']+value['warnings']))
-                        set_status(f"MIDI · {value['midi_notes']}    WAV · {value['audio_events']}    {value['bpm']:g} BPM")
+                        set_status(f"MIDI · {value['midi_notes']}    CC · {value.get('midi_cc',0)}    WAV · {value['audio_events']}    {value['bpm']:g} BPM")
                     elif kind in ('inspection','inspection_error'):
                         go.configure(state='disabled')
                         if kind=='inspection_error':
@@ -780,10 +780,14 @@ def gui(initial_files=()):
                             set_status('检查完成')
                     elif kind=='done':
                         state['folder']=value.get('output_directory') or str(Path(value['xml']).parent);ob.configure(state='normal')
+                        if value.get('partial') and value.get('cc_skipped'):
+                            set_status(('Partial · skipped CC ' if lang=='en' else '部分完成 · 未写入 CC ') + str(value['cc_skipped']))
+                            continue
                         if value.get('partial'):
                             set_status(('Partial · ' if lang=='en' else '部分完成 · ') + f"{value['ptx']['readable']} / {value['ptx']['clips']}")
                             continue
-                        set_status(tr('完成')+f' · MIDI {value.get("midi_notes",0)}   WAV {value["audio_events"]}')
+                        cc=f'   CC {value["midi_cc"]}' if 'cc_by_controller' in value else ''
+                        set_status(tr('完成')+f' · MIDI {value.get("midi_notes",0)}{cc}   WAV {value["audio_events"]}')
                     elif kind=='xml_fallback':
                         xml,reason=value
                         state['folder']=str(xml.parent);ob.configure(state='normal')

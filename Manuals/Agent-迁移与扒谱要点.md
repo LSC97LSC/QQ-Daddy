@@ -53,7 +53,7 @@
 
 1. 用 `{"op":"track_tree","source":"D:/Music/Edit.cpr"}` 获取 `source_sha256` 和嵌套的 `tracks`。轨道 ID 属于当前这次读取，新文件需重新读取。系统 I/O、专用编组通道及其系统文件夹由程序保留。
 2. 新建支持 `{"op":"create_project","destination":"D:/Music/New.npr","tracks":[{"type":"folder","name":"Suno 分轨","children":[{"type":"audio","name":"Lead Vocal","muted":true}]}]}`。可在音频规格中提供原 WAV 的绝对路径和以秒计的事件参数。
-3. 调整已有工程时使用 `arrange_tracks`。根 `tracks` 是完整的可编排轨布局，原轨 ID 各保留一次。既有文件夹只写 `{"id":"t2"}` 会保留其当前子树；显式给出 `children` 可移动或重排。只有原有文件夹可用 `name` 重命名，既有音轨的 `muted` 调节通道静音。请求遗漏、重复引用或源指纹改变时返回错误。示例中的 ID 需用实读值替换。
+3. 调整已有工程时使用 `arrange_tracks`。根 `tracks` 是完整的可编排轨布局，原轨 ID 各保留一次。既有文件夹只写 `{"id":"t2"}` 会保留其当前子树；显式给出 `children` 可移动或重排。仅改名时优先使用 `track_tree` 后接 `rename_tracks`，在 `changes` 中写轨道 ID、旧名 `expect` 和新名 `name`。支持已识别的普通音频、MIDI、乐器和文件夹轨。编辑完整树时也可用 `name`，既有音轨的 `muted` 调节通道静音。请求遗漏、重复引用或源指纹改变时返回错误。示例中的 ID 需用实读值替换。
 
 ```json
 {"op":"arrange_tracks","source":"D:/Music/Edit.cpr","source_sha256":"<track_tree 返回值>","destination":"D:/Music/Edit-grouped.cpr","tracks":[{"type":"folder","name":"Suno 分轨","children":[{"id":"t3","muted":true},{"id":"t2"}]}]}

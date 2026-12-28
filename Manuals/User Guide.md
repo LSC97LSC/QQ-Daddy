@@ -1,4 +1,10 @@
-# QQ Daddy 1.5.15 User Guide
+# QQ Daddy 1.5.19 User Guide
+
+Missing expression or pedal changes after import? Give your agent the saved CPR/NPR to keep, a separate reference with intact MIDI controllers (CC), and the tracks to repair. Since 1.5.19 both editions can recover just the missing points offline, even across split or joined parts, if notes match uniquely and parts are independent and non-overlapping. The agent saves a new copy, keeping existing CC, instruments and output routing. Conflicts or suspected moved points stop the operation. A trusted reference is required. See guide 14, sections 5 and 6 in the Agent ZIP. New plain MIDI tracks converted from DAWproject use the event channel or Any for mixed channels. Check fixed outputs on existing tracks during playback and export.
+
+Starting in 1.5.17, an agent can create, copy and move ordinary MIDI parts on supported tracks in saved Cubase or Nuendo projects. It can also add notes and CC points inside independent parts. Specify the track and range. Changes go to a new sibling file. Shared or trimmed parts may be unsupported. Guide 14 includes a practice project and an optional local count comparison. No report is uploaded. Verify timing and sound in the DAW even if counts match.
+
+For saved Cubase and Nuendo projects, give your agent the matching ZIP, identify the track, specify a new name or MIDI CC points, and choose a new file. This workflow needs no DAW or MIDI Remote connection. The exercise in guide 13 checks duplicate track names and reads back CC data. Check playback in the DAW before delivery.
 
 Cubase 12 compatibility is experimental. Select an instrument track with a loaded sound. Ask the agent to run `cubase12_read.py` from the ZIP. Mapped labels can differ from the actual controls. Confirm the control before editing, check its value and verify the file separately after saving.
 

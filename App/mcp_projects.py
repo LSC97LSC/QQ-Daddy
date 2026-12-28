@@ -38,7 +38,7 @@ TOOLS = {t['name']:t for t in [
     tool('project_query','Read IDs, values and writable fields. CPR/NPR audio events: kind=audio, 480 PPQ. Follow next_offset. FLP kinds: note, channel, playlist_item, tempo. Use selected_arrangement and file PPQ. Logic kinds: track, region, note, tempo, audio_region. 960 PPQ.',
          dict(source=PATH,track=TEXT,id=TEXT,kind=TEXT,parameter=TEXT,limit=dict(type='integer',minimum=1,maximum=100),
               offset=dict(type='integer',minimum=0,maximum=1000000000)),['source']),
-    tool('project_apply_copy','Edit writable fields in a NEW same-format project. For Logic use a new .logicx directory. Supply source_sha256 '
+    tool('project_apply_copy','For track names use project_rename_tracks. Edit writable fields in a NEW same-format project. For Logic use a new .logicx directory. Supply source_sha256 '
          'and previous values from project_query. No editing the running DAW or replacing an existing file.',
          dict(source=PATH,destination=PATH,source_sha256=dict(type='string',pattern='^[a-fA-F0-9]{64}$'),
               changes=dict(type='array',items=CHANGE,minItems=1,maxItems=2048)),
@@ -56,6 +56,48 @@ LOGIC_SOURCE = dict(source=PATH,source_sha256=LOGIC_HASH,destination=PATH)
 def array_of(fields,limit,minimum=1):
     return dict(type='array',minItems=minimum,maxItems=limit,
                 items=dict(type='object',properties=fields,required=list(fields),additionalProperties=False))
+
+
+_SAVED_EDITS={'project_restore_midi_cc':'restore_midi_cc','project_midi_parts':'midi_parts','project_edit_midi_parts':'edit_midi_parts',
+              'project_track_tree':'track_tree','project_rename_tracks':'rename_tracks','project_add_cc':'add_cc'}
+_COPY=dict(source=PATH,destination=PATH,source_sha256=dict(type='string',pattern='^[0-9a-f]{64}$'))
+_CC=dict(type='object',properties=dict(start_tick=dict(type='number',minimum=0,maximum=1e12),
+    controller=dict(type='integer',minimum=0,maximum=127),value=dict(type='integer',minimum=0,maximum=127),
+    channel=dict(type='integer',minimum=1,maximum=16,default=1)),
+    required=['start_tick','controller','value'],additionalProperties=False)
+TOOLS.update({t['name']:t for t in [
+    tool('project_diagnose','Read only. Private aggregate counts and issue codes for a CPR, NPR, MIDI or DAWproject. Optionally compare a second stage. Never returns names, paths, hashes or musical content. Equal counts do not prove identical events.',
+         dict(source=PATH,compare_to=PATH),['source']),
+    tool('project_midi_parts','Read a saved CPR/NPR MIDI and instrument track inventory including empty tracks. Use actual track_id, Part IDs and fresh source_sha256. No DAW.',
+         dict(source=PATH,track_id=TEXT),['source']),
+    tool('project_edit_midi_parts','Write a NEW sibling CPR/NPR. Use target track_id and exact expect_name. create: name/start_tick/length_ticks plus notes or cc. insert: part_id plus notes or cc. copy/move: source part_id and target start_tick. All ticks are absolute at 480 PPQ. No overlaps or linked Parts. Re-read IDs.',
+         dict(**_COPY, action=dict(type='string',enum=['create','insert','copy','move']), track_id=TEXT,
+              expect_name=dict(type='string'),part_id=TEXT,name=TEXT,start_tick=dict(type='number',minimum=0),
+              length_ticks=dict(type='number',minimum=.001),
+              notes=dict(type='array',maxItems=100000,items=dict(type='object',additionalProperties=False,
+                  properties=dict(start_tick=dict(type='number',minimum=0),duration_ticks=dict(type='number',minimum=.001),
+                        pitch=dict(type='integer',minimum=0,maximum=127),velocity=dict(type='integer',minimum=1,maximum=127),
+                        channel=dict(type='integer',minimum=1,maximum=16)),required=['pitch','start_tick','duration_ticks'])),
+              cc=dict(type='array',maxItems=100000,items=_CC)),
+         [*_COPY,'action','track_id','expect_name'],True),
+    tool('project_track_tree','Offline CPR/NPR. Read the saved track tree and fresh source_sha256 for project_rename_tracks. No MIDI Remote needed.',dict(source=PATH),['source']),
+    tool('project_rename_tracks','Rename ordinary audio, MIDI, instrument or folder tracks in a NEW CPR/NPR. For each ID from project_track_tree pass exact old expect and new name. No mixer slot IDs.',
+         dict(**_COPY,changes=array_of(dict(id=TEXT,expect=dict(type='string',maxLength=1048576),name=dict(type='string',minLength=1,maxLength=1024)),2048)),
+         [*_COPY,'changes'],True),
+    tool('project_restore_midi_cc','Recover CC in a new saved CPR/NPR sibling. Read midi_parts on both files. Match exact track names, IDs and unique absolute note timing, pitch and velocity. Strict default requires one independent Part and no target CC. For multiple Parts or partial loss use mode=missing_only. Omit parts for whole tracks, or give explicit part_id/reference_part_id pairs. Check first without destination. Stop on conflict or nothing_missing. Save to new destination only if can_apply. Existing CC and routing stay intact. restore_channels only allows note-channel changes.',
+         dict(**_COPY, action=dict(type='string',enum=['check','save']),reference=PATH,
+              mode=dict(type='string',enum=['strict','missing_only'],default='strict'),
+              reference_sha256=_COPY['source_sha256'],restore_channels=dict(type='boolean',default=False),
+              targets=dict(type='array',minItems=1,maxItems=256,items=dict(type='object',
+                  properties=dict(track_id=TEXT,reference_track_id=TEXT,expect_name=TEXT,
+                    parts=dict(type='array',minItems=1,maxItems=4096,items=dict(type='object',
+                        properties=dict(part_id=TEXT,reference_part_id=TEXT),
+                        required=['part_id','reference_part_id'],additionalProperties=False))),
+                  required=['track_id','reference_track_id','expect_name'],additionalProperties=False))),
+         ['source','source_sha256','reference','reference_sha256','targets','action'],True),
+    tool('project_add_cc','Insert CCs in one existing unshared, nonempty musical-time Part in a NEW CPR/NPR. From project_query note/cc id t2/e0/0 take t2/e0. Absolute project ticks at 480 PPQ. Requery IDs. To modify an existing value use project_apply_copy.',
+         dict(**_COPY,part_id=TEXT,cc=dict(type='array',minItems=1,maxItems=100000,items=_CC)),
+         [*_COPY,'part_id','cc'],True)]})
 
 
 CREATE_OPS = {'fl_create':'fl.create','logic_create':'logic.create','logic_import':'logic.import','logic_edit_notes':'logic.notes'}
@@ -108,6 +150,28 @@ def execute(name,args):
     schema=TOOLS[name]['inputSchema']
     if set(args)-schema['properties'].keys() or set(schema['required'])-args.keys():
         raise ValueError('Missing or unexpected argument')
+    if name=='project_diagnose':
+        for raw in args.values():
+            local_path(raw)
+        return project_api.execute(dict(op='diagnose_project',**args))
+    if name in _SAVED_EDITS:
+        p=local_path(args['source'])
+        if p.suffix.lower() not in ('.cpr','.npr') or not p.is_file():
+            raise ValueError('Choose a local saved CPR/NPR')
+        edit=name not in ('project_track_tree','project_midi_parts')
+        if name=='project_restore_midi_cc':
+            ref=local_path(args['reference'])
+            if ref.suffix.lower() not in ('.cpr','.npr') or not ref.is_file():
+                raise ValueError('Choose a saved reference CPR/NPR')
+            edit=args['action']=='save'
+            if edit and 'destination' not in args:
+                raise ValueError('Save requires a new destination')
+        if edit:
+            dest=local_path(args['destination'])
+            if dest.suffix.lower()!=p.suffix.lower() or dest.exists():
+                raise ValueError('Use a new file of the same format')
+        result=project_api.execute(dict(op=_SAVED_EDITS[name],**args))
+        return dict(result,scope='saved_file_copy' if edit else 'saved_file',live_host=False)
     if name=='project_analyze_tempo':
         if 'source' in args:
             wav=Path(args['source'])

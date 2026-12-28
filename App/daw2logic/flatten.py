@@ -56,13 +56,25 @@ def _collect_notes(clips_el: ET.Element, offset: float) -> list[MidiClip]:
     for clip in clips_el.findall("Clip"):
         start = offset + _float_attr(clip, "time")
         duration = _float_attr(clip, "duration")
-        notes_el = clip.find("Notes")
-        if notes_el is not None:
+        # Notes and controller Points can be parallel timelines inside the
+        # same Clip. Only inherit this clip's beat clock, not a child track.
+        groups = clip.findall("Notes")
+        for lanes in clip.findall("Lanes"):
+            nested_notes = lanes.findall("Notes")
+            if not nested_notes:
+                continue
+            if (clip.get("contentTimeUnit", "beats") != "beats" or
+                    lanes.get("timeUnit", "beats") != "beats" or lanes.get("track") or
+                    any(el.get("timeUnit", "beats") != "beats" or el.get("track") for el in nested_notes)):
+                raise ValueError("Unsupported nested DAWproject MIDI clock or track binding")
+            groups.extend(nested_notes)
+        for notes_el in groups:
             notes = tuple(
                 Note(
                     time=_float_attr(n, "time"),
                     duration=_float_attr(n, "duration"),
                     pitch=int(n.get("key", "60")),
+                    channel=int(n.get("channel","0")),
                     velocity=float(n.get("vel", "1.0")),
                     release=float(n.get("rel")) if n.get("rel") else None,
                 )

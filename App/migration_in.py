@@ -57,13 +57,22 @@ class Session:
         self.rows={}
         self.warnings=[]
         self.size=0
+        self.with_cc=False
+        self.skipped_cc=0
         self.media={}
     def warn(self,msg):
         if len(self.warnings)<150 and msg not in self.warnings:self.warnings.append(str(msg))
     def track(self,key,name,kind):
         need(len(self.rows)<4096 or (key,kind) in self.rows,'Too many tracks')
         return self.rows.setdefault((key,kind),dict(type=kind,name=label(name),**({'notes':[]} if kind=='midi' else {'events':[]})))
-    def note(self,key,name,start,duration,pitch,vel):
+    def control(self,key,name,start,controller,value,channel):
+        self.size+=1
+        need(self.size<=250000,'超过 25 万个 MIDI 事件，建议分段。')
+        need(0<=num(start)<=86400 and 0<=controller<=127 and 0<=value<=127 and 1<=channel<=16,
+             'Invalid CC event')
+        self.track(key,name,'midi').setdefault('cc',[]).append(dict(start=start,channel=channel,controller=controller,value=value))
+
+    def note(self,key,name,start,duration,pitch,vel,channel=1):
         start,duration=num(start),num(duration)
         pitch=int(pitch)
         if not (0<=start<=86400 and .0001<=duration<=86400 and 0<=pitch<128 and vel>0):
@@ -72,6 +81,9 @@ class Session:
         self.size+=1
         need(self.size<=250000,'超过 25 万个音符，建议分段。')
         self.track(key,name,'midi')['notes'].append(dict(start=start,duration=duration,pitch=pitch,velocity=max(1,min(127,round(vel)))))
+        if self.with_cc:
+            need(1<=channel<=16,'Invalid note channel')
+            self.track(key,name,'midi')['notes'][-1]['channel']=channel
     def audio(self,key,name,path,start,off,duration,title=None):
         import soundfile as sf
         path=Path(path)
@@ -103,6 +115,8 @@ class Session:
     def read(self):
         p=self.path
         ext=fmt(p)
+        cc_formats=('mid','dawproject','cpr','npr')
+        self.with_cc=ext in cc_formats and (getattr(self,'target',None) in cc_formats or self.with_cc or getattr(self,'inspect_only',False))
         need(p.suffix.lower() in INPUTS,'未支持的源文件格式。')
         if ext in ('cpr','npr','xml'):self.steinberg()
         elif ext=='ptx':
@@ -125,6 +139,7 @@ class Session:
             self.warn('速度超出范围，已按秒保留位置，目标速度使用 120 BPM。')
         for t in self.rows.values():
             t.get('notes',t.get('events')).sort(key=lambda n:n['start'])
+            if 'cc' in t:t['cc'].sort(key=lambda c:c['start'])
         return self
 
     def steinberg(self):
@@ -142,7 +157,7 @@ class Session:
             self.bpm=meta['bpm']
             c=Conductor(meta)
             if len(c.rows)>1:self.warn('已按源工程速度图换算绝对时间，目标使用首段拍速。')
-            tracks,warnings=read_native_events(self.path,clock=c)
+            tracks,warnings=read_native_events(self.path,clock=c,with_cc=self.with_cc)
             for msg in warnings:self.warn(msg)
             if any(e.get('_native_segments') for t in tracks for e in t['events']):
                 materialize_native_media(tracks,self.work/'Edits')
@@ -154,7 +169,9 @@ class Session:
                 if t['type']=='midi':
                     for n in e['notes']:
                         a=e['start_tick']+n['pos']
-                        self.note(i,t['name'],c.time(a),c.time(a+n['dur'])-c.time(a),n['pitch'],n['velocity'])
+                        self.note(i,t['name'],c.time(a),c.time(a+n['dur'])-c.time(a),n['pitch'],n['velocity'],n.get('channel',1))
+                    for x in e.get('cc',()):
+                        self.control(i,t['name'],c.time(e['start_tick']+x['pos']),x['controller'],x['value'],x['channel'])
                 elif t['type']=='audio':
                     self.audio(i,t['name'],e['path'],e['start'],e['offset'],e['duration'],e.get('name'))
                 else:self.warn('通用迁徙未写入视频、标记或其他特殊轨。')
@@ -192,12 +209,15 @@ class Session:
         points=[(r.tick,r.values['bpm']) for r in idx.rows.values() if r.kind=='tempo']
         sec=self.timing(points,idx.ppq) if key is None else clock(points,idx.ppq)[1]
         for r in idx.rows.values():
+            if self.with_cc and r.kind=='cc':
+                v=r.values
+                self.control((key,r.id.split('/')[0]),name or r.track,base+r.second,v['controller'],v['value'],v['channel'])
             if r.kind!='note':continue
             v=r.values
             if 'end_tick' not in v:
                 self.warn('跳过未配对或时长有歧义的 MIDI 音符。')
                 continue
-            self.note((key,r.id.split('/')[0]),name or r.track,base+r.second,sec(v['end_tick'])-r.second,v['pitch'],v['velocity'])
+            self.note((key,r.id.split('/')[0]),name or r.track,base+r.second,sec(v['end_tick'])-r.second,v['pitch'],v['velocity'],v['channel'])
     def logic(self):
         import logic_project as logic
         sess=logic.Session(logic.main_data(self.path))
@@ -219,13 +239,19 @@ class Session:
         tm=build_time_map(tr)
         def sec(b):return tm.tick_to_seconds(beats_to_tick(b,tm))
         if len(tr.tempo_map)>1:self.warn('已按 DAWproject 速度图换算为秒，输出使用首段速度。')
-        for msg in project.warnings:self.warn(msg)
+        for msg in project.warnings:
+            if not (self.with_cc and msg=='MIDI channels are not reproduced individually.'):self.warn(msg)
+        if self.with_cc:
+            from migration_cc import exchange_lanes
+            controls=exchange_lanes(self,project,sec)
         for i,t in enumerate(project.tracks):
+            if self.with_cc:
+                for values in controls.get(i,()):self.control(i,t.name,*values)
             for c in t.midi_clips:
                 for n in c.notes:
                     a=max(0,n.time-c.play_start)
                     b=min(c.duration,n.time-c.play_start+n.duration)
-                    if b>a:self.note(i,t.name,sec(c.start+a),sec(c.start+b)-sec(c.start+a),n.pitch,velocity(n.velocity))
+                    if b>a:self.note(i,t.name,sec(c.start+a),sec(c.start+b)-sec(c.start+a),n.pitch,velocity(n.velocity),n.channel+1)
             for c in t.audio_clips:
                 begin,end=li.content_range_seconds(c)
                 dur=sec(c.start+c.duration)-sec(c.start)
