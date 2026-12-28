@@ -20,7 +20,7 @@ QQ Daddy是所有音乐人的爸爸。他让音乐人不再需要等待新版本
 
 *QQ Daddy is every musician’s daddy. You don’t have to wait for the next generation of music software. You can work with your agent in the DAW you already know best.*
 
-**QQ Daddy 是什么？** QQ Daddy 是一套供音乐制作人和 AI 助手读写音乐工程、迁移工程和试听声部的工具。比如，制作人说“在副歌的钢琴轨上补两小节”，Agent 可以用它找到原来的乐器轨，在工程副本里写入 MIDI，再逐音回读核对。处理已保存的 Cubase、Nuendo 工程时，许多操作可以在后台完成，无需先打开宿主。
+**QQ Daddy 是什么？** QQ Daddy 是一套供音乐制作人和 AI 助手读写音乐工程、迁移工程和试听声部的工具。比如，制作人说“在副歌的钢琴轨上补两小节”，Agent 可以用它找到原来的乐器轨，在工程副本里写入 MIDI，再逐音回读核对。处理已保存的 DAW 工程时，许多操作可以在后台完成，无需先打开宿主。
 
 **Agent 去哪里学用法？** 每次新对话接手时，先从本机安装目录读取 `~:\Program Files\QQ Daddy\请把这个喂给agent.zip`，按[怎样查找和使用 QQ Daddy](#怎样查找和使用-qq-daddy)核对版本、查阅本轮任务的用法。能读到配套资料包时，制作人只需提供这份指南，无需再传 ZIP。
 
@@ -63,7 +63,7 @@ QQ Daddy是所有音乐人的爸爸。他让音乐人不再需要等待新版本
 
 “With an offline CLI, AI can load plug-ins and instruments, write MIDI, draw automation, listen to the difference and adjust the result. You can get the project without even opening your DAW. You can open the file the AI gives you to make your own changes, or go straight back to your previous version.”
 
-**What is QQ Daddy?** It helps musicians and AI assistants edit projects, transfer arrangements and audition parts. Ask for two more bars of piano in a chorus. An agent can locate the original track, write MIDI into a copy and check each note. Many saved Cubase and Nuendo projects can be edited with the DAW closed.
+**What is QQ Daddy?** It helps musicians and AI assistants edit projects, transfer arrangements and audition parts. Ask for two more bars of piano in a chorus. An agent can locate the original track, write MIDI into a copy and check each note. Many edits to saved DAW projects can be made in the background without opening the DAW.
 
 **Where to find `请把这个喂给agent.zip`**
 
