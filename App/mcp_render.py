@@ -53,7 +53,7 @@ TOOLS={t['name']:t for t in [
          'to this preview only. Return metrics and handle valid for 180 seconds in this session. Release after use.',
          dict(**OPTIONS,start=number(0,864000),seconds=number(.05,30),preroll=number(0,10),
               changes=sequence(obj(EDIT,list(EDIT)),128)),[*SOURCE,'start','seconds'],True),
-    tool('render_display','For shared Qing Audio curves use plugin_history_list first. Windows only. Request native editor PNGs of one trusted offline VST3 insert '
+    tool('render_display','For shared Qing Audio curves use plugin_history_list first. Windows and macOS. Request native editor PNGs of one trusted offline VST3 insert '
          'and the sound from that same in-memory render. Use render_chain first. No access to any live DAW. '
          'Times relative to the requested audio. Optional region in client pixels. Stale or blank displays '
          'are not measurements. Retry audio via render_segment if needed. Release the audio handle.',
@@ -215,7 +215,7 @@ def execute(name,a):
     pre=min(start,round(a.get('preroll',1)*RATE))
     observer=None
     if name=='render_display':
-        need(sys.platform=='win32','Native display observation is only available on Windows')
+        need(sys.platform in ('win32','darwin'),'Native display observation requires Windows or macOS')
         target=slots.get(a['slot'])
         need(target and target['cid']==a['cid'].upper(),'Repeat render_chain and check slot and CID')
         phases=a.get('phases',['during'])

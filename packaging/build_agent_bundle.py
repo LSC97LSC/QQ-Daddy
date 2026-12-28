@@ -142,7 +142,7 @@ def drum_machine_example(index):
         verify='python drum_machine14.py verify DrumDemo',
         build='python drum_machine14.py build kit.json --out NewKit',
         midi='python drum_machine14.py build drum-map.json --midi drum-hits.mid --out DrumMidi',
-        requires='Windows and Python 3.10+. Importing .mid also requires the matching QQ Daddy CLI.',
+        requires='Windows or macOS and Python 3.10+. Importing .mid also requires the matching QQ Daddy CLI.',
         cli_for_midi_only=['summary','query'], requires_mcp=False, requires_live_host=False,
         template='Cubase 14.0.41.374, Drum Machine 1.0.20, one instance, RIF2',
         media='stereo PCM24 WAV 48000 Hz, 44-byte header, MIDI keys 36..51 including 36',
@@ -272,7 +272,7 @@ def build(cli, lite):
     index['cubase_mixdown']=dict(guide=mix_guide,script='cubase_mixdown.py',tools=mix_tools,
         cli=['mixdown.preflight','mixdown.verify'],first='cubase_mixdown_preflight',
         demo='python cubase_mixdown.py --cli "<CLI>" demo',
-        native_export='Cubase foreground only. Operator mode does not click. Optional Windows 14 button adapter simulated only.',
+        native_export='Cubase foreground only. Operator mode does not click. Optional Windows and macOS Cubase 14 button adapters. Verification uses simulated dialog controls.',
         cancel_scope='local tracking only',offline_mix_bus=False,
         evidence='Synthetic projects, WAV and MP3 checks. Confirm the actual mix and listen in the DAW.')
     history_guide='09-直接读取插件历史曲线.md'
@@ -281,15 +281,16 @@ def build(cli, lite):
         raise ValueError('Missing native plugin history tools or guide')
     index['plugin_history']=dict(guide=history_guide, tools=history_tools, first='plugin_history_list',
         providers=['chainscope','super','db5035','bridge','live'],
+        platforms=['Windows','macOS'], mac_rack='Requires companion read-only provider. On host_readonly_helper_missing use individual plug-ins and verify instance IDs.',
         example=dict(name='plugin_history_read',arguments=dict(provider='super',instance='<full instance ID>',from_ago=0,to_ago=2)),
-        evidence='Windows isolated ChainScope, single-band Super Compression and DB-5035. Host rack simulated.',
+        evidence='Windows isolated plug-ins. macOS native helpers and isolated DB-5035. Host rack simulated.',
         rules='Prefer shared data. Check identity. Never replay automatically or substitute offline screenshots for actual history.')
     display_guide='08-效果器原生界面与试听.md'
     if 'render_display' not in {t['name'] for t in index['mcp']['tools']} or display_guide not in guide:
-        raise ValueError('Missing Windows display tool or matching guide')
-    index['effect_display']=dict(guide=display_guide, script='display_preview.py', platform='Windows', live_host=False,
+        raise ValueError('Missing display tool or matching guide')
+    index['effect_display']=dict(guide=display_guide, script='display_preview.py', platform='Windows and macOS', platforms=['Windows','macOS'], live_host=False,
         workflow=['render_sources','render_chain','render_display','listen_render','release_render'],
-        optional=['render_parameters','compare_renders'], requires='matching Windows CLI + trusted local stereo VST3',
+        optional=['render_parameters','compare_renders'], requires='matching local CLI + trusted local stereo VST3',
         limits='0.1-8 s, up to 2 s preroll. Pixel differences alone are not a measurement.',
         invalid='Check display.status, audio_fallback, same_instance_audio and per-frame validity.')
     aaf_guide='## Pro Tools 12.5 '+guide.split('## Pro Tools 12.5 ',1)[1].split('\n## ',1)[0]

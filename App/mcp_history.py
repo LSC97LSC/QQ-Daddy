@@ -96,15 +96,32 @@ def _path(provider):
         if provider=='db5035':
             return root/'DB-5035 Qing Compressor.vst3/Contents/Resources/db5035_agent.py'
         return root/'QQ Host/QQ Host.exe'
-    if sys.platform=='darwin' and provider in ('chainscope','db5035'):
-        for fmt,bundle in [('VST3','vst3'),('Components','component')]:
-            plug='QQ-A-Send-ChainScope' if provider=='chainscope' else 'DB-5035 Qing Compressor'
-            helper='Helpers/QQChainScopeAgent' if provider=='chainscope' else 'Resources/db5035_agent.py'
-            p=Path('/Library/Audio/Plug-Ins')/fmt/(plug+'.'+bundle)/'Contents'/helper
-            if p.is_file():
-                return p
-        raise Unavailable('helper_missing')
+    if sys.platform=='darwin':
+        return _mac_path(provider,Path('/Library'),Path('/Applications'))
     raise Unavailable('platform_unverified')
+
+
+def _mac_path(provider,library,apps):
+    # Deliberately never invoke QQ Host.app/Contents/MacOS/QQ Host itself.
+    # 1.5.22 only handles --agent-readonly on Windows; launching it would open a rack.
+    if provider in ('bridge','live'):
+        helper=apps/'QQ Host.app/Contents/Helpers/QQHostReadAgent'
+        if helper.is_file() and not helper.is_symlink() and os.access(helper,os.X_OK):
+            return helper
+        raise Unavailable('host_readonly_helper_missing')
+    if provider=='super':
+        candidates=[library/'Application Support/Qing Audio/QQ Super Compression/QQSCDisplayAgent']
+    elif provider in DIRECT:
+        plug='QQ-A-Send-ChainScope' if provider=='chainscope' else 'DB-5035 Qing Compressor'
+        helper='Helpers/QQChainScopeAgent' if provider=='chainscope' else 'Resources/db5035_agent.py'
+        candidates=[library/'Audio/Plug-Ins'/fmt/(plug+'.'+bundle)/'Contents'/helper
+                    for fmt,bundle in [('VST3','vst3'),('Components','component')]]
+    else:
+        raise Unavailable('unknown_provider')
+    for p in candidates:
+        if p.is_file() and not p.is_symlink() and (provider=='db5035' or os.access(p,os.X_OK)):
+            return p
+    raise Unavailable('helper_missing')
 
 
 def _check(value, rule, field):
@@ -241,8 +258,11 @@ def _list(provider):
         status='available' if provider=='live' or data[key] else 'no_instances'
         return dict(provider=provider,status=status,setup=GUIDE[provider],data=data)
     except (OSError,ValueError,TypeError,KeyError,IndexError,AttributeError,RecursionError) as e:
-        return dict(provider=provider,status=str(e) if isinstance(e,Unavailable) else 'helper_failed',
-                    setup=GUIDE[provider])
+        status=str(e) if isinstance(e,Unavailable) else 'helper_failed'
+        setup=GUIDE[provider]
+        if status=='host_readonly_helper_missing':
+            setup='当前 Mac 机架没有可用的只读助手。不会启动 QQ Host。请分别核对插件自身的共享实例，不能由同名推断插槽绑定。'
+        return dict(provider=provider,status=status,setup=setup)
 
 
 # Only this stdio session may freeze/release the references it created. Reads

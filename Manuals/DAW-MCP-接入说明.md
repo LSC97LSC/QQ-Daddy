@@ -1,10 +1,10 @@
-# QQ Daddy 1.5.9 · Windows DAW MCP 联调包
+# QQ Daddy 1.5.10 · Windows 与 macOS DAW MCP 联调包
 
 在 Cubase 里交付完整混音时，先用 QQ Daddy 核对工程、左右定位器和输出文件。到“文件 → 导出 → 音频缩混”选择单个输出总线和定位器。看到“开始导出队列”请先收起队列，确认按钮为“导出音频”再继续。导出结束后可以检查 WAV 或 MP3 的时长、声道、峰值与文件完整性。单轨试听无法确认整首混音。
 
 Agent ZIP · 10 · `cubase_mixdown.py` · `mixdown.preflight` / `mixdown.verify` · `cubase_mixdown_preflight`
 
-从已共享的插件实例读取原生数据时，先用 plugin_history_list 核对目标。插件护士 B/C/D 和单段超级压缩可以直接读取曲线。DB-5035 读取已采集的块峰值与衰减。QQ Host 需核对当前机架绑定。历史重算后要重播同一段才能确认声音。两版 Agent ZIP 均附第 09 篇。
+从已共享的插件实例读取原生数据时，先用 plugin_history_list 核对目标。插件护士 B/C/D 和单段超级压缩可以直接读取曲线。DB-5035 读取已采集的块峰值与衰减。机架读数另需 QQ Host 自身的只读接口，当前 Mac 缺此接口时请直接核对各插件。历史重算后要重播同一段才能确认声音。两版 Agent ZIP 均附第 09 篇。
 
 ### Pro Tools 12.5 · 离线 PTX 试读与音频 AAF
 

@@ -1,4 +1,4 @@
-"""Optional Windows foreground adapter. One invocation, no focus changes or input emulation.
+"""Optional Windows and macOS foreground adapter. One invocation, no focus changes or input emulation.
 
 The foreground operator must confirm the exact project path, mix, locator times and
 options. A window title is not evidence of a project path or its dirty flag.
@@ -120,21 +120,28 @@ def eligible(plan,snapshot):
 
 
 def inspect_or_invoke(plan,expected=None):
-    if sys.platform!='win32':
-        return dict(available=False,reason='windows_only',invocation='none')
     import queue
     import threading
-    import ctypes
-    folder=ctypes.create_unicode_buffer(32768)
-    if not ctypes.windll.kernel32.GetSystemDirectoryW(folder,len(folder)):
-        return dict(available=False,reason='system_unavailable',invocation='none')
-    ps=Path(folder.value)/'WindowsPowerShell/v1.0/powershell.exe'
+    if sys.platform=='darwin':
+        worker=Path(getattr(sys,'_MEIPASS',Path(__file__).parent))/'instrument_host/QQDaddyCubaseAX'
+        if not worker.is_file():
+            return dict(available=False,reason='accessibility_helper_missing',invocation='none')
+        command=[str(worker),'--inspect']
+    elif sys.platform=='win32':
+        import ctypes
+        folder=ctypes.create_unicode_buffer(32768)
+        if not ctypes.windll.kernel32.GetSystemDirectoryW(folder,len(folder)):
+            return dict(available=False,reason='system_unavailable',invocation='none')
+        ps=Path(folder.value)/'WindowsPowerShell/v1.0/powershell.exe'
+        command=[str(ps),'-NoLogo','-NoProfile','-NonInteractive','-Command',_SCRIPT]
+    else:
+        return dict(available=False,reason='unsupported_platform',invocation='none')
     result=dict(available=False,reason='unreadable_or_unfocused',invocation='none')
     p=None
     try:
-        p=subprocess.Popen([str(ps),'-NoLogo','-NoProfile','-NonInteractive','-Command',_SCRIPT],
+        p=subprocess.Popen(command,
                            stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
-                           creationflags=subprocess.CREATE_NO_WINDOW)
+                           creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
         lines=queue.Queue(1)
         def receive():
             lines.put(p.stdout.readline(1<<20))
@@ -142,9 +149,23 @@ def inspect_or_invoke(plan,expected=None):
         reader.start()
         line=lines.get(timeout=9)
         if not line.endswith(b'\n'):
+            if sys.platform=='darwin' and not line:
+                code=p.wait(timeout=1)
+                reason={10:'accessibility_not_authorized',11:'cubase14_not_frontmost',
+                        12:'export_controls_unconfirmed'}.get(code)
+                if reason:return dict(result,reason=reason)
             return result
         raw=base64.b64decode(line.strip(),validate=True)
         snap=json.loads(raw)
+        if sys.platform=='darwin':
+            if snap.get('document'):
+                from urllib.parse import urlsplit,unquote
+                doc=urlsplit(snap['document'])
+                if (doc.scheme not in ('','file') or doc.netloc not in ('','localhost')
+                        or Path(unquote(doc.path)).resolve()!=Path(plan['source']).resolve()):
+                    return dict(result,reason='project_path_changed')
+            if snap.get('owner') in (Path(plan['source']).name,Path(plan['source']).stem):
+                snap['owner']='Cubase - '+snap['owner']
         reason=eligible(plan,snap)
         if reason:
             return dict(result,reason=reason)

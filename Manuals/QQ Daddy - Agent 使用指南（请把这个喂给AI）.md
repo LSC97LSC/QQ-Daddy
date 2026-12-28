@@ -15,12 +15,14 @@
 | 全曲对拍，让拍线跟着录音走 | 看 [06-Cubase 全曲对拍.md](06-Cubase%20全曲对拍.md)，先用 `python cpr_tempo.py inspect "TempoDemo.cpr"` | 例子有 4 个事件，3 个按拍、1 个按秒。真实工程单独核准速度图，分开查拍线、音频起点和回放 |
 | 整段偏移、某字抢拍或拖拍、音不准 | 看 [07-Cubase AudioWarp 对轨与 VariAudio 修音.md](07-Cubase%20AudioWarp%20对轨与%20VariAudio%20修音.md)。先定位实际发声的那一遍。整段查起点，局部对轨看第 2 节 AudioWarp，修音看第 3 节 VariAudio | 有配套 CLI 就能离线盘点。原生节点和音段需在 Cubase 副本中核实与编辑。不可用改拍速代替。无宿主权限就交付定位和待验步骤 |
 | 加载音源、改参数或试听效果 | 看 [03-Cubase 离线音源与效果器.md](03-Cubase%20离线音源与效果器.md)，先用 `python check_instrument.py "工程绝对路径.cpr"` 列出实例，默认不加载音源 | 再选轨验音。遇到模板不兼容、缺库、无信号或进程报错，按该篇分步排查 |
-| 创建 Cubase 14 原生鼓机轨 | 看 [05-Cubase 14 Drum Machine.md](05-Cubase%2014%20Drum%20Machine.md)。Windows 用 `python drum_machine14.py demo --out DrumDemo` 试合成采样 | 包内实验脚本可用 WAV 和 MIDI 新建独立 CPR。勿给 `create_project` 编造 `drum` 类型 |
+| 创建 Cubase 14 原生鼓机轨 | 看 [05-Cubase 14 Drum Machine.md](05-Cubase%2014%20Drum%20Machine.md)。Windows 用 `python`，Mac 用 `python3`，运行 `drum_machine14.py demo --out DrumDemo` 试合成采样 | 包内实验脚本可用 WAV 和 MIDI 新建独立 CPR。勿给 `create_project` 编造 `drum` 类型 |
 | 按当前混音导出 Cubase 总线、二次缩混 | 读 [10-Cubase 二次缩混与验收.md](10-Cubase%20二次缩混与验收.md)。先跑 `cubase_mixdown.py --cli "<CLI路径>" demo`，再预检，去 Cubase 前台单次导出 | 核实左右定位、指定总线、文件解码和实际试听。不要启动旧队列，单轨试听不能代替总混 |
 | 读插件护士、单段超级压缩、DB-5035、QQ Host 的现场或冻结历史 | 看 [09-直接读取插件历史曲线.md](09-直接读取插件历史曲线.md)。用 plugin_history_list 核对已共享实例，再读已有数据。不要先截图或重播 | 报告来源、实例、时间、单位和有效范围。分开说明冻结、重算和实际播放结果 |
-| 查看压缩器、限制器或 EQ 的动态画面，同时听变化 | 看 [08-效果器原生界面与试听.md](08-效果器原生界面与试听.md)。Windows 用离线 MCP 的 `render_sources` → `render_chain` → `render_display` | 只读隔离实例。用 `listen_render` 对照声音，完成后 `release_render`。不能代表现场实例或停播历史 |
+| 查看压缩器、限制器或 EQ 的动态画面，同时听变化 | 看 [08-效果器原生界面与试听.md](08-效果器原生界面与试听.md)。Windows 和 Mac 都可用离线 MCP 的 `render_sources` → `render_chain` → `render_display` | 只读隔离实例。用 `listen_render` 对照声音，完成后 `release_render`。不能代表现场实例或停播历史 |
 | 迁徙工程或交给 Pro Tools | 看主指南的“转换保存的工程”。涉及 AAF、PTX 再看 [02-Pro Tools AAF.md](02-Pro%20Tools%20AAF.md) | 先读源格式与警告，再检查目标工程、媒体和待验项 |
 | 用户明确要改正在运行的宿主 | 再试实时 MCP，先核对宿主、当前工程和轨道。Ableton Live 的首次安装见 [01-Ableton Live 首次连接.md](01-Ableton%20Live%20首次连接.md) | 写后回读。隔离试听、文件回读和宿主实际回放分开报告。连接失败时还可以处理已保存的文件 |
+
+**Windows 和 Mac 共用同一套任务入口。** 已保存工程优先用 CLI。看上次保留的曲线，请按第 09 篇先查已共享实例。要重新处理音频并查看 VST3 界面，用第 08 篇。要检查整首混音和交付文件，用第 10 篇。Mac 上 QQ Host 机架读数依赖另行提供的只读助手，缺失时按第 09 篇直接核对插件，勿启动机架。
 
 **遇到障碍先看这里。** 有 ZIP 但无法在本机执行时，准备请求与操作步骤，列明哪一步没做。找不到 CLI 或版本不匹配时，核对 `Agent接口索引.json` 的 `product` 和 `version`。Windows 可检查 ZIP 旁的同版“Windows 离线 CLI”文件夹。确认来源后，在调用 CLI 的示例脚本命令末尾加 `--cli "QQ Daddy CLI.exe 的绝对路径"`，保留同目录 `_internal`。也可在当前进程设置 `QQ_DADDY_CLI`。macOS 的入口见下方。只做 Logic 时可直接用随包工具。
 

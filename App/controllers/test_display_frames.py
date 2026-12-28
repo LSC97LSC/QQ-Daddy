@@ -50,7 +50,7 @@ class DisplayReplyTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.decode(packet)
 
-    @unittest.skipUnless(display.os.name == 'nt', 'Windows helper')
+    @unittest.skipUnless(display.sys.platform in ('darwin','win32'), 'Native helper')
     def test_timeout_preserves_audio_request(self):
         request = bytearray(b'QDR1test')
         with patch.object(display.Path, 'is_file', return_value=True), patch.object(

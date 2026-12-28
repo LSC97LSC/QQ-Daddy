@@ -1,4 +1,4 @@
-"""Offline Cubase 14 drum exercise. New projects only. Requires Python 3.10+ on Windows."""
+"""Offline Cubase 14 drum exercise. New projects only. Requires Python 3.10+ on Windows or macOS."""
 import argparse
 import base64
 import copy
@@ -274,7 +274,7 @@ def make_store(template, pads):
         ids = {t.get('ID'):str(0x58410000 + 256*i + 16*j)
                for j, t in enumerate(entry.findall('.//obj[@ID]'))}
         values = {'@store':store_id(pad['key']), '@file':path.as_posix(), '@name':path.stem,
-                  '@asset':asset, '@folder':str(path.parent) + '\\', '@wav':path.name,
+                  '@asset':asset, '@folder':str(path.parent) + os.sep, '@wav':path.name,
                   '@frames':str(pad['frames'])}
         for node in entry.iter():
             if node.get('value') in values:
@@ -289,7 +289,7 @@ def make_store(template, pads):
 
 def audio_path(path):
     return (text(path.name) + b'WAVE' + text('wav')*2 + text('Wave 文件') +
-            pack('IH',1,0) + text(str(path.parent)+'\\'))
+            pack('IH',1,0) + text(str(path.parent)+os.sep))
 
 
 def media_nodes(pads, print_id):
@@ -374,8 +374,8 @@ def assemble(template, folder, pads, notes, bpm, ticks, frames):
                   print_length=[pack('Hddd',0,0,frames,0)], print_frames=[pack('QHHHf',frames,24,6,2,RATE)],
                   print_segment=[pack('QQQ',0,frames,0)],
                   print_path=[audio_path(folder/'Audio'/PRINT)],
-                  folder=[text(folder.name),template['folder_format'],text(str(folder.parent)+'\\')],
-                  project=[text(PROJECT),template['document_format'],text(str(folder)+'\\')])
+                  folder=[text(folder.name),template['folder_format'],text(str(folder.parent)+os.sep)],
+                  project=[text(PROJECT),template['document_format'],text(str(folder)+os.sep)])
     body = render_graph(template, fields)
     out = bytearray(left + pack('Q',len(body)) + body + right)
     struct.pack_into('>Q',out,4,len(out)-16)
@@ -662,7 +662,7 @@ def main():
     check = commands.add_parser('verify',help='Check an unmodified generated folder at its original path')
     check.add_argument('folder',type=Path)
     args = parser.parse_args()
-    need(os.name=='nt' and sys.version_info>=(3,10),'Tested layout requires Windows and Python 3.10+')
+    need(sys.platform in ('win32','darwin') and sys.version_info>=(3,10),'Requires Windows or macOS and Python 3.10+')
     recipe = (HERE/LAYOUT).read_bytes()
     need(sha(recipe)==LAYOUT_SHA256, 'Wrong layout. Extract the entire ZIP again.')
     template = json.loads(gzip.decompress(recipe))

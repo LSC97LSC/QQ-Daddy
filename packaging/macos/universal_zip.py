@@ -5,9 +5,9 @@ import argparse, hashlib, json, os, shutil, stat, struct, sys, zipfile, plistlib
 from check_minimum import TARGET, verify_launcher
 from universal_cache import inputs,sha
 filenames={
-    'full':'QQ-Daddy-1.5.9-macOS-Universal.zip',
-    'lite':'QQ-Daddy-Lite-1.5.9-macOS-Universal.zip',
-    'resources':'QQ-Daddy-Resources-1.0.0-Installer-1.5.9-macOS-Universal.zip',
+    'full':'QQ-Daddy-1.5.10-macOS-Universal.zip',
+    'lite':'QQ-Daddy-Lite-1.5.10-macOS-Universal.zip',
+    'resources':'QQ-Daddy-Resources-1.0.0-Installer-1.5.10-macOS-Universal.zip',
 }
 
 roles={'full':'Install QQ Daddy', 'resources':'Install QQ Daddy Resources', 'lite':'Install QQ Daddy Lite'}
@@ -33,8 +33,8 @@ def validate_inputs(records):
     if len(keys)!=len(set(keys)) or set(records)!=set(keys):
         raise ValueError('Incomplete or unexpected Mac payload set. Check the application, runtime, worker and model locks.')
     for mode in ('full','lite'):
-        if any('-1.5.9-macOS-' not in records[k]['name'] for k in PAYLOADS[mode]):
-            raise ValueError('Refresh the 1.5.9 application lockfile before assembling installers')
+        if any('-1.5.10-macOS-' not in records[k]['name'] for k in PAYLOADS[mode]):
+            raise ValueError('Refresh the 1.5.10 application lockfile before assembling installers')
 
 
 def validate_split(shells):
@@ -58,7 +58,7 @@ def verify(path,mode,meta):
         info=plistlib.loads(z.read(app+'Info.plist'))
         assert info['QQInstallerRole']==mode
         verify_launcher(executable)
-        if info.get('LSMinimumSystemVersion')!=TARGET or info.get('CFBundleShortVersionString')!='1.5.9':
+        if info.get('LSMinimumSystemVersion')!=TARGET or info.get('CFBundleShortVersionString')!='1.5.10':
             raise ValueError('Installer target or version mismatch')
         seal=plistlib.loads(z.read(app+'_CodeSignature/CodeResources'))['files2']
         data=[app+'Resources/Data/'+k+'.qqdata' for k in meta['data']]

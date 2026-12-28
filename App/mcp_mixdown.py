@@ -30,7 +30,7 @@ CHECKLIST = dict(type='object',properties={k:dict(type='boolean',enum=[True]) fo
 TOOLS = {s['name']:s for s in [
     tool('cubase_mixdown_preflight','Read saved CPR identity and cycle locators. Use absolute paths, '
          'a fresh .wav or .mp3 name and explicit output bus. Live requires both precise seconds. '
-         'Optional inspect_dialog reads only the active Windows Cubase 14 export dialog. No export.',
+         'Optional inspect_dialog reads only the active Cubase 14 export dialog on Windows or macOS. No export.',
          dict(**SPEC,inspect_dialog=dict(type='boolean')),REQUIRED),
     tool('cubase_mixdown_submit','After foreground review echo the exact plan and confirm all checks. '
          'operator arms file tracking only. invoke_button requires explicit authorization, a fresh '

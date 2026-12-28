@@ -1,4 +1,4 @@
-"""Windows stdio regression using only a synthetic WAV or the test MCP-Sound fixture.
+"""Windows and macOS stdio regression using only a synthetic WAV or the test MCP-Sound fixture.
 
 Example: python test_display_render.py "C:/.../QQ Daddy CLI.exe" --cid <effect CID>
 Use --fixture /path/to/MCP-Sound.cpr only with the private synthetic QA project.

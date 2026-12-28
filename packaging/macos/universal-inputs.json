@@ -1,43 +1,43 @@
 {
   "full-arm64": {
-    "name": "QQ-Daddy-1.5.9-macOS-arm64-personal.pkg",
-    "bytes": 278242111,
-    "sha256": "38b58633cd3cfb0b3e1f97fee2e7685ebd849016445b84ef9155a24a471367be"
+    "name": "QQ-Daddy-1.5.10-macOS-arm64-personal.pkg",
+    "bytes": 278341827,
+    "sha256": "1d7931b4293c7de3a1590015f9f6a57f50ae073d0b6b0601a789b8798bddc853"
   },
   "runtime-arm64": {
-    "name": "QQ-Daddy-Stems-1.0.0-arm64-runtime-3329bab201e566a7.pkg",
-    "bytes": 155255586,
-    "sha256": "e358f2d78a9908d4adc2e92ff63135b8646b1851d74fbbfb58eab0a3f317325f"
+    "name": "QQ-Daddy-Stems-1.0.0-arm64-runtime-f4c8269becba0fa3.pkg",
+    "bytes": 155255536,
+    "sha256": "fb9059075b0b53a8620f34c51942ce1b2fe1f33456667f442ffe30ef22f0e706"
   },
   "worker-arm64": {
     "name": "QQ-Daddy-Stems-1.0.0-arm64-worker-7f8346b2234529ec.pkg",
-    "bytes": 77078,
-    "sha256": "71fa6cd93f31a5f241e0dc19563f76bbbfd36290a7d8ba022f5fce697aa3dff5"
+    "bytes": 77069,
+    "sha256": "5c9844f20d3080eafff1f96642fa772bd696e07248a4d3a2926e7c20b2413e86"
   },
   "full-x86_64": {
-    "name": "QQ-Daddy-1.5.9-macOS-x86_64-personal.pkg",
-    "bytes": 262322431,
-    "sha256": "d334ffc6f9aae8319893d997bcd60642d1cf7eb480917daa796feea7d7cbb5a9"
+    "name": "QQ-Daddy-1.5.10-macOS-x86_64-personal.pkg",
+    "bytes": 262453229,
+    "sha256": "390f202c90f1f6a33a5c6a5670032dbb9139a32c8fe5cae3aca357c0b712df42"
   },
   "runtime-x86_64": {
     "name": "QQ-Daddy-Stems-1.0.0-x86_64-runtime-e7431870305a6d6e.pkg",
-    "bytes": 238761472,
-    "sha256": "4235912205b98ce5aacbe2f66ba3320c4b20311a15a86f614c25a9845d52eb9f"
+    "bytes": 238761527,
+    "sha256": "e93157874a1279240489a03bc036d0962ac54991263b82556c0429aebf3ce98d"
   },
   "worker-x86_64": {
     "name": "QQ-Daddy-Stems-1.0.0-x86_64-worker-7f8346b2234529ec.pkg",
-    "bytes": 73784,
-    "sha256": "728aa6b13554786233a4acc8701ae64311a04eeebb52925b8121db8bdb57a384"
+    "bytes": 73787,
+    "sha256": "1b5af48e924ef82533597df3cd5aa0611a2e421513e540427042512ca37f9785"
   },
   "lite-arm64": {
-    "name": "QQ-Daddy-Lite-1.5.9-macOS-arm64.pkg",
-    "bytes": 228080452,
-    "sha256": "45a0389c0993e5a61568adf3e52f0130b303ac7a4ddccef9c0e2a70ce247bda8"
+    "name": "QQ-Daddy-Lite-1.5.10-macOS-arm64.pkg",
+    "bytes": 228199628,
+    "sha256": "9232c39cc95ce09572807f17ba76c029dd31c8571e46a17f5b8731ccf63c9c2f"
   },
   "lite-x86_64": {
-    "name": "QQ-Daddy-Lite-1.5.9-macOS-x86_64.pkg",
-    "bytes": 216243370,
-    "sha256": "1ff962335edad3a25a4ae3ae02e3d4dc77dbb1062653f9847b8f3bf38ba5231c"
+    "name": "QQ-Daddy-Lite-1.5.10-macOS-x86_64.pkg",
+    "bytes": 216380814,
+    "sha256": "b37caa280dad1212b139671cec4ebb4965b3d4580ccf7aee7ec37011aa4eda17"
   },
   "drumsep5": {
     "name": "QQ-Daddy-Stems-1.0.0-arm64-drumsep5-e317edee328dc5f5.pkg",

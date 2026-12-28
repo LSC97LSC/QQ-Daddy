@@ -28,19 +28,21 @@ def png(rgb):
 
 
 def observe(module,uid,packet,rate,frames,request):
-    need(os.name=='nt','Display observation requires the Windows worker')
-    exe=Path(getattr(sys,'_MEIPASS',Path(__file__).parent))/'instrument_host/QQDaddyDisplay.exe'
+    need(sys.platform in ('win32','darwin'),'Display observation requires Windows or macOS')
+    worker='QQDaddyDisplay.exe' if os.name=='nt' else 'QQDaddyDisplay'
+    exe=Path(getattr(sys,'_MEIPASS',Path(__file__).parent))/'instrument_host'/worker
     if not getattr(sys,'frozen',False) and os.environ.get('QQ_DADDY_DISPLAY_HOST'):
         exe=Path(os.environ['QQ_DADDY_DISPLAY_HOST'])
     need(exe.is_file(),'No private editor worker installed')
     packet.extend(struct.pack('<II',request['at_frame'],request['stop_ms']))
     try:
         child=subprocess.run([str(exe),'--display',str(module),uid],input=packet,
-                             capture_output=True,timeout=26,creationflags=subprocess.CREATE_NO_WINDOW)
+                             capture_output=True,timeout=26,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),
+                             start_new_session=sys.platform=='darwin')
     finally:
         del packet[-8:]
     if child.returncode:
-        message={21:'Private desktop unavailable',23:'Private worker unavailable',
+        message={21:'Offscreen editor unavailable',23:'Private worker unavailable',
                  24:'Worker isolation failed',25:'Editor timeout',26:'Desktop check failed'}
         raise ValueError(message.get(child.returncode,'Editor worker failed (%d)'%child.returncode))
     return decode(child.stdout,rate,frames,request)

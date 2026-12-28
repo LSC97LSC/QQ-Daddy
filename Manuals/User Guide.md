@@ -1,4 +1,4 @@
-# QQ Daddy 1.5.9 User Guide
+# QQ Daddy 1.5.10 User Guide
 
 For a full Cubase mix, check the project, locators and file name first. In File → Export → Audio Mixdown, select a single output bus and Locators. If the button says Start Queue Export, collapse the queue and confirm Export Audio before proceeding. After Cubase finishes, check WAV or MP3 duration, channels, peak and file integrity. A single-track preview cannot verify a full mix.
 
@@ -6,7 +6,7 @@ Agent ZIP · 10 · `cubase_mixdown.py` · `mixdown.preflight` / `mixdown.verify`
 
 Use plugin_history_list to identify an explicitly shared Qing Audio instance. Ask for native history first. Replay to verify sound after recalculation. Both editions include chapter 09 in the Agent ZIP.
 
-## See the effect and hear the difference on Windows
+## See the effect and hear the difference on Windows and macOS
 
 Give the matching 请把这个喂给agent.zip to each chat after updating and to each new chat. Ask the agent to check the installed version. Use the offline CLI first for saved project edits.
 

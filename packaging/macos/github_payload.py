@@ -53,6 +53,21 @@ def read_response(data, headers, start, end, total):
     raise ValueError(f"CDN returned an inconsistent range for bytes {start}-{end}")
 
 
+def small_asset(url, initial, size, token):
+    # Re-sign stalled transfers rather than repeatedly waiting on the same CDN URL.
+    for attempt in range(4):
+        try:
+            target = signed_location(url, token) if attempt else initial
+            data = curl(["--retry", "0", "--max-time", "150", "--max-filesize", str(size), target])
+            if len(data) != size:
+                raise ValueError("Incorrect asset length")
+            return data
+        except (RuntimeError, ValueError):
+            if attempt == 3:
+                raise
+            time.sleep(1 + attempt)
+
+
 def download_asset(url, size=None, token=None):
     if urlparse(url).hostname != "api.github.com":
         raise ValueError("Expected the GitHub API")
@@ -64,10 +79,7 @@ def download_asset(url, size=None, token=None):
             raise RuntimeError("Release CDN did not identify the asset size")
         size = int(lengths[-1])
     if size <= 512 << 10:
-        content = curl([initial])
-        if len(content) != size:
-            raise ValueError("Incorrect asset length")
-        return content
+        return small_asset(url, initial, size, token)
 
     whole = None
 
@@ -78,33 +90,38 @@ def download_asset(url, size=None, token=None):
         with tempfile.TemporaryDirectory() as scratch:
             headers = Path(scratch) / "headers"
             query = f"&qqrange={start}-{end}-{attempt}-{time.time_ns()}"
-            data = curl(["--range", f"{start}-{end}", "--dump-header", str(headers),
+            data = curl(["--retry", "0", "--max-time", "150", "--range", f"{start}-{end}", "--dump-header", str(headers),
                          "--max-filesize", str(size), "-w", "%{http_code}", location + query])
             result = read_response(data, headers.read_bytes(), start, end, size)
             if data[-3:] == b"200":
                 whole = data[:-3]
             return result
 
-    def fetch(start):
-        end = min(size, start + step) - 1
-        location = initial
-        for attempt in range(3):
+    def retry_range(start, end):
+        # Retry just the failed range and retain earlier validated subranges.
+        for attempt in range(7):
             try:
-                if attempt == 0:
-                    return get_range(location, start, end, attempt)
-                return b"".join(get_range(location, pos, min(end, pos + (128 << 10) - 1), attempt)
-                                for pos in range(start, end + 1, 128 << 10))
+                if whole is not None:
+                    return whole[start:end + 1]
+                location = signed_location(url, token) if attempt else initial
+                return get_range(location, start, end, attempt)
             except (ValueError, RuntimeError):
-                if attempt == 2:
+                if attempt == 1 and end - start + 1 > (64 << 10):
+                    return b"".join(retry_range(pos, min(end, pos + (64 << 10) - 1))
+                                    for pos in range(start, end + 1, 64 << 10))
+                if attempt == 6:
                     raise
-                location = signed_location(url, token)
+                time.sleep(1 + attempt)
         raise AssertionError("unreachable")
 
-    step = 512 << 10
+    def fetch(start):
+        return retry_range(start, min(size, start + step) - 1)
+
+    step = 128 << 10
     first = fetch(0)
     if whole is not None:
         return whole
-    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
         content = first + b"".join(pool.map(fetch, range(step, size, step)))
     if len(content) != size:
         raise ValueError("Incorrect asset length")

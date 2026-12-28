@@ -27,13 +27,37 @@ def local(p):
     need(not p.as_posix().startswith('//'),'Network locations are not supported')
     return p
 
-def inventory():
+def _module_info(path):
+    # The VST3 SDK writes trailing commas, including after the final array entry.
+    # Skip complete JSON strings so names, escaped quotes and vendor text stay exact.
+    with path.open('rb') as f:
+        raw=f.read(8388609)
+    if len(raw)>8388608:raise ValueError('Oversize VST3 metadata')
+    text=raw.decode('utf-8-sig')
+    try:return json.loads(text)
+    except json.JSONDecodeError:pass
+    i=start=0
+    pieces=[]
+    while i<len(text):
+        if text[i]=='"':
+            _,i=json.decoder.scanstring(text,i+1)
+            continue
+        if text[i]==',':
+            j=i+1
+            while j<len(text) and text[j] in ' \t\r\n':j+=1
+            if j<len(text) and text[j] in '}]':
+                pieces.append(text[start:i])
+                start=i+1
+        i+=1
+    return json.loads(''.join(pieces)+text[start:])
+
+def inventory(*, include_effects=False):
     home=Path.home()
     mac=sys.platform=='darwin'
     profile=home/'Library/Preferences' if mac else Path(os.environ.get('APPDATA',home))/'Steinberg'
     records={}
     def add(f,identity,name,vendor,version,category,origin):
-        if 'instrument' not in norm(category) and 'synth' not in norm(category):return
+        if not include_effects and 'instrument' not in norm(category) and 'synth' not in norm(category):return
         path=next((p for p in f.parents if p.suffix.lower()=='.vst3'),f)
         if path.suffix.lower()!='.vst3' or not path.is_absolute() or path.as_posix().startswith('//') or not path.exists():return
         path=path.resolve()
@@ -62,12 +86,12 @@ def inventory():
                 dirs.remove(name)
                 f=Path(folder)/name
                 try:
-                    m=json.loads((f/'Contents/Resources/moduleinfo.json').read_text('utf-8-sig'))
+                    m=_module_info(f/'Contents/Resources/moduleinfo.json')
                     for c in m.get('Classes',[]):
                         if c['Category']=='Audio Module Class':
                             add(f,c['CID'],c['Name'],c.get('Vendor') or m.get('Factory Info',{}).get('Vendor'),
                                 c.get('Version',m.get('Version')),'|'.join(c.get('Sub Categories',[])),'moduleinfo')
-                except (OSError,KeyError,ValueError,TypeError,AttributeError):continue
+                except (OSError,KeyError,ValueError,TypeError,AttributeError,RecursionError):continue
     return sorted(records.values(),key=lambda x:(norm(x['plugin']),x['cid'],x['plugin_path']))
 
 def select(rows,identity,plugin_path=None):

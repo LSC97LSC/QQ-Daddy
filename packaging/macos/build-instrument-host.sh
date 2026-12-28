@@ -48,11 +48,14 @@ if [[ -z "$cmake_bin" ]]; then
 fi
 "$cmake_bin" -S "$root/App/instrument_host" -B "$work/instrument-build" -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_OSX_ARCHITECTURES="$arch" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 -DVST3_SDK_DIR="$sdk"
-"$cmake_bin" --build "$work/instrument-build" --config Release --target QQDaddyInstrument --parallel 4
-binary="$(find "$work/instrument-build" -type f -name QQDaddyInstrument -print | head -1)"
-install -m755 "$binary" "$product/QQDaddyInstrument"
-codesign --force --sign - "$product/QQDaddyInstrument"
-test "$(lipo -archs "$product/QQDaddyInstrument")" = "$arch"
+"$cmake_bin" --build "$work/instrument-build" --config Release --target QQDaddyInstrument QQDaddyDisplay QQDaddyCubaseAX --parallel 4
+for target in QQDaddyDisplay QQDaddyCubaseAX QQDaddyInstrument; do
+binary="$(find "$work/instrument-build" -type f -name $target -print | head -1)"
+install -m755 "$binary" "$product/$target"
+codesign --force --sign - "$product/$target"
+test "$(lipo -archs "$product/$target")" = "$arch"
+codesign --verify --strict "$product/$target"
+done
 set +e
 "$product/QQDaddyInstrument"
 status=$?

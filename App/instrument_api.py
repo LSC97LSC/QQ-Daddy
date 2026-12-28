@@ -101,7 +101,7 @@ def resolve_module(identity, explicit):
                 matches.add(bundle.resolve())
     if not matches:
         from instrument_catalog import inventory
-        matches={Path(r['plugin_path']) for r in inventory() if r['cid']==identity}
+        matches={Path(r['plugin_path']) for r in inventory(include_effects=True) if r['cid']==identity}
     if len(matches)!=1:
         raise ValueError('Choose the installed plugin_path for this CID. Found: '+str(sorted(map(str,matches))))
     return matches.pop()

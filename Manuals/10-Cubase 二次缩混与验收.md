@@ -11,7 +11,7 @@
 | 核查刚刚的信号或插件曲线 | `listen_audio`、`measure_audio`、第 09 篇 | 仅该监听点或插件的可用记录 |
 | 交整首或一个范围的成品 | 本篇。先做预检，再由 Cubase 前台导出，最后验收 | 文件结构与音频指标可离线检查。总线与听感需单独确认 |
 
-**支持范围**　两版都可以离线预检和验收。Windows Cubase Pro 14.0.41 的人工单次导出有实际使用记录。1.5.9 前台按钮适配只做了逻辑模拟，尚未实机证实 Cubase 把所需控件全部提供给辅助功能。Mac、其他 Cubase 版本请走人工单次导出。没有确认纯后台发起或取消宿主任务的接口。
+**支持范围**　Windows 和 Mac 的完整版、Lite 版均支持离线预检和导出后验收。实际混音由 Cubase 执行。首选前台人工单次导出。Windows Cubase Pro 14.0.41 有人工单次导出记录。两端的前台按钮试验尚未在真实 Cubase 导出窗口完成端到端验证。其他版本用人工单次导出。
 
 ## 路径一　新手从这里开始，不用配置 MCP
 
@@ -73,7 +73,9 @@ python cubase_mixdown.py --cli "$qq" check "review.json" --finished
 {"job":"<原会话返回的job>","plan_sha256":"<预检单摘要>","method":"operator","checks":{"project_and_state":true,"single_output":true,"locator_seconds":true,"format_and_path":true,"queue_collapsed":true,"export_audio_only":true,"no_after_action":true,"unique_name":true,"realtime_mode":true}}
 ```
 
-可选前台试验仅限 Windows Cubase 14。先获得明确许可，完成设置并保持音频缩混窗口在最前。另做一次 `inspect_dialog=true` 的预检，仅当 `dialog.available=true` 且人工复核一致，才可在 60 秒内用 `method="invoke_button"`。只尝试调用同一窗口里的“导出音频”按钮一次。控件不可读就走 operator。焦点、窗口或选项发生变化时不继续。requested 只代表已请求，unknown 必须先查看宿主。切勿因超时再点一次。不会自动打开窗口或切换工程。
+可选前台试验限 Windows 或 Mac 的 Cubase 14。Mac 如返回 `accessibility_not_authorized`，可继续手动导出，预检和成品验收不受影响。只有确需按钮试验时，才由机主决定是否在“系统设置 → 隐私与安全性 → 辅助功能”授权。遇到 `cubase14_not_frontmost`、`project_path_changed` 或 `export_controls_unconfirmed` 先核对前台应用、工程路径和导出窗口。请勿盲发快捷键。
+
+先获得明确许可，完成设置并保持音频缩混窗口在最前。另做一次 `inspect_dialog=true` 的预检，仅当 `dialog.available=true` 且人工复核一致，才可在 60 秒内用 `method="invoke_button"`。只尝试调用同一窗口里的“导出音频”按钮一次。控件不可读就走 operator。焦点、窗口或选项发生变化时不继续。requested 只代表已请求，unknown 必须先查看宿主。切勿因超时再点一次。不会自动打开窗口或切换工程。
 
 3. `cubase_mixdown_status` 传 `{"job":"<job>"}`。间隔至少 2 秒按需检查。waiting_for_file、empty、writing、stable 依次表示等待、空占位、变动中和暂时稳定。宿主中断时调用 `cubase_mixdown_cancel` 并传同一 job。它只撤销本会话的待提交或跟踪，不删文件、不发送停止或 Esc。需要中断原生导出时，先在 Cubase 确认当前单次任务归属，再由操作者取消。
 4. `cubase_mixdown_verify` 传 `{"job":"<job>","host_finished":true}`，可另加 `reference`。会话退出或过期后用下面的 CLI 验收文件。务必按上面的试听要求收尾。

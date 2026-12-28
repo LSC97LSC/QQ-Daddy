@@ -1,5 +1,5 @@
 """Save a short, offline VST3 audition and its editor frames in a NEW folder.
-Requires Windows, QQ Daddy 1.5.9 CLI and a trusted installed stereo VST3.
+Requires Windows or macOS, QQ Daddy 1.5.10 CLI and a trusted installed stereo VST3.
 Uses the Python standard library. Does not start or connect to a DAW.
 """
 import argparse

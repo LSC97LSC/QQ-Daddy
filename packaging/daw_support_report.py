@@ -45,7 +45,7 @@ code{font-family:Consolas,monospace;font-size:.95em;overflow-wrap:anywhere}butto
 .x{color:#aaa}.a{background:#e2f1ed;color:#085e53}.m{background:#e8effd;color:#294f87}.p{color:#524834}summary{cursor:pointer;color:#195458}strong{font-weight:650}footer{margin:18px 0;color:#536362;font-size:14px}
 @media(max-width:850px){.cards{display:block}main{padding:12px}section,article,header{padding:16px}#daw-matrix input{width:100%}}
 @media print{main{max-width:none;padding:0}header,nav a,header small{background:white;color:black}nav{display:none}.scroll{max-height:none;overflow:visible}.routes td,.routes th{position:static!important;white-space:normal;overflow-wrap:anywhere;font-size:7pt;padding:3px}tr,article{break-inside:avoid}section{border:0;padding:0}#move{break-before:page}@page{size:A4 landscape;margin:11mm}}
-</style><main><header><small>QQ Daddy　·　''' + VERSION + '''　/　Windows 完整版与 Lite 版</small>
+</style><main><header><small>QQ Daddy　·　''' + VERSION + '''　/　Windows、macOS · 完整版与 Lite 版</small>
 <h1>我的 DAW 能做到哪一步？</h1>
 <p>控制打开的工程，看实时 MCP 一栏。想改音符、另存工程或换软件，看离线编辑和迁徙表。</p>
 <p>''' + str(len(catalog())) + ''' 个 MCP 工具　·　''' + str(len(INPUTS)) + ''' 种输入后缀　·　''' + str(len(OUTPUTS)) + ''' 种输出后缀</p>
@@ -61,7 +61,7 @@ code{font-family:Consolas,monospace;font-size:.95em;overflow-wrap:anywhere}butto
 <p>保留工程旁的 Audio Files 文件夹，拖入 .ptx，点击「检查源工程」。检查通过后选目标格式，转换结果和媒体放在一起。Agent 可直接用 <code>ptx_inspect</code> 查每个片段。</p>
 <p><strong>PTX 试读</strong>保留可识别的单声道、成对立体声原音剪辑及其位置、长度和源偏移。读取本地 WAV / AIFF，保留原始 PTX。转 ACE 可编辑淡化、轨道起始推子、片段基础增益、可识别的静态声像与静音。交叉处延伸两侧素材，淡化用 ACE 默认形状。标记写入标记轨，音量变化写进 WAV。其他格式将淡化和音量印入音频。未完整还原片段静音、总线、变速和动态声像，跳过 AAX、MIDI 与备用播放列表。请降低监听音量。</p>
 <p>需要混音效果时可改用宿主导出的音频 AAF，识别到的增益、声像、淡化将印入音频。复杂处理请先在源端渲染。</p></article></div>
-<p><strong>本版验证</strong>　两份 12.5.0 工程分别可用 479 / 481 和 24 / 25 个片段。缺少媒体或裁切越界的片段按部分完成报告。大工程的 ACE 文件回读到 429 个淡入、433 个淡出，包含 238 对交叉淡化和 10 个标记。小工程的八种输出均已回读。12.8.3 样例另测了 AIFF 左右声道。没有用 Pro Tools 打开这些输出。</p></section>''' + matrix + '''
+<p><strong>以往文件回读</strong>　两份 12.5.0 工程分别可用 479 / 481 和 24 / 25 个片段。缺少媒体或裁切越界的片段按部分完成报告。大工程的 ACE 文件回读到 429 个淡入、433 个淡出，包含 238 对交叉淡化和 10 个标记。小工程的八种输出均已回读。12.8.3 样例另测了 AIFF 左右声道。没有用 Pro Tools 打开这些输出。</p></section>''' + matrix + '''
 <section id="move"><h2>迁徙工程　·　从左侧输入查目标格式</h2>
 <p>横向查看各列。「可选」取决于实际能读出的音符或音频。「音频」和「音符」只迁徙对应内容。「—」表示无此迁徙路径或源类型没有对应内容。同格式另存请看上表。</p>
 <div class="scroll" tabindex="0"><table class="routes"><thead><tr><th>输入 ↓　输出 →</th>''' + header + '''</tr></thead><tbody>''' + ''.join(rows) + '''</tbody></table></div>
@@ -69,9 +69,9 @@ code{font-family:Consolas,monospace;font-size:.95em;overflow-wrap:anywhere}butto
 <p>通用迁徙以第一速度和 4/4 为基准，优先保留绝对时间。插件、路由和复杂自动化通常需重建。PTX 优先读取可识别的固定速度，无法确认时按 120 BPM 定位。Logic 试写限 32 轨、512 个片段、256 MiB 和 44.1 / 48 kHz。ACE 转 DAWproject 支持本地 MP3、FLAC 和 AIFF 解码，保留淡化时长和静态电平。Studio One 导入有忽略淡化的反馈，勾选「将淡化写入音频」可将平滑淡化直接写入各片段，原手柄不再可调。导出可超过 512 MiB，外部归档导入时压缩前后仍各限 512 MiB。</p></section>
 <section id="sound-lab"><h2>实时连接和试听</h2>
 <p><strong>只改已保存的工程</strong>　不需要 MIDI 端口、监听插件或打开 DAW。MCP 还提供文件工具，调用它们不会自动改动正在播放的工程。请另存并打开结果核对。</p>
-<p><strong>实时控制</strong>　Cubase 与 Nuendo 需要独立的 MIDI Remote 收发端口，Windows 可用 loopMIDI。先核对宿主、工程、通道、参数及回执。自动化读写开关不等于写入曲线。VariAudio、AudioWarp 和插件私有界面不在这条控制路径内。</p>
+<p><strong>实时控制</strong>　Cubase 与 Nuendo 需要独立的 MIDI Remote 收发端口，Windows 可用 loopMIDI，macOS 可用 IAC。先核对宿主、工程、通道、参数及回执。自动化读写开关不等于写入曲线。VariAudio、AudioWarp 和插件私有界面不在这条控制路径内。</p>
 <p><strong>音源与音色</strong>　可查本机音源和工程实例，按可用预置与公开参数尝试载入、修改和回读。能调整哪些参数取决于音源的开放范围。离线渲染可用已保存状态和支持的素材进行片段对比，试听后释放内存。要听当前工程的实际效果链，请在目标信号经过的位置使用 QQ Daddy VST3，并让宿主输出声音。</p>
-<p>实时实机范围来自已完成的 14 版验证。本轮验证 Windows 文件读写、MCP 请求和转换结果。两版的工程功能相同，只有完整版提供分轨并需配套资源。</p></section>
+<p>实时实机范围来自已完成的 14 版验证。本轮用独立样例检查双平台文件读写、MCP 请求和音频处理。请分别核对具体宿主与插件支持。两版的工程功能相同，只有完整版提供分轨并需配套资源。</p></section>
 <footer>QQ Daddy　·　''' + VERSION + '''　/　文件回读确认输出内容，目标宿主的打开和播放需单独验证。</footer></main></html>'''
 
 

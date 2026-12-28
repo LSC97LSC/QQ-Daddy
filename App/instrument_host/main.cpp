@@ -245,7 +245,11 @@ static void run(const fs::path& dir, const fs::path& modulePath, const std::stri
 }
 
 #ifdef QQD_DISPLAY
+#ifdef _WIN32
 #include "display_win.inc"
+#else
+#include "display_mac.inc"
+#endif
 #endif
 #include "offline_render.inc"
 
@@ -255,10 +259,19 @@ int wmain(int argc, wchar_t** argv) {
 int main(int argc, char** argv) {
 #endif
 #ifdef QQD_DISPLAY
+#ifdef _WIN32
     if (argc==4 && !wcscmp(argv[1],L"--display")) return qdd::launch(argv[2],argv[3]);
     if (argc!=5 || wcscmp(argv[1],L"--private") || !qdd::privateDesktop(argv[4])) return 26;
     SetProcessDPIAware();
+#else
+    if (argc!=4 || std::strcmp(argv[1],"--display")) return 26;
+    return qdd::runEditor([](const char* path,const char* cid){
+        return pipeRender(fs::path(path),fs::path(cid).u8string());
+    },argv[2],argv[3]);
+#endif
+#ifdef _WIN32
     return pipeRender(fs::path(argv[2]),fs::path(argv[3]).u8string());
+#endif
 #else
     if (argc != 4) return 2;
     fs::path dir(argv[1]);
