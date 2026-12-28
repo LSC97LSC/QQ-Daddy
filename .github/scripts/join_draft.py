@@ -61,6 +61,103 @@ def chunk(item):
     return payload
 
 
+TEMPLATE_NAME = "QQ-Daddy-Lite-1.5.44-macOS-Universal.zip"
+TEMPLATE_SHA = "10b7e6bb7f2b86ba63517ea732774e59189d2abaad5a6d4bafcec8399e456416"
+
+
+def template_bytes(version, draft_id):
+    if version == "1.5.44":
+        asset = assets(draft_id)[TEMPLATE_NAME]
+    else:
+        latest = read_json("releases/tags/v1.5.44")
+        check(not latest["draft"] and latest["tag_name"] == "v1.5.44",
+              "The reference installer is not published")
+        asset = next(x for x in latest["assets"] if x["name"] == TEMPLATE_NAME)
+    check(asset["digest"] == "sha256:" + TEMPLATE_SHA and asset["size"] == 449531747,
+          "Wrong reference installer")
+    raw = gh(f"releases/assets/{asset['id']}", "-H", "Accept: application/octet-stream")
+    check(hashlib.sha256(raw).hexdigest() == TEMPLATE_SHA, "Reference digest mismatch")
+    return raw
+
+
+def recover_delta(diff, template, sink, target_size):
+    """Restore byte ranges from the matching public Lite installer, without extraction."""
+    import io
+    import struct
+    import zlib
+    data = io.BytesIO(diff)
+
+    def exact(stream, size):
+        value = stream.read(size)
+        check(len(value) == size, "Short archive transfer")
+        return value
+
+    def number(stream):
+        return int.from_bytes(exact(stream, 4), "big")
+
+    def inflate(encoded, limit, wrapper):
+        reader = zlib.decompressobj(wrapper)
+        raw = reader.decompress(encoded, limit + 1)
+        check(reader.eof and not reader.unused_data and len(raw) <= limit, "Invalid range")
+        return raw
+
+    count = number(data)
+    check(count in (1, 2), "Unexpected platform count")
+    for _ in range(count):
+        prefix, start, size, records = (number(data) for _ in range(4))
+        check(sink.tell() + prefix <= target_size and start + size <= len(template),
+              "Out-of-range transfer")
+        sink.write(exact(data, prefix))
+        ref = inflate(template[start:start + size], 800_000_000, 31)
+        ops = io.BytesIO(inflate(exact(data, records), 800_000_000, 15))
+        encoder = zlib.compressobj(6, zlib.DEFLATED, -15)
+        total = 0
+        while ops.tell() < len(ops.getbuffer()):
+            tag, offset, size = struct.unpack(">BII", exact(ops, 9))
+            total += size
+            check(total <= 800_000_000 and tag in (0, 1, 2), "Invalid byte range")
+            if tag == 0:
+                block = exact(ops, size)
+            else:
+                check(offset + size <= len(ref), "Invalid template offset")
+                block = ref[offset:offset + size]
+                if tag == 2:
+                    mask = int.from_bytes(exact(ops, size), "little")
+                    block = (int.from_bytes(block, "little") ^ mask).to_bytes(size, "little")
+            sink.write(encoder.compress(block))
+            check(sink.tell() <= target_size, "Oversized transfer")
+        sink.write(encoder.flush())
+        del ref, ops
+    sink.write(data.read())
+    check(sink.tell() == target_size, "Restored length differs")
+
+
+def write_verified(parts, path, digest, size, name, version, destination):
+    prefix = f"qqd-part-{digest}-mac-"
+    diff = sorted(p for p in parts if p.startswith(prefix))
+    with path.open("xb") as output:
+        if diff and f"qqd-part-{digest}-0000" not in parts:
+            check("-macOS-" in name and name != TEMPLATE_NAME and len(diff) <= 60,
+                  "Unexpected Mac archive transfer")
+            patch_sha = diff[0][len(prefix):len(prefix) + 64]
+            check(diff == [f"{prefix}{patch_sha}-{i:04d}" for i in range(len(diff))],
+                  "Incomplete set of differences")
+            patch = b"".join(chunk(parts[k]) for k in diff)
+            check(hashlib.sha256(patch).hexdigest() == patch_sha, "Difference digest mismatch")
+            recover_delta(patch, template_bytes(version, destination), output, size)
+        else:
+            for k, offset in enumerate(range(0, size, PART_SIZE)):
+                payload = chunk(parts[f"qqd-part-{digest}-{k:04d}"])
+                check(len(payload) == min(size - offset, PART_SIZE), "Unexpected range")
+                output.write(payload)
+    h = hashlib.sha256()
+    with path.open("rb") as stream:
+        for data in iter(lambda: stream.read(PART_SIZE), b""):
+            h.update(data)
+    check(h.hexdigest() == digest and path.stat().st_size == size,
+          "Reassembled file does not match the original")
+
+
 def main():
     check(os.environ["GITHUB_REPOSITORY"] == REPO, "Invalid project")
     ver = os.environ["EDITION_VERSION"]
@@ -101,16 +198,7 @@ def main():
             continue
         with tempfile.TemporaryDirectory() as tmp:
             path = pathlib.Path(tmp) / name
-            h = hashlib.sha256()
-            with path.open("xb") as output:
-                for k, offset in enumerate(range(0, int(size), PART_SIZE)):
-                    payload = chunk(parts[f"qqd-part-{digest}-{k:04d}"])
-                    check(len(payload) == min(int(size) - offset, PART_SIZE),
-                          "Unexpected range")
-                    output.write(payload)
-                    h.update(payload)
-            check(h.hexdigest() == digest and path.stat().st_size == int(size),
-                  "Reassembled file does not match the original")
+            write_verified(parts, path, digest, int(size), name, ver, dst)
             draft(dst, "v" + ver)
             print(f"Verified {name} {size} {digest}", flush=True)
             connection = http.client.HTTPSConnection("uploads.github.com", timeout=420)
