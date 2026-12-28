@@ -14,6 +14,13 @@
 
 | 用户想做什么 | 先做这一步 | 做到哪一步才算有结果 |
 |---|---|---|
+| Ableton Live 处理已保存的 .als、片段试听或工程互转 | [第 18 篇 · Live 编排离线处理](18-Ableton%20Live%20编排离线处理.md)。先 summary，再按 track、clip、note 查询。无需实时扩展。als.notes、als.markers、als.preview 或 transfer | 先用 live_arrangement_check.py 自检。新文件回读后核对缺失媒体。设备和最终混音交给 Live |
+| REAPER 新建工程、写音符、CC、混音、自动化、插件 | [第 16 篇 C、D](16-REAPER%20渲染与%20Cubase%20Pattern.md)。先运行 reaper_quickstart.py。纯文件用 reaper.create、summary、query、apply、reaper.events。装载和调参用 reaper.fx。 | 修改只写新副本，MIDI 是源片段 tick，包络用工程秒。改插件要重载核对并试听。 |
+| 已保存的 REAPER 工程要导出立体声 WAV | [第 16 篇 A](16-REAPER%20渲染与%20Cubase%20Pattern.md)。CLI `reaper.render` 或 MCP `reaper_render`。先 check，核对新路径、来源、时间范围和工程哈希，再 render。需要已安装的 REAPER。 | 核对 verification、实际帧数和首尾听感。独立进程只看保存版。 |
+| Cubase 鼓轨、MIDI 轨或乐器轨有 Pattern | [第 16 篇 B](16-REAPER%20渲染与%20Cubase%20Pattern.md)。先看 summary.counts.pattern 和 query 的 kind=pattern，再查 midi_parts。 | 只能读片段位置，不能把 Pattern 算成已展开音符。迁徙检查 patterns_skipped。如需完整演奏，用工程副本转 MIDI 后重查。 |
+| Cubase / Nuendo 编排段落和点标记 | [第 04 篇](04-已有工程离线操作.md)。先查 track_tree、arranger_section、arranger_chain 与 marker。增删或改名点标记用离线 CLI 的 edit_markers。 | 用新文件回读段落、标记与非目标轨。空播放链也能有段落。宿主验证另记。 |
+| 跨软件迁徙 RPP、Logic、SONG，或实时控制 Studio One / Fender Studio Pro | 先读 [第 17 篇 · 工程迁徙与实时控制](17-工程迁徙与实时控制.md)。迁徙用离线 transfer，查看 partial 和缺项。可用 daw_recheck.py 独立复测。实时先读 host_status，确认控制器、工程及通道组 | 核对音符、CC、弯音和 WAV。Mackie Control 只做过模拟回执测试，超时禁止自动重发。 |
+| Studio One / Fender Studio Pro 改原生 .song，或将 MIDI、CPR、NPR 等文件转成 .song | 读 [第 15 篇 · 原生 SONG](15-Studio%20One%20原生工程.md)。已有工程按目标查 track、tempo、audio、clip 或 note 的 writable。静音用 muted，音频起点与时长用拍，淡化用秒。新建需独立 .song 模板。仅迁徙音符时可用随包 QQ Daddy SONG.pyz。 | 只写副本并逐音回读。文件通过后在宿主另存重开，单独记录结果。 |
 | 在已有乐器轨或 MIDI 轨写音符、复制或移动片段 | 读 [第 14 篇 · 已有轨道写 MIDI 与工程自检](14-Cubase%20MIDI%20片段与诊断.md)。`python cpr_parts.py --source "工程.cpr"` 只读盘点。初次使用可用 `python cpr_parts.py --demo "片段练习"` | 练习得到 2 段、4 个音符、4 个 CC。处理作品时只另存，再回读目标及无关轨道 |
 | 有些 CC 还在，或一轨的片段被拆开、合并 | 读[第 14 篇第 6 节](14-Cubase%20MIDI%20片段与诊断.md)。先跑 `python cpr_restore_cc.py --demo-merge "多片段练习01"`。对真实文件用 `--missing-only` 或 `restore_midi_cc` 的 `mode=missing_only` 先检查 | 练习保留 2 点、补入 3 点。真实文件只按要求另存，遇冲突停下。`nothing_missing` 不写文件 |
 | 迁徙后 CC 消失或 MIDI 通道变了 | 先读[第 14 篇第 5 节](14-Cubase%20MIDI%20片段与诊断.md)。`python cpr_restore_cc.py --demo "CC练习01"` 用合成数据自测。原 DAWproject 可先用 `transfer` 直转。已有工程补回用 `restore_midi_cc` 先检查 | 文件写回、轨道输出、宿主导出分开核对。`fixed_override` 或 `unknown` 需要核对路由，不能重复插入 CC |
@@ -673,12 +680,12 @@ python .\audition_instrument.py ".\QQ Daddy CLI.exe" "FM8" "Soft Rhodes" "D:\QQ-
 | ACE Studio | `.acep` | 转为 Cubase `.cpr`、Nuendo `.npr` 或 Steinberg 轨道存档 `.xml`。反向可从这三种 Steinberg 文件建立 ACE 工程。保留情况看回执 |
 | Steinberg Cubase | `.cpr` | 可离线查询与修改支持的 MIDI、CC、轨道、混音及自动化字段，在新副本中回读；可与 ACE 双向迁徙。QQ Daddy ARA 可在事件内编辑。另有 Cubase 14 的 DAWproject 途径 |
 | Steinberg Nuendo | `.npr` | 同一套 Steinberg 原生工程接口，输出新的 NPR；可与 ACE 双向迁徙，并在事件内使用 ARA。Nuendo 15 另有 DAWproject 途径 |
-| PreSonus Studio One | 原生 `.song` 只读、`.dawproject`；接收 ACE 时可用 Steinberg `.xml` | 可直接查询已保存的 .song 轨道、剪辑和可识别的 MIDI 音符。已在 4.6.1、6.5.2、6.6.4 的原件验证。从 Studio One 6.5 起也可走 DAWproject。把 QQ Daddy 修改后的交换文件交回宿主。接收 ACE 轨道 XML 时在宿主用「文件 → 打开」 |
-| Fender Studio Pro | `.dawproject`；接收 ACE 时可用 Steinberg `.xml` | 通过交换文件编辑；接收 ACE 轨道 XML 可用「Import Files」模板。涉及淡化、标记颜色或插件状态时需在宿主核对 |
+| PreSonus Studio One | 原生 .song 工程副本、.dawproject、ACE 轨道 XML | 见 [第 15 篇](15-Studio%20One%20原生工程.md)。可改音符、静音、固定速度、简单音频块和淡化。输入 .song 可将符合条件的本地 WAV 转入 CPR/NPR、RPP 与 DAWproject。写入 .song 使用模板迁徙音符和简单 WAV。 |
+| Fender Studio Pro | 原生 .song 工程副本、.dawproject、ACE 轨道 XML | 见 [第 15 篇](15-Studio%20One%20原生工程.md)。可改音符、静音、固定速度、简单音频块和淡化。输入 .song 可将符合条件的本地 WAV 转入 CPR/NPR、RPP 与 DAWproject。写入 .song 使用模板迁徙音符和简单 WAV。 |
 | Bitwig Studio | 原生 `.bwproject` 只读、`.dawproject` | 可直接查询已映射的原生编排和片段内音符。 5.0.9 起支持该交换格式。可编辑已有音符、轨道名、静态混音参数、片段、标记和已映射的自动化点 |
-| Ableton Live | `.als` | 可编辑已映射的音符起点、时值、力度、释放力度、启用状态及片段或定位标记名称。已核对 Live 12.3.6 样例 |
+| Ableton Live | `.als` | [第 18 篇 · Live 编排离线处理](18-Ableton%20Live%20编排离线处理.md)。已保存的 Ableton Live 编排可离线改轨名、推子、声像、音符、标记和音频片段，重连素材，试听单条音频轨最多 30 秒。转入 .als 需 Live 保存的固定速度 4/4 模板，每轨一个未循环的独立占位片段，音频关闭 Warp。请连同 Samples 交付。试听含片段增益与线性淡化，未含设备、发送和轨道混音。Warp 采用变速重采样。Session 和 Groove 不计入编排。文件级验证，需在 Live 打开核对。 |
 | Image-Line FL Studio | `.flp` | 试写 20.8.4 兼容工程，读取已知布局的播放列表，支持 Pattern 音符起点、时值、音高、力度、声像、微调音高和释放值。已核对 20.8.4 样例 |
-| Cockos REAPER | `.rpp` | 可改轨道名、片段名及片段起点和长度。时间单位为秒 |
+| Cockos REAPER | `.rpp` | 支持直接建工程、改轨道与片段、独立 MIDI 音符、CC、弯音、推子、声像、自动化和插件旁通。实装音源、效果器及参数处理用 reaper.fx。原生主输出导出用 `reaper.render`，见第 16 篇 A |
 | LMMS | `.mmp`、`.mmpz` | 可改映射到的轨道名、静音、独奏、Pattern 起点和音符字段，支持压缩工程 |
 | Ardour | `.ardour` | 可读已映射的 Region 位置与长度，可改播放列表内的 Region 名和普通 Location 标记名 |
 
@@ -688,7 +695,7 @@ python .\audition_instrument.py ".\QQ Daddy CLI.exe" "FM8" "Soft Rhodes" "D:\QQ-
 
 1. transfer_formats 返回格式范围。transfer_inspect 传 source 的绝对路径，取 source_sha256、outputs、音符和音频数。输出必须和源格式不同。按内容选择，若没有可迁徙内容，请说明缺少哪类素材。
 2. transfer_project 传 source、source_sha256、format 和 output_dir。示范见下。输出为独立目录。检查返回的 project、ace_project 或 xml，核对转换报告、警告和素材路径。readback_verified 只确认文件回读。host_open_verified 为 false 时明确请用户在目标宿主打开检查。
-3. 输入支持 ACEP、CPR、NPR、Steinberg XML、DAWproject、MID/MIDI、Logic 工程目录、SONG、BWPROJECT、ALS、FLP、RPP、MMP/MMPZ、Ardour、WAV、音频 AAF 和 Pro Tools 12 PTX。目标代码为 cpr、npr、xml、acep、dawproject、logicx、flp、rpp、mid、mmp、mmpz、aaf。保留 ACE 与 Steinberg 工程或轨道 XML 的专用双向路径。通用迁徙按第一速度和 4/4 对齐实际时间。MIDI 与 LMMS 只接收音符，通用 XML 只接收 WAV。不会还原第三方音源、插入、CC、自动化和路由。FL Studio 按可识别的播放列表和 Pattern 迁徙，保留 FLP 同目录的 WAV。Logic、Bitwig 及部分 Studio One 来源限支持的 MIDI 内容。Live 用编排视图。没有原生输出时可选 DAWproject 或 MIDI 再由用户导入。Fender Studio 普通版文件仍需实测，Pro Tools 支持试写新的音频 PTX。
+3. 输入支持 ACEP、CPR、NPR、Steinberg XML、DAWproject、MID/MIDI、Logic 工程目录、SONG、BWPROJECT、ALS、FLP、RPP、MMP/MMPZ、Ardour、WAV、音频 AAF 和 Pro Tools 12 PTX。目标代码为 cpr、npr、xml、acep、dawproject、logicx、flp、rpp、mid、mmp、mmpz、aaf、ptx、song。song 接受 MIDI、CPR、NPR、ACEP、RPP、DAWproject 或 WAV。传入 song_template，详见第 15、17 篇。保留 ACE 与 Steinberg 工程或轨道 XML 的专用双向路径。无速度图支持的路径按第一速度和 4/4 对齐实际时间。MIDI 可接收支持的 CC 和弯音，LMMS 只接收音符，通用 XML 只接收 WAV。部分 RPP 路径支持控制器和简单包络，详见第 17 篇。第三方音源、插入和路由需重建。FL Studio 按可识别的播放列表和 Pattern 迁徙，保留 FLP 同目录的 WAV。Logic 和 Studio One 仅迁入可识别的编排与可定位的媒体。Live 用编排视图。没有原生输出时可选 DAWproject 或 MIDI 再由用户导入。Fender Studio 普通版文件仍需实测，Pro Tools 支持试写新的音频 PTX。
 
 ~~~json
 {"name":"transfer_inspect","arguments":{"source":"D:/QQ-Test/Mix.cpr"}}
@@ -697,9 +704,11 @@ python .\audition_instrument.py ".\QQ Daddy CLI.exe" "FM8" "Soft Rhodes" "D:\QQ-
 
 [Bitwig 与 Studio One 的交换说明](https://www.bitwig.com/stories/transferring-projects-between-bitwig-studio-and-other-daws-333/) · [Nuendo 的交换范围](https://www.steinberg.help/r/nuendo/15.0/en/cubase_nuendo/topics/exchanging_files_with_other_applications/exchanging_files_with_other_applications_dawproject_files_c.html) · [Fender Studio Pro 的格式说明](https://support.presonus.com/hc/en-us/articles/38331471997325-Fender-Unlimited-Site-Licenses-FAQ-s)
 
-## 试用原生工程读取
+## 原生工程读取与 SONG 音符编辑
 
-在 Windows 试用包目录里运行 QQ Daddy CLI.exe。summary 读计数，query 可按轨道、记录类型和 ID 分页。把真实 .song 或 .bwproject 作为 source，按片段和轨道核对音符。要检查未知的 Fender 会话文件或文件夹，使用 native.probe。status 为 read 表示识别到实际映射的内容；unsupported_layout 或 unrecognized 表示尚未支持该布局。反馈报告包含格式特征、版本、计数或错误类别，可由用户选择是否分享。不要据此承诺原生写回或跨 DAW 转换。
+处理已保存的 Studio One 或 Fender Studio Pro 工程请读 [第 15 篇](15-Studio%20One%20原生工程.md)。已有工程用 apply 或 song.replace_notes。生成新工程需模板。
+
+使用本机 CLI 或第 15 篇的便携入口。summary 读计数，query 可按轨道、记录类型和 ID 分页。把真实 .song 或 .bwproject 作为 source，按片段和轨道核对音符。要检查未知的 Fender 会话文件或文件夹，使用 native.probe。status 为 read 表示识别到实际映射的内容；unsupported_layout 或 unrecognized 表示尚未支持该布局。反馈报告包含格式特征、版本、计数或错误类别，可由用户选择是否分享。不要据此承诺原生写回或跨 DAW 转换。
 
 ~~~json
 {"op":"query","source":"D:/Music/Cue.song","kind":"note","limit":10}
@@ -946,7 +955,7 @@ with subprocess.Popen([str(exe), "--daw-mcp"], stdin=subprocess.PIPE,
 5. 写旋钮时，以音源为例，设 p 为本次 instrument_parameters 返回页、r 为用户指定的那行。调用 `set_instrument_parameter` 时传 `host, track=p.track, plugin=p.plugin, target=p.target, index=r.index, tag=r.tag, name=r.name, before=r.value, value=目标归一化值`。效果器用 `set_insert_parameter`，另传 slot。必须检查 verified、parameter.display 和新读到的值。恢复用最新读数重新生成请求，将 value 设为记录的原值。超时可能已经生效，禁止盲目重发。换工程、换音色、重连、修改后都重读。
 6. Kontakt 的公开参数会随音色变化。Claire 实测能读写 Color、Dynamic、Mic Blend。仅当名称、单位、显示值和当前实例一致才调整。旧的 instrument.live.parameters 是映射页，曾将 Color 显示为 Attack。优先使用直读实例的 MCP 工具。空白、保留槽位和私有面板均不承诺可写。
 7. 需要核对当前宿主实际输出时，先经用户同意确认回放范围和监听点。把 QQ Daddy VST3 放到要听的音源或效果器之后。要听最终音量就用推子后的监听点，要听总混音就用输出总线上的监听点。用 `monitor_hosts` 看本机登记的宿主进程名，用 `list_audio_taps` 核实在线实例，按返回的 source 精确取音。其他宿主请用实际进程名，不能只猜产品名。用 `measure_audio` 看峰值、RMS、静音及过载，用 `listen_audio` 取 0.05 至 4 秒的双声道或单声道 WAV。客户端若不接受 audio 块，可读电平。采样从接到请求后的下一段开始。播放和停止会影响用户监听，先核对授权，用 read_transport 回执生成 set_transport。比较时固定监听点、相同乐句和路由，一次只改一项，重新取样，再由用户决定保留或恢复。静音、错轨或只有参数回执都不能证明听到目标。录音内容可能会进入 Agent 上下文。
-8. 对保存的工程，改用 `project_formats`、`project_summary`、`project_query`、`project_apply_copy`，无需 host 和 MIDI。使用绝对路径。编辑须传 source、source_sha256、destination 和 changes 数组，每项填 id、parameter、expect 和 value。仅改 writable 字段，目标必须是不存在的同后缀新文件。Studio One 的 .song、Bitwig 的 .bwproject 只读。.dawproject 的读写只涉及文件内可映射字段，不能实时控制导出它的 DAW。
+8. 对保存的工程，改用 `project_formats`、`project_summary`、`project_query`、`project_apply_copy`，无需 host 和 MIDI。使用绝对路径。编辑须传 source、source_sha256、destination 和 changes 数组，每项填 id、parameter、expect 和 value。仅改 writable 字段，目标必须是不存在的同后缀新文件。Studio One 和 Fender Studio Pro 的 .song 要先查 writable。音符查 clip、note，静音查 track，速度查 tempo，音频和淡化查 audio。Bitwig 的 .bwproject 只读。.dawproject 的读写只涉及文件内可映射字段，不能实时控制导出它的 DAW。
 
 ### 各宿主的准备与限制
 

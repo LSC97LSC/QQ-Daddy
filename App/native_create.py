@@ -420,7 +420,8 @@ def _ordered_tracks(tracks, parents=()):
             yield from _ordered_tracks(spec['children'], parents + (spec['name'],))
 
 
-def _prepare(layout):
+def _prepare(layout,bpm=120):
+    timelines=set()
     track_count = 0
     duration = 0.
 
@@ -472,8 +473,14 @@ def _prepare(layout):
                 if current['cc']:
                     duration=max(duration,current['cc'][-1]['start'])
                 current['notes'].sort(key=lambda n: (n['start_s'], n['pitch_midi'], n['end_s'], n['volume']))
+            elif kind in ('marker','arranger'):
+                from native_markers import prepare
+                need(depth==0 and kind not in timelines,'Use at most one top-level track of each timeline type')
+                timelines.add(kind)
+                current['events'],tail=prepare(item,bpm)
+                duration=max(duration,tail)
             else:
-                raise ValueError('Supported track types are audio, midi, instrument and folder')
+                raise ValueError('Supported track types are audio, midi, instrument, folder, marker and arranger')
             result.append(current)
         return result
 
@@ -488,7 +495,7 @@ def _verify(path, destination, tracks, bpm, meter):
     need(math.isclose(timing['bpm'],bpm,rel_tol=1e-6) and [timing['numerator'],timing['denominator']] == meter,
          'Saved tempo/meter mismatch')
     classes = dict(audio='MAudioTrackEvent', midi='MMidiTrackEvent', instrument='MInstrumentTrackEvent',
-                   folder='MFolderTrack')
+                   folder='MFolderTrack',marker='MMarkerTrackEvent',arranger='MPlayRangeTrackEvent')
     wanted = list(_ordered_tracks(tracks))
     with Arrangement(path) as a:
         global_root,*_=_devices(a.mapping)
@@ -496,7 +503,7 @@ def _verify(path, destination, tracks, bpm, meter):
         need(len(rows)==len(wanted) and saved_project_folder(a)==destination.parent, 'Saved track table or media folder mismatch')
         need(len({r[2] for r in rows}) == len(rows), 'A track occurs twice in the saved arrangement')
         media = {Path(p, name).resolve() for name,p,_ in physical_files(a)}
-        expected_media = {e['path'] for spec, _ in wanted for e in spec.get('events', [])}
+        expected_media = {e['path'] for spec, _ in wanted if spec['type']=='audio' for e in spec.get('events', [])}
         need(media==expected_media,'Saved original WAV references differ')
         for (spec, parents), row in zip(wanted, rows):
             kind, _, s, e, *_ = row
@@ -505,6 +512,10 @@ def _verify(path, destination, tracks, bpm, meter):
                  'Saved track hierarchy, order or name mismatch')
             if spec['type'] == 'folder':
                 need(a.archive.uint(attrs + 14, 4, limit) == len(spec['children']), 'Saved folder child count mismatch')
+                continue
+            if spec['type'] in ('marker','arranger'):
+                from native_markers import check_timeline
+                check_timeline(a,row,spec)
                 continue
             items = list(a.events(attrs,limit))
             if spec['type']=='audio':
@@ -565,7 +576,7 @@ def create_from_request(q):
     need(isinstance(meter,list) and len(meter)==2, 'Expected [numerator, denominator]')
     meter = [number(meter[0],1,32,True),number(meter[1],1,32,True)]
     need(meter[1] in (1,2,4,8,16,32),'Invalid meter denominator')
-    tracks,duration = _prepare(q.get('tracks',[]))
+    tracks,duration = _prepare(q.get('tracks',[]),bpm)
     seed = Seed()
     seed.index['versions'].update(MMidiTrackEvent=4,MMidiPartEvent=2,MMidiPart=2,MPartNode=0,
                                   MMidiEvent=2,MMidiNote=1,MInstrumentTrackEvent=4,MInstrumentTrack=10)
@@ -580,6 +591,9 @@ def create_from_request(q):
     def make_node(spec):
         if spec['type'] == 'folder':
             node = folder_track(spec['name'], (make_node(child) for child in spec['children']), duration)
+        elif spec['type'] in ('marker','arranger'):
+            from native_markers import timeline_node
+            node=timeline_node(seed,spec,duration*bpm*8)
         elif spec['type']=='audio':
             ev = [event(x['path'],x['name'],x['start'],x['duration'],x['offset'],x['enabled'],x['fade_in'],x['fade_out'])
                   for x in spec['events']]

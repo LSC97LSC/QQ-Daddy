@@ -39,8 +39,8 @@ class Part:
 
 
 class Lane:
-    def __init__(self, a, track):
-        need(track and track.kind in ('midi', 'instrument') and not track.protected,
+    def __init__(self, a, track, *, inspect=False):
+        need(track and (track.kind in ('midi', 'instrument') or (inspect and track.kind=='MDrumTrackEvent')) and not track.protected,
              'Choose an ordinary MIDI or instrument track from midi_parts.')
         self.track = track
         s, e = track.row[2:4]
@@ -53,7 +53,12 @@ class Lane:
         mode, _, self.at = a.domain(attrs, z)
         need(mode == 0, 'Only musical-time tracks are supported')
         self.parts = []
+        self.patterns = []
         for i, (typ, x, y, _, _) in enumerate(a.events(attrs, z)):
+            if typ == 'MPatternEvent':
+                need(inspect,'Cannot restructure a Pattern lane. Convert Pattern to MIDI Part in a project copy first.')
+                self.patterns.append(dict(id=f'{track.id}/e{i}',**a.pattern(x,y,mode)))
+                continue
             need(typ == 'MMidiPartEvent', 'Unexpected MIDI track event type')
             flags, start, length, shift = a.geometry(x, y)
             kind, pos, end, tail = a.archive.obj(x+26, y)
@@ -117,15 +122,17 @@ def inventory(q):
         tree = TrackTree(a)
         chosen = q.get('track_id')
         if 'track_id' in q:
-            need(isinstance(chosen,str) and chosen in tree.by_id and tree.by_id[chosen].kind in ('midi','instrument')
+            need(isinstance(chosen,str) and chosen in tree.by_id and tree.by_id[chosen].kind in ('midi','instrument','MDrumTrackEvent')
                  and not tree.by_id[chosen].protected, 'Use a MIDI or instrument track ID from track_tree')
         tracks = []
         for t in tree.by_id.values():
-            if t.protected or t.kind not in ('midi','instrument') or (chosen and chosen != t.id):
+            if t.protected or t.kind not in ('midi','instrument','MDrumTrackEvent') or (chosen and chosen != t.id):
                 continue
             row = dict(track_id=t.id, name=t.name, type=t.kind, **output_info(a,t))
             try:
-                lane = Lane(a, t)
+                lane = Lane(a, t, inspect=True)
+                if lane.patterns or t.kind=='MDrumTrackEvent':
+                    row.update(patterns=lane.patterns,part_edits=False,steps_decoded=False)
                 row.update(track_length_ticks=lane.length, parts=[
                     dict(part_id=p.ident,name=p.name,start_tick=p.start,length_ticks=p.length,
                          end_tick=p.start+p.length,offset_ticks=p.offset,flags=p.flags,

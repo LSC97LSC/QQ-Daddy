@@ -41,7 +41,7 @@ def content_range_seconds(clip: AudioClip) -> tuple[float, float]:
 
 def _timeline_seconds(clip: AudioClip, transport: Transport, content_sec: float) -> float:
     if clip.duration > 0:
-        return beats_to_seconds(clip.duration, transport)
+        return beats_to_seconds(clip.start + clip.duration, transport) - beats_to_seconds(clip.start, transport)
     return content_sec
 
 

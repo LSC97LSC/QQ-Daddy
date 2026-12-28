@@ -7,7 +7,7 @@ import tempfile
 
 def category(error):
     s = str(error).lower()
-    for phrase, tag in (('warp scale','warp_layout'),('decode','text_encoding'),('unicode','text_encoding'),
+    for phrase, tag in (('pattern','pattern_steps'),('warp scale','warp_layout'),('decode','text_encoding'),('unicode','text_encoding'),
                         ('midi','midi_layout'),('sampler','sampler_layout'),('timebase','timebase'),
                         ('permission','permission'),('audio','audio_layout'),('channel','channel_layout'),
                         ('automation','automation_layout'),('unsupported','unsupported_layout'),
@@ -59,6 +59,8 @@ def _summarize(p):
             before=idx.sha
             notes=sum(r.kind=='note' for r in idx.rows.values())
             cc=Counter(r.values['controller'] for r in idx.rows.values() if r.kind=='cc')
+            if ext in ('.cpr','.npr'):
+                state['patterns']=sum(r.kind=='pattern' for r in idx.rows.values())
             gaps=len(idx.gaps)
             for msg in idx.gaps:
                 issue(msg)

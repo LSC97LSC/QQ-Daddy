@@ -137,7 +137,7 @@ def verify_exchange(dest,tracks,bpm):
                 expected_cc=defaultdict(list)
                 for c in track.get('cc',()):
                     expected_cc[(str(c['channel']-1),str(c['controller']))].append(c)
-                got_cc=lane.findall('Points')
+                got_cc=[x for x in lane.findall('Points') if x.find('Target') is not None and x.find('Target').get('expression')=='channelController']
                 need(len(got_cc)==len(expected_cc),'DAWproject CC 分组数量不符')
                 for points in got_cc:
                     target=points.find('Target')

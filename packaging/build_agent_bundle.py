@@ -344,7 +344,7 @@ def build(cli, lite):
         write='instrument.live.set', before_write='Confirm the real control independently. Re-read target, name, index and normalized value. Check Write is off.',
         never_infer='mapped index, direct tag and offline ParamID are different namespaces',
         verification_scope='mapped_value_only', persistence='Save in Cubase and independently verify the saved file.',
-        validation='Protocol simulation. Bundled adapter pending native Cubase 12 acceptance on Windows and macOS.')
+        validation='A user confirmed the bundled 1.5.12 handshake on Windows with Cubase 12.0.70. There was no selected instrument. Actual parameter edits and macOS remain unverified.')
     rip_guide = '12-Cubase 就地渲染.md'
     index['cubase_render_in_place'] = dict(
         guide=rip_guide, scope='selected events in Cubase', default='saved project inventory',
@@ -373,6 +373,13 @@ def build(cli, lite):
         units=dict(create_project='start in seconds',add_cc='absolute start_tick, 480 PPQ'),
         supported='Recognized CPR/NPR tracks and unshared, nonempty musical-time Parts only.',
         mcp_offline=offline_tools)
+    index['native_markers'] = dict(
+        guide='04-已有工程离线操作.md',cli_only=['edit_markers'],
+        query=['marker','arranger_section','arranger_chain'],
+        point_edits=['add','update','delete'], required=['track_id','source_sha256','destination','source','changes'],
+        guard='Use track_tree for track_id. For update/delete include marker_id, expect_start_tick and expect_name. Point markers only. Never overwrite the source.',
+        create_project='One root marker track and one root arranger track on the 14 seed. No playback order writing.',
+        validation='File readback of a Cubase 12 user sample and synthetic CPR/NPR. Verify again in the host.')
     part_topic = '14-Cubase MIDI 片段与诊断.md'
     part_tools = ['project_midi_parts','project_edit_midi_parts','project_diagnose','project_restore_midi_cc']
     if not set(part_tools) <= {t['name'] for t in index['mcp']['tools']}:
@@ -404,7 +411,45 @@ def build(cli, lite):
         diagnostics=dict(op='diagnose_project',script='project_check.py',
             example='python project_check.py --source "A.cpr" --compare-to "B.dawproject" --report "New.json"',
             scope='aggregate_counts_only',older_cli='summary_only',automatic_upload=False))
-    extras = {part_topic:(HERE.parent/'Manuals'/part_topic).read_bytes(),
+    import song_bundle
+    saved_topic='16-REAPER 渲染与 Cubase Pattern.md'
+    if not any(t['name']=='reaper_render' for t in index['mcp']['tools']):
+        raise ValueError('Use a CLI with saved RPP render support')
+    index['reaper_edit']=dict(guide=saved_topic,entry='C / D',script='reaper_quickstart.py',
+        cli=['reaper.create','summary','query','gaps','apply','reaper.events','reaper.fx'],
+        mcp_saved=['project_summary','project_query','project_apply_copy'],
+        demo='python reaper_quickstart.py --cli "path/to/QQ Daddy CLI" --demo "NewFolder"',
+        kinds=['track','clip','note','cc','pitch_bend','automation_lane','automation','fx'],
+        units=dict(midi='per-clip source ticks, channel 1..16',volume='linear',pan='-1..1',automation='project seconds'),
+        fx_actions=['catalog','parameters','add','set'],host_required_for=['reaper.fx','reaper.render'],
+        live_host=False,private_settings=False,always_new_copy=True)
+    index['reaper_render']=dict(guide=saved_topic,cli='reaper.render',mcp='reaper_render',
+        actions=['check','render'],source='saved local .rpp',requires_installed_host=True,
+        live_host=False,output='new PCM_24 stereo WAV',range_unit='seconds',
+        render_requires=['source','destination','source_sha256','trusted'],verify=['rendered','verification.file_verified','verification.frames'])
+    index['cubase_patterns']=dict(guide=saved_topic,cli=['summary','query','midi_parts','diagnose_project'],
+        kind='pattern',steps_decoded=False,ppq=480,read_only=True,loss_count='patterns_skipped',
+        recovery='Convert Pattern events to MIDI parts in a separate Cubase copy. Save and re-read.')
+    live_guide='18-Ableton Live 编排离线处理.md'
+    index['live_arrangement']=dict(guide=live_guide,script='live_arrangement_check.py',
+        cli=['summary','query','apply','gaps','als.notes','als.markers','als.preview','transfer'],
+        scope='saved arrangement only',host_verified=False,template='als_template',preview_limit_seconds=30)
+    exchange_guide='17-工程迁徙与实时控制.md'
+    index['cross_daw']=dict(guide=exchange_guide,script='daw_recheck.py',report='Feedback.json',default='offline transfer to new folder',
+        reaper=dict(controls=['cc7','pitch_bend'],peers=['cpr','npr','mid','dawproject'],simple_automation_peer='dawproject'),
+        logic='Supported Logic arrangements to CPR/NPR. Stepped tempo and meter on eligible exports. No CC or bends on Logic output.',
+        song='Host template required. Include Media for WAV imports. Portable SONG tool is notes-only for migration.',
+        studio_live=dict(hosts=['Studio One','Fender Studio Pro'],tools=['host_status','studio_transport','studio_channel'],
+                         protocol='Mackie Control',verification='simulated feedback only',max_channels=8,requires_user_confirmation=True))
+    extras = {**song_bundle.entries(index),
+              exchange_guide:(HERE.parent/'Manuals'/exchange_guide).read_bytes(),
+              live_guide:(HERE.parent/'Manuals'/live_guide).read_bytes(),
+              'live_arrangement_check.py':(HERE/'live_arrangement_check.py').read_bytes(),
+              'daw_recheck.py':(HERE/'daw_recheck.py').read_bytes(),
+              'reaper_quickstart.py':(HERE/'reaper_quickstart.py').read_bytes(),
+              **{name:(HERE.parent/'Manuals'/name).read_bytes() for name in
+                 ('Agent-跨DAW工程编辑.md','DAW-MCP-接入说明.md') if name in keep},
+              saved_topic:(HERE.parent/'Manuals'/saved_topic).read_bytes(),part_topic:(HERE.parent/'Manuals'/part_topic).read_bytes(),
               'cpr_parts.py':(HERE/'cpr_parts.py').read_bytes(),
               'cpr_restore_cc.py':(HERE/'cpr_restore_cc.py').read_bytes(),
               'project_check.py':(HERE/'project_check.py').read_bytes(),
@@ -461,6 +506,14 @@ def build(cli, lite):
                INDEX: json.dumps(index, ensure_ascii=False, indent=2).encode("utf8"),
                **keep, SAMPLE: fixture(), LOGIC_APP: portable, LOGIC_CREATE: logic_example(),
                LOGIC_LICENSE: (HERE.parent/'App'/LOGIC_LICENSE).read_bytes()}
+    for page in ('00-先读我.md',AGENT_GUIDE_FILENAME):
+        if not all(term in entries[page].decode('utf8') for term in
+                   (saved_topic.replace(' ','%20'),'reaper.render','reaper_render','kind=pattern','patterns_skipped')):
+            raise ValueError('Missing saved native project instructions in '+page)
+        if '('+exchange_guide+')' not in entries[page].decode('utf8'):
+            raise ValueError('Missing migration and live control guide in '+page)
+        if '(15-Studio%20One%20原生工程.md)' not in entries[page].decode('utf8'):
+            raise ValueError('Missing native SONG entry point in '+page)
     for page in ('00-先读我.md', AGENT_GUIDE_FILENAME, troubleshooting, existing, cpr_topic):
         if '('+part_topic.replace(' ','%20')+')' not in entries[page].decode('utf8'):
             raise ValueError('Missing MIDI Part guide in '+page)

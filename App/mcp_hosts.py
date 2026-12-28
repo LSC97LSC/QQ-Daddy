@@ -7,6 +7,7 @@ import mcp_history
 import mcp_mixdown
 import mcp_mix
 import mcp_local_daw
+import mcp_studio
 
 import daw_mcp as steinberg
 from product_edition import current
@@ -15,7 +16,7 @@ from product_edition import current
 # Adapters supply a tool schema and dispatch the same JSON-RPC request for one host.
 # Only register an implemented DAW. Never guess a destination from process order.
 ADAPTERS = {'Cubase': steinberg, 'Nuendo': steinberg, 'FL Studio':mcp_mix,
-            **dict.fromkeys(mcp_local_daw.PORTS,mcp_local_daw)}
+            **dict.fromkeys(mcp_studio.HOSTS,mcp_studio), **dict.fromkeys(mcp_local_daw.PORTS,mcp_local_daw)}
 AUDIO = {'list_audio_taps','listen_audio','measure_audio'}
 
 
@@ -116,6 +117,8 @@ def response(request):
                                  parameter_scope='exposed_plugins_and_mixer' if adapter is steinberg else ('volume_and_device_read' if adapter is mcp_local_daw else 'volume_only')) for host,adapter in ADAPTERS.items()],
                       scope='supported_adapters_only',other_access=['project_formats','monitor_hosts'])
             for row in data['hosts']:
+                if row['host'] in mcp_studio.HOSTS:
+                    row.update(status='experimental_mackie_control',parameter_scope='current_bank_8',first_run=mcp_studio.SETUP)
                 if row['host']=='Cubase':
                     row['cubase_12']='Use host_status for diagnostics, then --project-api instrument.live.parameters on the selected instrument. No MCP mixer.'
                 if row['host'] == mcp_local_daw.LIVE:
@@ -142,4 +145,5 @@ def response(request):
 
 
 def serve():
-    return steinberg.run_stdio(response)
+    try:return steinberg.run_stdio(response)
+    finally:mcp_studio.shutdown()

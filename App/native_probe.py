@@ -91,6 +91,9 @@ def probe(path, version):
         report.update(status='unsupported_layout',error_type=type(exc).__name__)
         return None,report
     report.update(status='read',counts=dict(Counter(row.kind for row in idx.rows.values())),gap_count=len(idx.gaps))
+    if fmt=='.song':
+        report.update(editable_parts=len(idx.song_parts),blocked_parts=len(idx.song_blocked),
+                      replaceable_parts=sum(bool(simple) for _,simple in idx.song_parts.values()))
     project=next((r for r in idx.rows.values() if r.kind=='project'),None)
     if project:
         generator=project.values.get('generator','')

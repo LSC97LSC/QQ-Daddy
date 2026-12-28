@@ -1,5 +1,7 @@
 # 14　Cubase 与 Nuendo · 在已有轨道写 MIDI，定位迁徙差异
 
+如果鼓轨、MIDI 轨或乐器轨读到 Pattern，请先看 [第 16 篇 B](16-REAPER%20渲染与%20Cubase%20Pattern.md)。用 `query` 的 `kind=pattern` 查位置，独立核对普通音符与尚未展开的步进。
+
 这份指南让第一次接手的 Agent 在已有乐器轨或 MIDI 轨上写入、复制或移动片段，保留原工程，并在迁徙结果不一致时查清差异出现在哪一步。适用于 QQ Daddy 1.5.19 完整版和 Lite 的已保存 CPR / NPR。处理磁盘文件，不启动宿主，不需要 MIDI Remote、loopMIDI、桌面访问或实时连接。只收到资料时先等音乐人说明目标。
 
 ## 先选一条路

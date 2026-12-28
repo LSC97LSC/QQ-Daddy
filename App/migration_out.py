@@ -6,7 +6,7 @@ from native_events import need
 from product_edition import current
 
 
-def events(notes,bpm,cc=()):
+def events(notes,bpm,cc=(),bends=()):
     out=[]
     scale=bpm*960/60
     for n in notes:
@@ -14,10 +14,12 @@ def events(notes,bpm,cc=()):
         b=max(a+1,round((n['start']+n['duration'])*scale))
         ch=n.get('channel',1)-1
         out.extend([(a,144+ch,n['pitch'],n['velocity']),(b,128+ch,n['pitch'],0)])
-    if not cc:return sorted(out)
+    for b in bends:
+        out.append((round(b['start']*scale),223+b['channel'],b['value']&127,b['value']>>7))
+    if not cc and not bends:return sorted(out)
     for c in cc:
         out.append((round(c['start']*scale),175+c['channel'],c['controller'],c['value']))
-    return sorted(out,key=lambda x:(x[0],{128:0,176:1,144:2}[x[1]&240]))
+    return sorted(out,key=lambda x:(x[0],{128:0,176:1,224:1,144:2}[x[1]&240]))
 
 def midi(dest,tracks,bpm):
     from parameter_midi import packed
@@ -31,7 +33,7 @@ def midi(dest,tracks,bpm):
             name=t['name'].encode()
             buf=bytearray(b'\0\xff\3'+packed(len(name))+name)
             prev=0
-            for tick,tag,key,v in events(t['notes'],bpm,t.get('cc',())):
+            for tick,tag,key,v in events(t['notes'],bpm,t.get('cc',()),t.get('bends',())):
                 buf+=packed(tick-prev)+bytes([tag,key,v])
                 prev=tick
             f.write(chunk(buf))
@@ -94,10 +96,15 @@ def exchange(dest,tracks,bpm):
         if 'exchange_volume' in t:
             node(channel,'Pan',id='pan'+str(i),unit='normalized',value=str(t['exchange_pan']),min='0',max='1')
             node(channel,'Volume',id='volume'+str(i),unit='linear',value=str(t['exchange_volume']),min='0',max=str(max(2,t['exchange_volume'])))
+        if 'muted' in t:node(channel,'Mute',id='mute'+str(i),value=str(t['muted']).lower())
         clips_parent=node(lanes,'Lanes',track=tid)
+        if t.get('bends') or t.get('automation'):
+            from rpp_transfer import emit as emit_extra
+            emit_extra(clips_parent,t,beat,i)
         clips=node(clips_parent,'Clips',timeUnit='beats')
         if typ=='notes':
             end=max((n['start']+n['duration'] for n in t['notes']),default=0.)
+            if t.get('bends'):end=max(end,max(x['start'] for x in t['bends'])+.001)
             if t.get('cc'):
                 from migration_cc import emit
                 emit(clips_parent,t,beat)
@@ -114,6 +121,7 @@ def exchange(dest,tracks,bpm):
                 c=node(clips,'Clip',name=a['name'],time=beat(a['start']),duration=dur,contentTimeUnit='beats',playStart='0')
                 if 'exchange_volume' in t:
                     c.attrib.update(fadeTimeUnit='seconds',fadeInTime=str(a['fade_in']),fadeOutTime=str(a['fade_out']))
+                if a.get('enabled') is False:c.set('enabled','false')
                 warp=node(c,'Warps',timeUnit='beats',contentTimeUnit='seconds')
                 audio=node(warp,'Audio',duration=str(info.duration),sampleRate=str(info.samplerate),channels=str(info.channels),algorithm='raw')
                 node(audio,'File',path=name,external='false')
@@ -127,12 +135,24 @@ def exchange(dest,tracks,bpm):
         for path,name in media.items():z.write(path,name)
 
 def rpp(dest,tracks,bpm):
-    def q(s):return '"'+s.replace('"',"'")+'"'
+    def q(s):
+        for quote in ('"',chr(39),chr(96)):
+            if quote not in s:return quote+s+quote
+        return '"'+s.replace('"',"'")+'"'
     lines=['<REAPER_PROJECT 0.1 "7.0/x64" 0',f'  TEMPO {bpm} 4 4','  SAMPLERATE 48000 0 0']
     for t in tracks:
         lines.extend(['  <TRACK','    NAME '+q(t['name'])])
+        if 'volume' in t:
+            lines.extend([f"    VOLPAN {t['volume']} {t['pan']} -1 -1 1",f"    MUTESOLO {int(t['muted'])} 0 0"])
+            for lane,tag in [('volume','VOLENV2'),('pan','PANENV2')]:
+                pts=[p for p in t.get('automation',()) if p['lane']==lane]
+                if not pts:continue
+                lines.extend(['    <'+tag,'      ACT 1 -1','      VIS 1 1 1','      ARM 0'])
+                for pt in sorted(pts,key=lambda p:p['seconds']):
+                    lines.append(f"      PT {pt['seconds']} {pt['value']} {pt['shape']}")
+                lines.append('    >')
         if t['type']=='midi':
-            points=events(t['notes'],bpm)
+            points=events(t['notes'],bpm,t.get('cc',()),t.get('bends',()))
             length=(points[-1][0]+1)*60/(bpm*960)
             lines.extend(['    <ITEM','      POSITION 0',f'      LENGTH {length}','      LOOP 0','      NAME '+q(t['name']),
                           '      <SOURCE MIDI','        HASDATA 1 960 QN'])
@@ -144,6 +164,8 @@ def rpp(dest,tracks,bpm):
         for a in t.get('events',[]):
             need(not any(v in a['path'] for v in ('\n','\r','"')),'Unsupported audio filename')
             lines.extend(['    <ITEM','      POSITION '+str(a['start']),'      LENGTH '+str(a['duration']),'      LOOP 0',
+                          f"      FADEIN 1 {a.get('fade_in',0)} 0 1 0 0",f"      FADEOUT 1 {a.get('fade_out',0)} 0 1 0 0",
+                          f"      MUTE {int(not a.get('enabled',True))} 0",f"      VOLPAN {a.get('item_gain',1)} 0 1 -1",
                           '      NAME '+q(a['name']),'      SOFFS '+str(a['offset']),'      <SOURCE WAVE',
                           '        FILE '+q(a['path']),'      >','    >'])
         lines.append('  >')

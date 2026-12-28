@@ -385,6 +385,41 @@ class Arrangement:
             ev['_native_segments'] = segs
         return ev
 
+    def pattern(self, start, end, mode):
+        """Pattern events have named properties, never the fixed MIDI Part geometry."""
+        need(mode == 0, 'Unsupported Pattern timebase')
+        count = self.archive.uint(start, 4, end)
+        need(2 <= count <= 256, 'Invalid Pattern property count')
+        pos = start + 4
+        fields = {}
+        tags = {'Start': 4, 'Length': 4, 'patternNr': 1, 'priority': 1, 'vertical': 1}
+        for _ in range(count):
+            key, pos = self.text(pos, end)
+            tag = self.archive.uint(pos, 2, end)
+            pos += 2
+            need(key not in fields and (key not in tags or tags[key] == tag),
+                 'Ambiguous Pattern property')
+            if tag in (1, 4):
+                need(pos+8 <= end, 'Truncated Pattern property')
+                value, = struct.unpack_from('>q' if tag == 1 else '>d', self.view, pos)
+                need(math.isfinite(value), 'Nonfinite Pattern value')
+                pos += 8
+            elif tag == 8:
+                _, pos = self.text(pos, end)
+                value = None
+            else:
+                raise NativeInventoryError('Unknown Pattern property type')
+            fields[key] = value
+        need(pos == end and 'Start' in fields and 'Length' in fields and fields['Length'] > 0,
+             'Invalid Pattern bounds')
+        a, n = fields['Start'], fields['Length']
+        need(math.isfinite(a+n) and a+n > a, 'Invalid Pattern end')
+        result = dict(start_tick=a, length_ticks=n, end_tick=a+n, steps_decoded=False)
+        for key, alias in [('patternNr','pattern_number_raw'), ('priority','priority'), ('vertical','vertical')]:
+            if key in fields:
+                result[alias] = fields[key]
+        return result
+
     def geometry(self, start, end):
         need(start+26 <= end,'原生事件头部不完整。')
         flags, pos, length, offset = struct.unpack_from('>Hddd',self.view,start)
@@ -459,7 +494,20 @@ def time_factor(mode,period,bpm):
     return period
 
 
-def read_native_events(path, media_paths=None, *, clock=None, only_index=None, preview=False, with_cc=False):
+PATTERN_HELP = '请在工程副本中将 Pattern 事件转换为 MIDI 片段，另存后重新读取。'
+
+
+def pattern_losses(tracks):
+    """Report separately from recovered MIDI notes, even when the output reads back."""
+    rows = [dict(track_id='t'+str(t['_native_index']), track=t['name'], count=len(t['patterns']))
+            for t in tracks if t.get('patterns')]
+    if not rows:
+        return {}
+    return dict(patterns_skipped=sum(t['count'] for t in rows), pattern_tracks=rows,
+                pattern_steps_decoded=False, partial=True, status='partial')
+
+
+def read_native_events(path, media_paths=None, *, clock=None, only_index=None, preview=False, with_cc=False, with_bends=False):
     """Return transferable arrangement tracks and a list of explicit sound/layout limitations."""
     bpm = 60/clock.rows[0][0] if clock else read_project_timing(path)['bpm']
     warnings, tracks, omitted = [], [], []
@@ -476,13 +524,22 @@ def read_native_events(path, media_paths=None, *, clock=None, only_index=None, p
                 return {}
         for idx,(kind,name,base,end,attrs,node_end,ancestors) in enumerate(record.track_rows()):
             if only_index is not None and idx!=only_index:continue
-            if clock and kind in ('MMidiTrackEvent','MInstrumentTrackEvent'):
+            if clock and kind in ('MMidiTrackEvent','MInstrumentTrackEvent','MDrumTrackEvent'):
                 from parameter_native import midi_part
                 _, name, attrs, node_end = record.archive.node(base,end)
                 track = dict(type='midi',name=name,gain=0.,events=[],_native_index=idx)
                 _, origin, _, offset = record.geometry(base,end)
                 need(origin == offset == 0, '尚未支持非零 MIDI 轨道原点：'+name)
+                patterns = []
                 for ei,(ty,s,e,domain,period) in enumerate(record.events(attrs,node_end)):
+                    if ty == 'MPatternEvent':
+                        need(not preview, name+'：离线试听无法还原 Pattern 步进。'+PATTERN_HELP)
+                        try:
+                            info = record.pattern(s,e,domain)
+                        except (NativeInventoryError, UnicodeError, struct.error) as exc:
+                            raise NativeInventoryError(f'{name} / Pattern {ei+1}：{exc}。'+PATTERN_HELP) from exc
+                        patterns.append(dict(id=f't{idx}/e{ei}', **info))
+                        continue
                     need(domain == 0 and ty == 'MMidiPartEvent', '未知 MIDI 片段坐标：'+name)
                     flags, start, length, part_offset = record.geometry(s,e)
                     rows = midi_part(record,f't{idx}/e{ei}',name,s,e,origin)
@@ -501,8 +558,11 @@ def read_native_events(path, media_paths=None, *, clock=None, only_index=None, p
                     if with_cc:
                         controls=[dict(pos=r.tick-start,channel=r.values['channel'],controller=r.values['controller'],
                                        value=r.values['value']) for r in rows if r.kind=='cc' and start<=r.tick<start+length]
-                        if any(r.kind not in ('cc','note') for r in rows):
-                            warnings.append(name+'：本次只迁徙音符和 CC，其他 MIDI 事件未写入。')
+                        if with_bends:
+                            bends=[dict(pos=r.tick-start,channel=r.values['channel'],value=r.values['bend']+8192)
+                                   for r in rows if r.kind=='pitch_bend' and start<=r.tick<start+length]
+                        if any(r.kind not in ('cc','note') and not (with_bends and r.kind=='pitch_bend') for r in rows):
+                            warnings.append(name+'：部分其他 MIDI 事件未写入。')
                     elif any(r.kind != 'note' for r in rows):
                         omitted.append(dict(code='midi_controllers',detail=name+'：此 MIDI 片段的非音符事件未写入 ACE。',bakeable=False))
                     if length:
@@ -511,7 +571,14 @@ def read_native_events(path, media_paths=None, *, clock=None, only_index=None, p
                             start_tick=start, duration_ticks=length, notes=notes,
                             enabled=not bool(flags&2), _source_event_index=[ei]))
                         if with_cc:track['events'][-1]['cc']=controls
-                if kind == 'MInstrumentTrackEvent' and not with_cc:
+                        if with_cc and with_bends:track['events'][-1]['bends']=bends
+                if patterns:
+                    track['patterns'] = patterns
+                    msg = f'{name} (t{idx})：{len(patterns)} 个 Pattern 仅识别位置，未迁徙步进音符。'
+                    if track['events']:
+                        msg += '同轨普通 MIDI 单独迁徙，重叠处请核对原播放顺序。'
+                    omitted.append(dict(code='pattern_steps',detail=msg+PATTERN_HELP,bakeable=False))
+                if kind in ('MInstrumentTrackEvent','MDrumTrackEvent') and track['events'] and not with_cc:
                     omitted.append(dict(code='midi_instrument',detail=name+'：已迁移音符，ACE 中需指定音源。',bakeable=False))
                 tracks.append(track)
                 continue
@@ -565,6 +632,12 @@ def read_native_events(path, media_paths=None, *, clock=None, only_index=None, p
     if any(e.get('_native_segments') for t in tracks for e in t['events']):
         warnings.append('含离线编辑的片段按媒体池的原始文件和 Edits 分段重建为独立音频。')
     if omitted:
+        count = sum(len(t.get('patterns',())) for t in tracks)
+        if count:
+            warnings.insert(0, f'部分迁徙：{count} 个 Pattern 片段未展开。'+PATTERN_HELP)
+            need(any(t['events'] for t in tracks if t['type']!='midi') or
+                 any(e['notes'] or e.get('cc') for t in tracks if t['type']=='midi' for e in t['events']),
+                 f'工程中仅识别出 {count} 个 Pattern 片段，未生成空工程。'+PATTERN_HELP)
         warnings.extend(l['detail'] for l in omitted)
         need(tracks, '工程仅含不支持的轨道：'+'、'.join(l['detail'] for l in omitted))
         tracks[0]['project_losses'] = omitted

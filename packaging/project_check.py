@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 FORMATS={'.cpr':'cpr','.npr':'npr','.mid':'mid','.midi':'mid','.dawproject':'dawproject'}
-ISSUES=set('warp_layout text_encoding midi_layout sampler_layout timebase permission audio_layout channel_layout automation_layout unsupported_layout changed_during_read file_access unrecognized_layout unmapped_controller_points escaped_text'.split())
+ISSUES=set('pattern_steps warp_layout text_encoding midi_layout sampler_layout timebase permission audio_layout channel_layout automation_layout unsupported_layout changed_during_read file_access unrecognized_layout unmapped_controller_points escaped_text'.split())
 
 def find_cli(cli):
     if cli:
@@ -65,6 +65,7 @@ def clean(stats,fmt):
                 layout=choice(stats.get('layout'),'round_trip unconfirmed legacy_midi_lengths not_applicable'),
                 issues={k:count(v) for k,v in stats.get('issues',{}).items() if k in ISSUES},
                 cc_by_controller={str(n):count(cc[str(n)]) for n in range(128) if str(n) in cc} if isinstance(cc,dict) else None)
+    if 'patterns' in stats: result['patterns']=count(stats['patterns'])
     if 'reader_warnings' in stats: result['reader_warnings']=count(stats['reader_warnings'])
     return result
 

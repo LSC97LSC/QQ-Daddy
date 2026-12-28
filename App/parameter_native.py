@@ -370,7 +370,7 @@ def read(path):
         rows=[]
         for row in a.track_rows():
             kind,name,s,e,t,ne,parents=row
-            if kind in ('MInstrumentTrackEvent','MMidiTrackEvent','MPlayRangeTrackEvent'):
+            if kind in ('MInstrumentTrackEvent','MMidiTrackEvent','MDrumTrackEvent','MPlayRangeTrackEvent'):
                 _,name,t,ne=a.archive.node(s,e)
             elif kind=='MChordTrackEvent':
                 cls,base,ne,_=a.archive.obj(s+26,e)
@@ -384,15 +384,16 @@ def read(path):
             idx.add(Row(tid,name,'track',dict(class_name=kind,folders=list(parents))))
             if kind in ('MChordTrackEvent','MPlayRangeTrackEvent'):
                 try:
-                    reader=harmony if kind=='MChordTrackEvent' else arranger
-                    for ev in reader(a,row,tid,name):idx.add(ev)
+                    events=(harmony(a,row,tid,name) if kind=='MChordTrackEvent'
+                            else arranger(a,row,tid,name,idx.gaps))
+                    for ev in events:idx.add(ev)
                 except (ValueError,IndexError,struct.error) as exc:idx.gaps.append(tid+'/harmony '+str(exc))
                 continue
             if t is not None:
                 try:
                     for item in automation(a,row,tid,name):idx.add(item)
                 except (ValueError,IndexError,struct.error) as exc:idx.gaps.append(tid+'/automation '+str(exc))
-            if t is None or kind not in ('MInstrumentTrackEvent','MMidiTrackEvent','MAudioTrackEvent','MMarkerTrackEvent','MVideoTrackEvent'):continue
+            if t is None or kind not in ('MInstrumentTrackEvent','MMidiTrackEvent','MDrumTrackEvent','MAudioTrackEvent','MMarkerTrackEvent','MVideoTrackEvent'):continue
             try:mixer(a,row,idx,tid,name)
             except (ValueError,struct.error) as ex:idx.gaps.append(tid+'/channel '+str(ex))
             _,origin,_,_=a.geometry(s,e)
@@ -406,6 +407,10 @@ def read(path):
                     try:
                         if k=='MMidiPartEvent' and mode==0:
                             for note in midi_part(a,eid,name,b,z,origin):idx.add(note)
+                        elif k=='MPatternEvent':
+                            data = a.pattern(b,z,mode)
+                            idx.add(Row(eid,name,'pattern',data,data['start_tick']))
+                            idx.gaps.append(eid+' Pattern steps not decoded. Convert Pattern to MIDI Part in a copy.')
                         elif k=='MAudioEvent':
                             clip=idx.add(audio(a,b,z,eid,name,mode,period,origin))
                             # A fixed-width position edit must keep sibling event order and the original extent.
@@ -446,6 +451,8 @@ def read(path):
                                     _,pp=a.text(ms,me)
                                     return a.geometry(pp+4,me)[1]
                                 lo=neighbor(j-1,0);hi=neighbor(j+1,a.geometry(s,e)[2]-length)
+                                r.marker_limits=dict(parameter=key,minimum=lo*scale,maximum=hi*scale,
+                                                     track_end=a.geometry(s,e)[2]*scale,scope='apply')
                                 if lo<=pos<=hi:r.setters[key]=scalar(a.offset+p+6,'>d',lo*scale,hi*scale,lambda v,u=scale:v/u)
                                 if k=='MRangeMarkerEvent':
                                     r.setters['length_native']=scalar(a.offset+p+14,'>d',0,a.geometry(s,e)[2]-pos)

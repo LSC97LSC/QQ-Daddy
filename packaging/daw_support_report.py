@@ -12,8 +12,8 @@ from mcp_hosts import catalog
 
 def report():
     matrix = (ROOT/'Manuals/editions/daw-matrix.html').read_text(encoding='utf8')
-    labels = {'cpr':'Cubase','npr':'Nuendo','xml':'轨道存档','acep':'ACE Studio','dawproject':'交换工程',
-              'logicx':'Logic Pro','flp':'FL Studio','rpp':'REAPER','mid':'MIDI','mmp':'LMMS','mmpz':'LMMS 压缩','aaf':'Pro Tools','ptx':'Pro Tools 试用'}
+    labels = {'als':'Live 模板','cpr':'Cubase','npr':'Nuendo','xml':'轨道存档','acep':'ACE Studio','dawproject':'交换工程',
+              'song':'Studio One / Fender Studio Pro','logicx':'Logic Pro','flp':'FL Studio','rpp':'REAPER','mid':'MIDI','mmp':'LMMS','mmpz':'LMMS 压缩','aaf':'Pro Tools','ptx':'Pro Tools 试用'}
     header = ''.join(f'<th>{labels[f]}<br><code>.{f}</code></th>' for f in OUTPUTS)
     rows = []
     for extension, name in INPUTS.items():
@@ -21,6 +21,8 @@ def report():
         for f in OUTPUTS:
             if f not in outputs(extension) or (extension=='.wav' and f in ('mid','mmp','mmpz')):
                 val, kind = '—', 'x'
+            elif f=='mid' and extension=='.rpp' or extension in ('.mid','.midi') and f=='rpp':
+                val, kind = 'MIDI+','m'
             elif f in ('mid','mmp','mmpz'):
                 val, kind = '音符', 'm'
             elif f in ('xml','aaf','ptx') or extension in ('.wav','.aaf','.ptx'):
@@ -66,7 +68,7 @@ code{font-family:Consolas,monospace;font-size:.95em;overflow-wrap:anywhere}butto
 <p>横向查看各列。「可选」取决于实际能读出的音符或音频。「音频」和「音符」只迁徙对应内容。「—」表示无此迁徙路径或源类型没有对应内容。同格式另存请看上表。</p>
 <div class="scroll" tabindex="0"><table class="routes"><thead><tr><th>输入 ↓　输出 →</th>''' + header + '''</tr></thead><tbody>''' + ''.join(rows) + '''</tbody></table></div>
 <p>表格按程序提供的转换方向生成，未逐一在目标宿主试听。没有可用内容时不会生成空工程。Steinberg XML 通用输出仅搬运 WAV，ACE 与 Steinberg 之间另有专用迁徙。WAV 转 MIDI 请用主界面「音频转 MIDI」。</p>
-<p>通用迁徙以第一速度和 4/4 为基准，优先保留绝对时间。插件、路由和复杂自动化通常需重建。PTX 优先读取可识别的固定速度，无法确认时按 120 BPM 定位。Logic 试写限 32 轨、512 个片段、256 MiB 和 44.1 / 48 kHz。ACE 转 DAWproject 支持本地 MP3、FLAC 和 AIFF 解码，保留淡化时长和静态电平。Studio One 导入有忽略淡化的反馈，勾选「将淡化写入音频」可将平滑淡化直接写入各片段，原手柄不再可调。导出可超过 512 MiB，外部归档导入时压缩前后仍各限 512 MiB。</p></section>
+<p><strong>1.5.32 工程迁徙</strong>　RPP 与 CPR、NPR、MIDI、DAWproject 之间可迁徙支持的通道、7 位 CC 和弯音。简单音量与声像自动化限 RPP 与 DAWproject 之间。部分 Logic 工程转 CPR / NPR 可保留编排、变速、拍号与本地音频。反向支持符合条件的阶梯速度和拍号，写入 Logic 时不迁入 CC 或弯音。看转换结果中的跳过项。文件回读后，仍要在目标宿主重开试听。 表中 MIDI+ 表示含受支持的 7 位 CC 和弯音。</p><p>Studio One 与 Fender Studio Pro 实时控制为试验功能。按 Agent ZIP 第 17 篇设置独立 Mackie Control 设备，接收自 QQ Daddy SO To DAW，发送到 QQ Daddy SO From DAW。只控制当前一组 8 个通道，先确认工程、通道名和写自动化状态。仅模拟回执已验证。离线迁徙无需配置端口。</p><p>在已保存的 CPR / NPR 副本上，可查询编排段落、调整符合条件的段落和增删、移动或改名点标记。编排链播放顺序和范围标记不在本次写入范围。Agent ZIP 第 04 篇附离线命令。 本版编排与标记已做文件回读，仍需在宿主重开。</p><p>MIDI、CPR、NPR、RPP、DAWproject、ACEP、WAV 可直接转入原生 SONG。已有 .song 可另存修改音符、轨道静音和简单音频块的位置、长度与淡化时长。符合条件的单速 4/4 工程可同步修改速度。转入 .song 可写音符和简单 WAV，需宿主保存的模板。按顺序匹配音轨，每条音频轨准备一个独立 WAV 占位。交付 Project.song 和 Media 文件夹。转回 CPR / NPR / RPP / DAWproject 可保留工程内匹配的本地 WAV 引用、位置、长度、简单淡化时长与音频轨静音。核对迁徙说明中的跳过项。插件、复杂曲线与路由需重建。文件核验与宿主重开分开记录。</p>\n<p>不支持速度图的通用路径以第一速度和 4/4 为基准，优先保留绝对时间。插件、路由和复杂自动化通常需重建。PTX 优先读取可识别的固定速度，无法确认时按 120 BPM 定位。Logic 试写限 32 轨、512 个片段、256 MiB 和 44.1 / 48 kHz。ACE 转 DAWproject 支持本地 MP3、FLAC 和 AIFF 解码，保留淡化时长和静态电平。Studio One 导入有忽略淡化的反馈，勾选「将淡化写入音频」可将平滑淡化直接写入各片段，原手柄不再可调。导出可超过 512 MiB，外部归档导入时压缩前后仍各限 512 MiB。</p></section>
 <section id="sound-lab"><h2>实时连接和试听</h2>
 <p><strong>只改已保存的工程</strong>　不需要 MIDI 端口、监听插件或打开 DAW。MCP 还提供文件工具，调用它们不会自动改动正在播放的工程。请另存并打开结果核对。</p>
 <p><strong>实时控制</strong>　Cubase 与 Nuendo 需要独立的 MIDI Remote 收发端口，Windows 可用 loopMIDI，macOS 可用 IAC。先核对宿主、工程、通道、参数及回执。自动化读写开关不等于写入曲线。VariAudio、AudioWarp 和插件私有界面不在这条控制路径内。</p>
@@ -77,7 +79,7 @@ code{font-family:Consolas,monospace;font-size:.95em;overflow-wrap:anywhere}butto
 <p><strong>Cubase 总线导出 · 实时 MCP</strong>　Windows Cubase Pro 14.0.41 已在独立测试工程通过 MIDI Remote 完成原生单次导出。适用于已保存工程、唯一 Stereo Out、定位点、48 kHz、24 位交织立体声 WAV。需要可见窗口、已核实的设置和收起的空队列。中文窗口的缩放或布局不同可能无法匹配。Mac 端原生单次导出待实测。启动前先松开 Windows 左右 Alt 或 Mac Option，包括语音输入的快捷键。对确认无任务的队列，Agent 可经同意在独立启动时临时收起。原来收起就不动，原来展开则等测试宿主完全退出再恢复。遇到其他任务、未保存工程或无法确认的设置时停止自动提交。测试工程导出的 264,000 帧与手动版逐样本一致。未保存的混音、复杂路由和其他格式请在 Cubase 内单次导出。</p>
 <p><strong>Cubase 总线导出 · 离线 CLI</strong>　预检已保存 CPR 的工作目录、定位器、立体声总线及最后启用的插件。可解码验收 WAV 和 MP3，支持同范围无损 WAV 对照。不能单凭插件清单确认实时声音。</p>
 <p><strong>离线试听</strong>　可还原支持的原生直线事件包络和单声道 VST3 插入。默认听推子前，可选静态推子后和最多 8 轨的合计。工程声像补偿需另行确认，不含自动化、发送、编组或总线。Windows 合成 CPR 和三个实际效果器已验，Mac 原生、NPR 和宿主缩混对照待验。</p>
-<p>Cubase 12 通过协议模拟，内置脚本仍待双端宿主实测。Cubase、Nuendo 的联机实机记录来自 14 版。1.5.11 的独立测试覆盖 Windows 新旧插件样例。Apple 芯片和 Intel Mac 均完成原生独立测试，覆盖单段超级压缩隐藏快照、插件护士采集窗口、DB-5035 冻结块和 QQ Host 测试通道。用户 DAW 现场、实际机架历史和声卡回送仍待实测。请分别核对具体宿主与插件支持。两版的工程功能相同，只有完整版提供分轨并需配套资源。</p></section>
+<p>用户已用 Windows Cubase 12.0.70 和 1.5.12 内置脚本完成握手，未选中带音色的乐器轨。具体参数读写和 Mac 实机仍待验证。完整联机控制的实机记录来自 Cubase、Nuendo 14。1.5.11 的独立测试覆盖 Windows 新旧插件样例。Apple 芯片和 Intel Mac 均完成原生独立测试，覆盖单段超级压缩隐藏快照、插件护士采集窗口、DB-5035 冻结块和 QQ Host 测试通道。用户 DAW 现场、实际机架历史和声卡回送仍待实测。请分别核对具体宿主与插件支持。两版的工程功能相同，只有完整版提供分轨并需配套资源。</p></section>
 <footer>QQ Daddy　·　''' + VERSION + '''　/　文件回读确认输出内容，目标宿主的打开和播放需单独验证。</footer></main></html>'''
 
 

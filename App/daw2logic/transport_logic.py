@@ -32,7 +32,7 @@ def apply_transport(logicx_dir: Path, transport: Transport, markers: tuple[Marke
     init_num, init_den = transport.numerator, transport.denominator
     if len(meter_pts) > 1 or (
         meter_pts
-        and (meter_pts[0].numerator, meter_pts[0].denominator) != (init_num, init_den)
+        and (meter_pts[0].numerator, meter_pts[0].denominator) != (4, 4)
     ):
         points = meter_pts or ()
         pd.set_meter_map(

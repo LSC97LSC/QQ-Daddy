@@ -20,14 +20,16 @@
 </section>
 {{daw_matrix}}
 <section id="live">
+<p data-zh><strong>Studio One 和 Fender Studio Pro</strong>　用 <code>studio_transport</code> 检查播放与停止，用 <code>studio_channel</code> 处理指定通道。先配置 Mackie Control，在独立工程核对宿主与通道回执。仅做过模拟验证。</p>
+<p data-en><strong>Studio One and Fender Studio Pro</strong>　Use <code>studio_transport</code> for playback and stop, and <code>studio_channel</code> for a specific channel. Configure Mackie Control first and verify the host and channel feedback in a test project. Simulated feedback only.</p>
 <h2 data-zh>实时 MCP 控制</h2><h2 data-en>Live MCP controls</h2>
 <p data-zh>打开目标工程后，可先说“只检查当前宿主，列出轨道，不播放、不改动”。看到宿主名称和实际轨道后，再指定某一轨进行操作。轨道重名时请同时告诉 Agent 轨道序号。</p>
 <p data-en>Open the project and try “Check the host and list tracks without playing or editing.” Verify the host and track list first. Give a track number if a name occurs more than once.</p>
 <h3 data-zh>Cubase 12 如何检查当前乐器</h3><h3 data-en>Checking an instrument in Cubase 12</h3>
 <p data-zh>在「实时 MIDI 连接」复用已有端口并配置本版脚本。在 MIDI Remote 管理器重新加载它。若端口在宿主启动后才建立，请保存并重启 Cubase。选中有音色的乐器轨，把「请把这个喂给agent.zip」交给 Agent，说“只查当前乐器，先别改参数”。</p>
 <p data-en>Reuse your dedicated MIDI ports and configure this version in Live MIDI Connection. Reload the script in MIDI Remote Manager. If the ports were added while Cubase was open, save and restart Cubase. Select an instrument with a loaded sound, share the Agent ZIP and ask it to inspect the instrument without editing.</p>
-<p data-zh>这项试用功能通过 CLI 读取和调整映射槽位，不提供完整 MCP 调音台。标签可能与旋钮不符，空白或 n/a 槽位禁止写入。改动后先核对数值，再按需在 Cubase 保存。编辑已保存的 CPR 不用设置这些端口。当前已做协议模拟，Windows 和 Mac 的 Cubase 12 真机验证待完成。</p>
-<p data-en>This experimental CLI connection reads and adjusts mapped instrument values only. Full mixer control is unavailable. Verify the actual knob before editing. Blank or n/a slots are blocked. Check the value and save in Cubase if required. Saved CPR edits do not need ports. Protocol simulation passed. Native Cubase 12 tests on Windows and Mac are pending.</p>
+<p data-zh>这项试用功能通过 CLI 读取和调整映射槽位，不提供完整 MCP 调音台。标签可能与旋钮不符，空白或 n/a 槽位禁止写入。改动后先核对数值，再按需在 Cubase 保存。编辑已保存的 CPR 不用设置这些端口。用户已用 Windows Cubase 12.0.70 和 1.5.12 内置脚本完成握手，未选中带音色的乐器轨。具体参数读写和 Mac 实机仍待验证。</p>
+<p data-en>This experimental CLI connection reads and adjusts mapped instrument values only. Full mixer control is unavailable. Verify the actual knob before editing. Blank or n/a slots are blocked. Check the value and save in Cubase if required. Saved CPR edits do not need ports. A user confirmed the bundled 1.5.12 handshake on Windows with Cubase 12.0.70. There was no selected instrument. Actual parameter edits and macOS remain unverified.</p>
 <p data-zh>在 Cubase 或 Nuendo 14 中，你可以让 Agent 调整已加载的音源或效果器。例如，调整 Kontakt（康泰克）中某个音源的某个参数。具体能调哪些参数，取决于音源向宿主开放了哪些控制项。让 Agent 先读取原值，修改后再读一次，确认改动生效。插件私有面板、VariAudio、AudioWarp 暂无已验证的实时控制。14 无法在空槽任意加载新插件。15.0.20 起只有宿主报告支持插件管理时才可试验空槽加载，15 和 16 均待真机验收。</p>
 <p data-en>In Cubase or Nuendo 14, ask the agent to adjust a control on a loaded instrument or effect. For example, you can change a parameter of a Kontakt instrument if it exposes that control to the host. Read its value before and after the change. Private controls, VariAudio and AudioWarp have no verified live support. Version 14 cannot freely load new plug-ins into empty slots. From 15.0.20, slot loading is experimental and requires host-reported plug-in management. Versions 15 and 16 await hardware tests.</p>
 <aside class="guide-tip"><b data-zh>接上宿主</b><b data-en>Connecting a host</b>
@@ -37,6 +39,8 @@
 <p data-en>After a timeout, read the selected track and parameter again before doing anything else. Confirm the target after switching projects. Enable automation write only when you intend to record changes.</p></aside>
 </section>
 <section id="files">
+<p data-zh><strong>REAPER 主输出</strong>　在本机安装 REAPER 后，用 <code>reaper_render</code> 先检查已保存的 RPP，再用独立实例渲染到新文件。只处理可信工程和插件，核对时长、输出格式与实际声音。</p>
+<p data-en><strong>REAPER master output</strong>　With REAPER installed locally, run <code>reaper_render</code> to check a saved RPP before rendering a new file through a separate instance. Use trusted projects and plugins only. Verify the duration, format and sound.</p>
 <h2 data-zh>离线编辑与输出格式</h2><h2 data-en>Offline edits and output formats</h2>
 <p data-zh>工程迁徙后，表情、踏板等 MIDI 控制数据（CC）丢了一部分，或同一轨被切成了几段，怎么办？把要保留的工程、控制数据完整的参考工程和需要处理的轨道告诉 Agent。1.5.19 起，两版都能离线比对已保存的 CPR / NPR，在音符能一一对应、片段独立且无重叠时，只补缺少的点。已有点、音源和轨道输出保持原样，结果另存。遇到数值冲突或疑似挪动过的点会先停下。没有可靠参考时不能还原原曲线。详见 Agent 包第 14 篇第 5、6 节。 DAWproject 直转新工程时，普通 MIDI 轨按事件设置输出通道，混合通道使用“任何”。已有工程若固定了输出通道，请另行核对播放和导出。</p>
 <p data-en>Missing expression or pedal changes after import? Give your agent the saved CPR/NPR to keep, a separate reference with intact MIDI controllers (CC), and the tracks to repair. Since 1.5.19 both editions can recover just the missing points offline, even across split or joined parts, if notes match uniquely and parts are independent and non-overlapping. The agent saves a new copy, keeping existing CC, instruments and output routing. Conflicts or suspected moved points stop the operation. A trusted reference is required. See guide 14, sections 5 and 6 in the Agent ZIP. New plain MIDI tracks converted from DAWproject use the event channel or Any for mixed channels. Check fixed outputs on existing tracks during playback and export.</p>
@@ -139,6 +143,7 @@
 <tr><td><span data-zh>已保存的 Cubase / Nuendo 工程 · 检查和改名</span><span data-en>Saved Cubase / Nuendo files · inspect and rename</span></td><td><code>project_diagnose</code> <code>project_track_tree</code> <code>project_rename_tracks</code></td></tr>
 <tr><td><span data-zh>离线读取和编辑 MIDI 片段</span><span data-en>Read and edit saved MIDI parts</span></td><td><code>project_midi_parts</code> <code>project_edit_midi_parts</code></td></tr>
 <tr><td><span data-zh>离线写入和补回控制器</span><span data-en>Add and restore controllers in a project copy</span></td><td><code>project_add_cc</code> <code>project_restore_midi_cc</code></td></tr>
+<tr><td><span data-zh>原生 SONG 离线改音与迁徙</span><span data-en>Native SONG note edits and transfer</span></td><td><code>project_query</code> · <code>project_apply_copy</code> · <code>transfer_project</code> (song_template)</td></tr>
 <tr><td><span data-zh>新建 FL Studio 工程</span><span data-en>Create an FL Studio song</span></td><td><code>fl_create</code></td></tr>
 <tr><td><span data-zh>Logic 工程</span><span data-en>Logic projects</span></td><td><code>logic_create</code> <code>logic_import</code> <code>logic_edit_notes</code></td></tr>
 <tr><td><span data-zh>离线分析与写入速度图</span><span data-en>Offline tempo analysis and mapping</span></td><td><code>project_analyze_tempo</code> <code>project_set_tempo_map</code></td></tr>

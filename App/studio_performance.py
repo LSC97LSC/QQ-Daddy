@@ -5,7 +5,7 @@ import struct
 NUMERIC = {b'i':'>b', b'U':'>B', b'I':'>h', b'l':'>i', b'L':'>q', b'd':'>f', b'D':'>d'}
 
 
-def decode(data):
+def decode(data, spans=None):
     view = memoryview(data)
     pos = 0
     tokens = 0
@@ -36,7 +36,14 @@ def decode(data):
             raise ValueError('Invalid musicx string length')
         return bytes(take(n)).decode('utf8')
 
-    def parse(tag,level):
+    def parse(tag, level, path=()):
+        start=pos-1
+        value=read(tag,level,path)
+        if spans is not None and path[:1]==('events',) and len(path)<=3:
+            spans[path]=(start,pos)
+        return value
+
+    def read(tag,level,path):
         nonlocal tokens
         tokens += 1
         if level>60 or tokens>1500000:
@@ -55,12 +62,12 @@ def decode(data):
                 key=string(typ)
                 if key in result:
                     raise ValueError('Duplicate performance attribute')
-                result[key]=parse(byte(),level+1)
+                result[key]=parse(byte(),level+1,path+(key,))
             return result
         if tag == b'[':
             items=[]
             while (typ:=byte()) != b']':
-                items.append(parse(typ,level+1))
+                items.append(parse(typ,level+1,path+(len(items),)))
             return items
         raise ValueError('Unknown musicx encoding')
     result=parse(byte(),0)

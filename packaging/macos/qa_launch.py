@@ -23,7 +23,7 @@ def compile_shells():
     flags=['xcrun','swiftc','-swift-version','5','-target',arch+'-apple-macosx'+TARGET]
     run(*flags,'-O',swift,'-o',setup)
     assert out(['lipo','-archs',setup])==arch
-    ver='1.5.19'
+    ver='1.5.32'
     for role in ('full','lite','resources'):
         data=dict(CFBundleExecutable='Setup',CFBundlePackageType='APPL',CFBundleIdentifier='com.qingaudio.macqatest',CFBundleShortVersionString=ver,CFBundleVersion=ver,QQInstallerRole=role,LSMinimumSystemVersion=TARGET)
         (mac.parent/'Info.plist').write_bytes(plistlib.dumps(data))

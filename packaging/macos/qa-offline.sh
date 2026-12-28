@@ -41,5 +41,18 @@ export HOME="$work/home" QQ_DADDY_SETTINGS_DIR="$work/settings"
 "$py" -B packaging/check_cc_rescue.py --output "$work" --lite
 "$py" -B packaging/check_cc_merge.py --output "$work"
 "$py" -B packaging/check_cc_merge.py --output "$work" --lite
+"$py" -B packaging/check_studio_song.py --output "$work"
+"$py" -B packaging/check_studio_song.py --output "$work" --lite
+"$py" -B packaging/check_arranger_markers.py --output "$work"
+"$py" -B packaging/check_arranger_markers.py --output "$work" --lite
+"$py" -B packaging/check_reaper_patterns.py --output "$work"
+"$py" -B packaging/check_reaper_patterns.py --output "$work" --lite
+"$py" -B packaging/check_reaper_edit.py --output "$work"
+"$py" -B packaging/check_reaper_edit.py --output "$work" --lite
+"$py" -B packaging/check_cross_daw.py --output "$work"
+"$py" -B packaging/check_cross_daw.py --output "$work" --lite
 "$py" -B packaging/qa_mac_rescue.py "$work"
+for edition in full lite; do
+  "$py" -B packaging/live_arrangement_check.py --cli "$work/$edition.app/Contents/MacOS/QQ Daddy CLI" --out "$work"
+done
 echo "SMOKE $QQ_MAC_MODE $arch PASS"

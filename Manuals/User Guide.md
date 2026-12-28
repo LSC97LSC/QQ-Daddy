@@ -1,4 +1,13 @@
-# QQ Daddy 1.5.19 User Guide
+# QQ Daddy 1.5.32 User Guide
+
+Edit track names, level, pan, notes, locators and audio clips in a saved Live Arrangement. Relink media and preview up to 30 seconds on one audio track. Export to ALS requires a fixed-tempo 4/4 template saved by Live with one unlooped clip per track and Warp off for audio. Include Samples. Preview applies clip gain and linear fades before devices, sends and mixing. Warp uses resampling. Session and Groove are excluded. File checks only. Reopen in Live to verify.
+
+
+**REAPER project editing**　Create or edit a saved RPP copy. Supports tracks, items, volume, pan, mute, solo, fades, basic envelopes, independent embedded MIDI notes, CC curves and pitch bends. The separate reaper.fx command uses local REAPER to add and reload scanned VST instruments and effects or adjust exposed parameters. Shared sources, multiple takes and complex automation have limits. See Agent guide 16.
+
+**REAPER master render**　Give your Agent a saved .rpp, a time range and a new WAV name. An installed copy of REAPER renders a temporary project in a separate process. QQ Daddy checks the 24-bit stereo file and its frame count. Extend the range for effect tails. Save before rendering and verify instrument and effect playback separately.
+
+**Cubase / Nuendo Pattern events**　QQ Daddy can list placements and lengths. It cannot expand Pattern steps to notes. Check the partial transfer report for affected tracks. To keep those notes, convert events to MIDI parts in a separate Cubase project copy, save and transfer again.
 
 Missing expression or pedal changes after import? Give your agent the saved CPR/NPR to keep, a separate reference with intact MIDI controllers (CC), and the tracks to repair. Since 1.5.19 both editions can recover just the missing points offline, even across split or joined parts, if notes match uniquely and parts are independent and non-overlapping. The agent saves a new copy, keeping existing CC, instruments and output routing. Conflicts or suspected moved points stop the operation. A trusted reference is required. See guide 14, sections 5 and 6 in the Agent ZIP. New plain MIDI tracks converted from DAWproject use the event channel or Any for mixed channels. Check fixed outputs on existing tracks during playback and export.
 
@@ -89,6 +98,22 @@ Open **QQ Daddy** from the desktop and choose **Project transfer**. The project 
 | `.cpr`, `.npr` or a selected-track `.xml` archive | ACE Studio project `.acep` |
 
 CPR and NPR open directly in their DAW. In Cubase or Nuendo, choose **File → Import → Track Archive** to add XML tracks to an existing project using its color palette. Projects reference the original media. The conversion report covers markers, fades, plug-ins, routing and automation for that project.
+
+### Cross-DAW transfers and control
+
+RPP transfers to and from CPR, NPR, MIDI and DAWproject can carry supported channel data, 7-bit CC and pitch bends. Simple volume and pan automation transfers between RPP and DAWproject only. Eligible Logic projects can send arrangement, tempo, meters and local audio to CPR or NPR. The reverse path can preserve supported stepped tempos and meters but omits CC and bends. Review skipped items, reopen and audition in the target host.
+
+Live control of Studio One and Fender Studio Pro is experimental. Follow chapter 17 in the Agent ZIP. Use a dedicated Mackie Control device receiving from QQ Daddy SO To DAW and sending to QQ Daddy SO From DAW. Check the project, active bank of eight, names and automation write state first. Only simulated feedback has been tested. File conversion needs no ports.
+
+### Studio One and Fender Studio Pro native songs
+
+For MIDI, CPR, NPR, RPP, DAWproject, ACEP or WAV, choose **Studio One / Fender Studio Pro (.song) · MIDI + WAV** and select a clean, host-saved .song template on conversion. Match one instrument track per source track with notes, in order. Use one independent MusicPart starting at beat zero on each track. Verify Project.song in the host. Templates can be reused.
+
+Edit notes, track mutes, simple clip positions, lengths and fade durations in a new .song copy. Supported constant-tempo 4/4 songs can change tempo. For notes and simple WAV imports use a host-saved .song template with a single independent WAV placeholder per audio track, in order. Deliver Project.song with Media. Exports to CPR, NPR, RPP or DAWproject can retain matching local WAV references inside the project folder, timing, simple fade lengths and audio track mutes. Check skipped items. Rebuild plug-ins, complex curves and routing separately. See chapter 15 of the Agent ZIP for template preparation. Check the saved file, then reopen in the DAW.
+
+On a saved CPR or NPR copy, inspect arranger sections, edit supported sections, and add, remove, move or rename point markers. Playback order and range marker writing are excluded. See chapter 04 of the Agent ZIP.
+
+### Audio from ACE
 
 For **Studio One** or **Fender Studio Pro**, choose **Steinberg track archive (.xml)** in QQ Daddy.
 

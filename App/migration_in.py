@@ -13,7 +13,7 @@ INPUTS={
     '.song':'Studio One / Fender Studio Pro', '.bwproject':'Bitwig Studio', '.als':'Ableton Live',
     '.flp':'FL Studio', '.rpp':'REAPER', '.mmp':'LMMS', '.mmpz':'LMMS', '.ardour':'Ardour',
     '.wav':'WAV', '.aaf':'Pro Tools / AAF', '.ptx':'Pro Tools 12'}
-OUTPUTS=('npr','cpr','xml','acep','dawproject','logicx','flp','rpp','mid','mmp','mmpz','aaf','ptx')
+OUTPUTS=('npr','cpr','xml','acep','dawproject','logicx','flp','rpp','mid','mmp','mmpz','aaf','ptx','song','als')
 PTX_AUDIO_INPUTS={'.acep','.wav','.cpr','.npr','.xml','.dawproject','.rpp','.als','.flp','.ardour','.mmp','.mmpz','.aaf'}
 
 def fmt(p):
@@ -21,6 +21,10 @@ def fmt(p):
 
 def outputs(suffix):
     allowed=OUTPUTS if suffix in PTX_AUDIO_INPUTS else tuple(x for x in OUTPUTS if x!='ptx')
+    if suffix not in ('.mid','.midi','.cpr','.npr','.rpp','.dawproject','.wav','.acep'):
+        allowed=tuple(x for x in allowed if x!='song')
+    if suffix not in ('.mid','.midi','.wav','.acep','.rpp','.dawproject','.song','.cpr','.npr'):
+        allowed=tuple(x for x in allowed if x!='als')
     if suffix in ('.ptx','.aaf'):return tuple(x for x in allowed if x not in ('mid','mmp','mmpz','aaf'))
     if suffix not in ('.acep','.wav'):
         return tuple(f for f in allowed if f not in ('aaf','mid' if suffix=='.midi' else suffix[1:])) if suffix in INPUTS else ()
@@ -58,6 +62,7 @@ class Session:
         self.warnings=[]
         self.size=0
         self.with_cc=False
+        self.rich=False
         self.skipped_cc=0
         self.media={}
     def warn(self,msg):
@@ -107,6 +112,7 @@ class Session:
             return
         if duration-length>.0001:self.warn('超出素材尾端的音频已裁短。')
         self.track(key,name,'audio')['events'].append(dict(name=label(title or path.stem),path=str(path),start=start,offset=off,duration=length))
+        return self.track(key,name,'audio')['events'][-1]
     def timing(self,points,ppq):
         pairs=list(points)
         self.bpm,fn=clock(pairs,ppq)
@@ -115,8 +121,9 @@ class Session:
     def read(self):
         p=self.path
         ext=fmt(p)
-        cc_formats=('mid','dawproject','cpr','npr')
+        cc_formats=('mid','dawproject','cpr','npr','rpp')
         self.with_cc=ext in cc_formats and (getattr(self,'target',None) in cc_formats or self.with_cc or getattr(self,'inspect_only',False))
+        self.rich=self.rich or (self.with_cc and ('rpp' in (ext,getattr(self,'target',None)) or getattr(self,'target',None)=='song'))
         need(p.suffix.lower() in INPUTS,'未支持的源文件格式。')
         if ext in ('cpr','npr','xml'):self.steinberg()
         elif ext=='ptx':
@@ -131,6 +138,10 @@ class Session:
         elif ext=='logicx':self.logic()
         elif ext=='dawproject':self.exchange()
         elif ext in ('song','bwproject'):self.sessions()
+        elif ext=='als':
+            from live_transfer import read_session
+            read_session(self)
+            if getattr(self,'inspect_only',False):return self
         elif ext=='wav':self.audio('a',p.stem,p,0,0,__import__('soundfile').info(str(p)).duration)
         else:self.other(ext)
         need(self.rows,'未找到可迁徙的有效 MIDI 音符或本机 WAV 片段。请检查源文件和媒体，或导出含媒体的 DAWproject。')
@@ -152,18 +163,27 @@ class Session:
         else:
             from ace_conductor import Conductor
             from native_inventory import read_project_timing
-            from native_events import read_native_events,materialize_native_media
+            from native_events import read_native_events,materialize_native_media,pattern_losses
             meta=read_project_timing(self.path,include_map=True)
             self.bpm=meta['bpm']
             c=Conductor(meta)
-            if len(c.rows)>1:self.warn('已按源工程速度图换算绝对时间，目标使用首段拍速。')
-            tracks,warnings=read_native_events(self.path,clock=c,with_cc=self.with_cc)
+            if getattr(self,'target',None)=='logicx' and all(x=='step' or c.rows[j][0]==c.rows[j+1][0] for j,x in enumerate(c.kinds)) and all(20<=round(60/x[0],4)<=300 for x in c.rows):
+                self.logic_clock=(c,meta['meter_rows'])
+                self.bpm=round(60/c.rows[0][0],4)
+            elif len(c.rows)>1:self.warn('已按源工程速度图换算绝对时间，目标使用首段拍速。')
+            tracks,warnings=read_native_events(self.path,clock=c,with_cc=self.with_cc,with_bends=self.rich)
+            if self.rich:
+                from native_mixer import read_native_mixer
+                channels,issues,_=read_native_mixer(self.path,static_only=True)
+                mix={x['_native_index']:x for x in channels}
+                if issues:self.warn('仅迁移已确认的静态混音值。原生通道的自动化、路由与插件需人工核对。')
+            self.pattern_losses=pattern_losses(tracks)
             for msg in warnings:self.warn(msg)
             if any(e.get('_native_segments') for t in tracks for e in t['events']):
                 materialize_native_media(tracks,self.work/'Edits')
         for i,t in enumerate(tracks):
             for e in t['events']:
-                if not e.get('enabled',True):
+                if not e.get('enabled',True) and not (self.rich and t['type']=='audio'):
                     self.warn('已跳过禁用片段。')
                     continue
                 if t['type']=='midi':
@@ -172,8 +192,17 @@ class Session:
                         self.note(i,t['name'],c.time(a),c.time(a+n['dur'])-c.time(a),n['pitch'],n['velocity'],n.get('channel',1))
                     for x in e.get('cc',()):
                         self.control(i,t['name'],c.time(e['start_tick']+x['pos']),x['controller'],x['value'],x['channel'])
+                    for x in e.get('bends',()):
+                        from rpp_transfer import bend
+                        bend(self,i,t['name'],c.time(e['start_tick']+x['pos']),x['channel'],x['value'])
                 elif t['type']=='audio':
-                    self.audio(i,t['name'],e['path'],e['start'],e['offset'],e['duration'],e.get('name'))
+                    clip=self.audio(i,t['name'],e['path'],e['start'],e['offset'],e['duration'],e.get('name'))
+                    if self.rich and clip:
+                        from rpp_transfer import mixer
+                        m=mix.get(t['_native_index'],{})
+                        mixer(self.track(i,t['name'],'audio'),10**(m.get('gain',0)/20),m.get('pan',0)/10,m.get('mute'))
+                        clip.update(fade_in=e['fade_in']['length'],fade_out=e['fade_out']['length'],
+                                    item_gain=10**(e['gain']/20),enabled=e.get('enabled',True))
                 else:self.warn('通用迁徙未写入视频、标记或其他特殊轨。')
     def ace(self):
         from ace_file import load_project
@@ -196,7 +225,11 @@ class Session:
                 offset=num(clip.get('clipPos',0))
                 length=num(clip['clipDur'] if 'clipDur' in clip else clip['dur'])
                 if t['type']=='audio' and clip.get('timeUnit')=='sec':
-                    self.audio(i,name,clip['path'],pos+offset,offset,length,clip.get('name'))
+                    event=self.audio(i,name,clip['path'],pos+offset,offset,length,clip.get('name'))
+                    if event and getattr(self,'target',None)=='song':
+                        for f,k in [('fadeIn','fade_in'),('fadeOut','fade_out')]:
+                            v=clip.get(f,0)
+                            if isinstance(v,(int,float)):event[k]=max(0,v)
                 elif clip.get('notes') and clip.get('timeUnit','tick')=='tick':
                     for n in clip['notes']:
                         a=max(offset,num(n['pos']))
@@ -209,6 +242,9 @@ class Session:
         points=[(r.tick,r.values['bpm']) for r in idx.rows.values() if r.kind=='tempo']
         sec=self.timing(points,idx.ppq) if key is None else clock(points,idx.ppq)[1]
         for r in idx.rows.values():
+            if self.rich and r.kind=='pitch_bend':
+                from rpp_transfer import bend
+                bend(self,(key,r.id.split('/')[0]),name or r.track,base+r.second,r.values['channel'],r.values['bend']+8192)
             if self.with_cc and r.kind=='cc':
                 v=r.values
                 self.control((key,r.id.split('/')[0]),name or r.track,base+r.second,v['controller'],v['value'],v['channel'])
@@ -221,13 +257,39 @@ class Session:
     def logic(self):
         import logic_project as logic
         sess=logic.Session(logic.main_data(self.path))
-        sec=self.timing(((r['values']['start_tick'],r['values']['bpm']) for r in sess.rows.values() if r['kind']=='tempo'),logic.PPQ)
+        tempi=sess.pd.get_tempo_map() if sess.known else []
+        meters=sess.pd.get_meter_map() if sess.known else []
+        keep=(getattr(self,'target',None) in ('cpr','npr') and tempi and meters and tempi[0][0]==meters[0][0]==0
+              and all(t%2==0 for t,_,_ in meters) and all(20<=v<=360 for _,v in tempi))
+        if keep:
+            self.bpm,sec=clock(tempi,logic.PPQ)
+            self.from_logic=([(t/2,v) for t,v in tempi],[(t//2,n,d) for t,n,d in meters])
+        else:
+            sec=self.timing(((r['values']['start_tick'],r['values']['bpm']) for r in sess.rows.values() if r['kind']=='tempo'),logic.PPQ)
         for r in sess.rows.values():
             if r['kind']=='note':
                 v=r['values']
                 a=v['start_tick']
                 self.note(r['track_id'],r['track'],sec(a),sec(a+v['duration_ticks'])-sec(a),v['pitch'],v['velocity'])
-            elif r['kind']=='audio_region':self.warn('Logic 音频区只读到位置，未导出媒体。')
+                if keep:
+                    t=self.track(r['track_id'],r['track'],'midi')
+                    region=sess.rows[r['region_id']]['values']
+                    parts=t.setdefault('by_id',{})
+                    part=parts.setdefault(r['region_id'],dict(name=region['name'],start=region['start_tick']/2,
+                                                              span=region['duration_ticks']/2,events=[]))
+                    start=a/2-part['start']
+                    dur=v['duration_ticks']/2
+                    need(start>=0,'Ambiguous Logic note offset')
+                    part['span']=max(part['span'],start+dur)
+                    part['events'].append((start,'note',0,v['pitch'],v['velocity'],dur))
+        if keep:
+            for t in self.rows.values():
+                t['parts']=sorted(t.pop('by_id').values(),key=lambda v:v['start'])
+        if any(r['kind']=='audio_region' for r in sess.rows.values()):
+            if sess.known:
+                from logic_arrangement import read_audio
+                read_audio(self,sess,sec)
+            else:self.warn('Logic 音频区只读到位置，未导出媒体。')
         for msg in sess.warnings:self.warn(msg)
     def exchange(self):
         import logic_import as li
@@ -256,7 +318,17 @@ class Session:
                 begin,end=li.content_range_seconds(c)
                 dur=sec(c.start+c.duration)-sec(c.start)
                 if abs(end-begin-dur)>.001:self.warn('伸缩音频按原速截取，未重建 Warp。')
-                self.audio(i,t.name,project.extract_dir/li.member(c.path),sec(c.start),begin,min(dur,end-begin),c.name)
+                clip=self.audio(i,t.name,project.extract_dir/li.member(c.path),sec(c.start),begin,min(dur,end-begin),c.name)
+                if self.rich and clip:
+                    def fade(v,tail):
+                        if not v:return 0.
+                        if c.fade_time_unit=='seconds':return v
+                        e=c.start+c.duration
+                        return sec(e)-sec(e-v) if tail else sec(c.start+v)-sec(c.start)
+                    clip.update(fade_in=fade(c.fade_in,False),fade_out=fade(c.fade_out,True))
+        if self.rich:
+            from rpp_transfer import exchange
+            exchange(self,project,sec)
     def sessions(self):
         from native_session_read import inspect
         idx,_=inspect(self.path)
@@ -264,7 +336,8 @@ class Session:
         tempos=[r.values['bpm'] for r in idx.rows.values() if r.kind=='tempo' and 'bpm' in r.values]
         if tempos:self.bpm=num(tempos[0])
         else:self.warn('没有可识别的初始速度，使用 120 BPM。')
-        self.warn('原生试读只迁徙可定位的编排音符，使用首段速度，不展开循环、场景或设备。')
+        if bw:self.warn('原生试读只迁徙可定位的编排音符，使用首段速度，不展开循环、场景或设备。')
+        else:self.warn('SONG 读取可定位的音符，使用首段速度，不重建乐器轨静音、循环、场景或设备。')
         for r in idx.rows.values():
             if r.kind!='note':continue
             key=r.id.split('/row' if bw else '/note')[0]
@@ -289,6 +362,10 @@ class Session:
             b=min(num(span) if span else 1e9,num(start)+num(length))
             if b>a:self.note(key.split('/clip')[0],r.track,(num(pos)+a)*60/self.bpm,(b-a)*60/self.bpm,
                              int(n['pitch'])+int(float(c.get('transpose',0))),velocity(n.get('velocity')))
+        if not bw and idx.song_layout.audio:
+            from studio_media import transfer_audio
+            transfer_audio(self,idx)
+
     def other(self,ext):
         from portable_projects import read_document
         with self.path.open('rb') as f:data=read_document(f,self.path.suffix.lower())
@@ -317,30 +394,6 @@ class Session:
                 for c in t.findall('sampletco')+t.findall('sampleclip'):
                     if c.get('src'):self.audio(i,t.get('name'),c.get('src'),num(c.get('pos',0))*scale,0,num(c.get('len',0))*scale)
             self.warn('LMMS 解析歌曲编排，未展开节拍编辑器和自动化。')
-        elif ext=='als':
-            def val(e,k,d):
-                x=e.find(k)
-                return x.get('Value',d) if x is not None else d
-            self.bpm=num(val(root,'.//Mixer/Tempo/Manual',120))
-            scale=60/self.bpm
-            self.warn('Ableton Live 读取编排视图中每个片段的第一遍内容，未展开循环、Session 场景与 Groove。')
-            for i,t in enumerate(root.findall('./LiveSet/Tracks/*')):
-                name=val(t,'Name/EffectiveName',val(t,'Name/UserName','Live'))
-                for c in t.findall('.//ArrangerAutomation/Events/MidiClip')+t.findall('.//ArrangerAutomation/Events/AudioClip'):
-                    if val(c,'Disabled','false')=='true':continue
-                    pos=num(val(c,'CurrentStart',c.get('Time',0)))
-                    dur=num(val(c,'CurrentEnd',pos+4))-pos
-                    off=num(val(c,'Loop/LoopStart',0))+num(val(c,'Loop/StartRelative',0))
-                    for key in c.findall('.//KeyTrack'):
-                        pitch=int(val(key,'MidiKey',60))
-                        for n in key.findall('Notes/MidiNoteEvent'):
-                            if n.get('IsEnabled')=='false':continue
-                            a=num(n.get('Time',0))-off
-                            b=min(dur,a+num(n.get('Duration',0)))
-                            if b>max(0,a):self.note(i,name,(pos+max(0,a))*scale,(b-max(0,a))*scale,pitch,num(n.get('Velocity',96)))
-                    if c.tag=='AudioClip':
-                        path=val(c,'.//FileRef/Path','') or val(c,'.//FileRef/RelativePath','')
-                        if path:self.audio(i,name,path,pos*scale,max(0,off)*scale,dur*scale)
         elif ext=='ardour':
             rate=num(root.get('sample-rate',48000))
             tm=root.find('.//Tempo')
@@ -369,7 +422,7 @@ class Session:
                 k=line[1:].split()[0]
                 stack.append(k)
                 if k=='TRACK':i+=1;name='Track '+str(i)
-                if k=='ITEM':pos=0.;off=0.;dur=0.;taken=False
+                if k=='ITEM':pos=0.;off=0.;dur=0.;taken=False;opts={};title=None;rate=1.
                 if k=='SOURCE':ticks=0;ppq=960;active=defaultdict(list)
                 continue
             if line=='>':
@@ -381,16 +434,24 @@ class Session:
             k,v=part
             fields=v.split()
             if stack[-1]=='REAPER_PROJECT' and k=='TEMPO':self.bpm=num(fields[0])
-            if stack[-1]=='TRACK' and k=='NAME':name=v.strip('"'+chr(39)+chr(96))
+            if stack[-1]=='TRACK' and k=='NAME':name=v[1:-1] if v[0] in ('"',chr(39),chr(96)) and v.endswith(v[0]) else v
             if stack[-1]=='ITEM':
                 if k=='POSITION':pos=num(fields[0])
                 if k=='LENGTH':dur=num(fields[0])
                 if k=='SOFFS':off=num(fields[0])
                 if k=='TAKE':taken=True
+                if k=='NAME':title=v[1:-1] if v[0] in ('"',chr(39),chr(96)) and v.endswith(v[0]) else v
+                if k=='PLAYRATE':rate=num(fields[0])
+                if k=='MUTE':opts['enabled']=not int(fields[0])
+                if k=='VOLPAN':opts['item_gain']=abs(num(fields[0]))
+                if k in ('FADEIN','FADEOUT') and len(fields)>1:opts['fade_in' if k=='FADEIN' else 'fade_out']=max(0,num(fields[1]))
             if stack[-2:]==['ITEM','SOURCE'] and not taken:
                 if k=='FILE':
                     match=re.match(r"""^["'](.*?)["']""",v)
-                    self.audio(i,name,match[1] if match else v.strip('"'),pos,off,dur)
+                    clip=self.audio(i,name,match[1] if match else v.strip('"'+chr(96)),pos,off,dur,title)
+                    if self.rich and clip:
+                        clip.update(dict(fade_in=0.,fade_out=0.,item_gain=1.,enabled=True)|opts)
+                        if rate!=1:self.warn('非原速 Take 按原速截取。')
                 if k=='HASDATA' and len(fields)>1:ppq=int(fields[1])
                 if k in ('E','e','Em','em') and fields:
                     ticks+=int(fields[0])
@@ -398,9 +459,19 @@ class Session:
                     tag,pitch,vel=(int(x,16) for x in fields[1:4])
                     key=(tag&15,pitch)
                     at=ticks*60/ppq/self.bpm-off
+                    if self.rich:
+                        if k.endswith('m') or not opts.get('enabled',True):continue
+                        if 0<=at<dur:
+                            if tag>>4==11 and pitch<120:self.control(i,name,pos+at,pitch,vel,key[0]+1)
+                            if tag>>4==14:
+                                from rpp_transfer import bend
+                                bend(self,i,name,pos+at,key[0]+1,pitch+(vel<<7))
                     if tag>>4==9 and vel:active[key].append((at,vel))
                     if (tag>>4==8 or tag>>4==9 and not vel) and active[key]:
                         a,v0=active[key].pop(0)
                         b=min(at,dur)
-                        if b>max(0,a):self.note(i,name,pos+max(0,a),b-max(0,a),pitch,v0)
+                        if b>max(0,a):self.note(i,name,pos+max(0,a),b-max(0,a),pitch,v0,key[0]+1)
         need(not stack,'Truncated REAPER project')
+        if self.rich:
+            from rpp_transfer import rpp_metadata
+            rpp_metadata(self,data)

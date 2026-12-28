@@ -18,7 +18,7 @@ def digest(p):
 
 
 def counts(rows):
-    return dict(midi_cc=sum(len(t.get('cc',())) for t in rows),midi_notes=sum(len(t.get('notes',())) for t in rows),
+    return dict(midi_bends=sum(len(t.get('bends',())) for t in rows),midi_cc=sum(len(t.get('cc',())) for t in rows),midi_notes=sum(len(t.get('notes',())) for t in rows),
                 midi_tracks=sum(t['type']=='midi' for t in rows),
                 audio_tracks=sum(t['type']=='audio' for t in rows),
                 audio_events=sum(len(t.get('events',())) for t in rows))
@@ -29,6 +29,10 @@ def inspect(source):
     with tempfile.TemporaryDirectory(prefix='qd-inspect-') as tmp:
         s=Session(p,Path(tmp))
         s.inspect_only=True
+        if fmt(p)=='logicx':
+            import logic_arrangement
+            arr=logic_arrangement.probe(p)
+            if arr:return logic_arrangement.summary(p,arr)
         aaf={}
         if fmt(p)=='ptx':
             from ptx_audio import inspect_request
@@ -48,6 +52,9 @@ def inspect(source):
         except ValueError:
             if 'aaf_audio' not in aaf:raise
             s=live
+        if hasattr(s,'live_report'):aaf['live']=s.live_report
+        aaf.update(getattr(s,'pattern_losses',{}))
+        if hasattr(s,'song_audio'):aaf['song_audio']=s.song_audio
         return dict(**aaf,source_sha256=digest(p),bpm=s.bpm,**counts(s.rows.values()),tracks=[t['name'] for t in s.rows.values()],
                     warnings=s.warnings,outputs=outputs(p.suffix.lower()),cc_skipped=getattr(s,'skipped_cc',0))
 
@@ -62,7 +69,7 @@ def needs_general(p,target):
     return True
 
 
-def verify(dest,tracks,work,bpm):
+def verify(dest,tracks,work,bpm,rich=False):
     kind=fmt(dest)
     expected=counts(tracks)
     if kind=='logicx':
@@ -71,13 +78,17 @@ def verify(dest,tracks,work,bpm):
         need(cnt.get('note',0)==expected['midi_notes'] and cnt.get('audio_region',0)==expected['audio_events'],'Logic region count mismatch')
         return
     r=Session(dest,work)
-    r.with_cc=kind in ('cpr','npr','mid','dawproject')
+    r.with_cc=kind in ('cpr','npr','mid','dawproject','rpp')
+    r.rich=rich
     r.read()
     got=counts(r.rows.values())
     need(all(expected[k]==got[k] for k in ('midi_notes','audio_events')),f'输出回读不一致 · {expected} / {got}')
     def score(rows):
         return sorted((n['pitch'],round(n['start'],7),n['duration']) for t in rows for n in t.get('notes',[]))
     tick=60/bpm/(48 if kind in ('mmp','mmpz') else 480)
+    if rich:
+        from rpp_transfer import verify as verify_extra
+        verify_extra(tracks,r.rows.values(),tick+.0001)
     if expected['midi_cc'] or got['midi_cc']:
         from migration_cc import verify as verify_controllers
         verify_controllers(tracks,r.rows.values(),tick+.0001)
@@ -127,6 +138,10 @@ def transfer(p,parent,target,log,*,bake_fades=False):
             from pt_aaf import source_session,export
             return export(source_session(p,Path(a)),parent,log,original)
         s=Session(p,Path(a))
+        if fmt(p)=='logicx' and target in ('cpr','npr'):
+            import logic_arrangement
+            arr=logic_arrangement.probe(p)
+            if arr:return logic_arrangement.convert(p,parent,target,log,original,arr)
         s.target=target
         s.read()
         tracks=list(s.rows.values())
@@ -140,10 +155,19 @@ def transfer(p,parent,target,log,*,bake_fades=False):
                 s.warn('渐入渐出已按时长用平滑 S 曲线写入音频。片段可移动，原淡化手柄不可编辑。请勿重复添加淡化。' if bake_fades else
                        '已写入片段淡化时长。若接收软件忽略淡化，请重新转换并勾选「将淡化写入音频」。')
             s.warn('ACE → DAWproject · 片段增益与推子、主输出合并为轨道电平，片段间的差值写入 WAV。保留静态声像。未迁徙音源、效果器、自动化、CC 和路由。')
+        elif s.rich:
+            s.warn(f"已读取 {found['midi_cc']} 个 CC 和 {found['midi_bends']} 个弯音点。MIDI 控制点保留事件值，不复制曲线张力。未重建插件、总线与路由。")
+            if target in ('cpr','npr','mid'):
+                s.warn('未写入轨道自动化与 MIDI 轨混音。原值见转换结果中的 source_mix。')
+            if target=='dawproject':
+                from rpp_transfer import gain_audio
+                gain_audio(tracks,Path(a),s.warn)
         elif s.with_cc:
             s.warn(f"已读取 {found['midi_cc']} 个 MIDI CC 点，按 7 位值和事件通道写入。未重建自动化曲线、音源、效果器、路由和特殊轨道。请在目标宿主核实 CC 数量。")
         elif not hasattr(s,'ptx'):s.warn('试用迁徙 · 请在目标 DAW 核对。仅重建可识别的音符和音频片段，未还原音源、效果器、CC、自动化、混音、路由和特殊轨道。')
         if hasattr(s,'ptx'):s.warn(f'输出速度 {s.bpm:g} BPM，按 4/4 拍定位。片段、音量控制点和场景标记详见 PTX-编辑信息.json。')
+        elif hasattr(s,'from_logic'):s.warn('按 Logic 速度图和拍号定位，保留可读取的普通音符片段与本地 WAV。')
+        elif hasattr(s,'logic_clock'):s.warn('已写入分段固定速度及拍号，Logic 的 BPM 保留四位小数。')
         else:s.warn('输出使用固定速度和 4/4 拍。请保留原始媒体与工程。')
         if target in ('mid','mmp','mmpz'):
             if found['audio_events']:s.warn('此目标不包含音频，已跳过音频片段。')
@@ -174,7 +198,13 @@ def transfer(p,parent,target,log,*,bake_fades=False):
                             shutil.copyfile(src,q)
                             copied[src]=q
                         event['path']=str(copied[src])
-        if target in ('npr','cpr'):
+        if target in ('npr','cpr') and hasattr(s,'from_logic'):
+            import rich_native
+            rich_native.write(dest,tracks,s.bpm,s.warn,*s.from_logic)
+        elif target in ('npr','cpr') and s.rich:
+            import rich_native
+            rich_native.write(dest,tracks,s.bpm,s.warn)
+        elif target in ('npr','cpr'):
             from native_create import create_from_request
             create_from_request(dict(op='create_project',destination=str(dest),tracks=tracks,bpm=s.bpm))
         elif target=='acep' and hasattr(s,'ptx'):
@@ -191,7 +221,7 @@ def transfer(p,parent,target,log,*,bake_fades=False):
             if fmt(p)!='dawproject':
                 dp=Path(a)/'transfer.dawproject'
                 emit.exchange(dp,tracks,s.bpm)
-            data=logic_import.generate(dict(op='logic.import',source=str(dp),source_sha256=sha(dp),destination=str(dest)))
+            data=logic_import.generate(dict(op='logic.import',source=str(dp),source_sha256=sha(dp),destination=str(dest)),native_clock=getattr(s,'logic_clock',None))
             for w in data.get('warnings',[]):s.warn(w)
         elif target=='xml':
             from app import convert
@@ -210,18 +240,30 @@ def transfer(p,parent,target,log,*,bake_fades=False):
             if large:
                 s.warn('大型 DAWproject 已逐项核对编排及音频。当前 QQ Daddy 作为外部文件重新导入时仍有 512 MiB 限制。')
             else:
-                verify(pending,tracks,Path(b),s.bpm)
+                verify(pending,tracks,Path(b),s.bpm,s.rich)
         else:
             {'mid':emit.midi,'acep':emit.ace,'mmp':emit.lmms,'mmpz':emit.lmms,
              'rpp':emit.rpp}[target](dest,tracks,s.bpm)
         if target!='dawproject':
-            verify(dest,tracks,Path(b),s.bpm)
+            verify(dest,tracks,Path(b),s.bpm,s.rich)
         need(digest(p)==original,'源文件已变更，请重新转换。')
         if target=='dawproject':_publish_exchange(pending,dest,p,original,log)
         result=dict(version=VERSION,source=str(p),source_sha256=original,format=target,status='complete',
                     experimental=True,readback_verified=True,host_open_verified=False,
                     output_directory=str(folder),project=str(dest),output_sha256=digest(dest),
                     source_counts=found,**counts(tracks),bpm=s.bpm,warnings=s.warnings)
+        if hasattr(s,'live_report'):
+            result['live']=s.live_report
+            if any(s.live_report[k] for k in ('skipped','pitch_omitted','disabled')):result.update(partial=True,status='partial')
+        if hasattr(s,'from_logic'):result.update(tempo_points=len(s.from_logic[0]),meter_points=len(s.from_logic[1]))
+        if hasattr(s,'logic_clock'):result.update(tempo_points=len(s.logic_clock[0].rows),meter_points=len(s.logic_clock[1]))
+        if s.rich:
+            result['source_mix']=[dict(index=i,**{k:t[k] for k in ('name','volume','pan','muted','automation') if k in t}) for i,t in enumerate(s.rows.values())]
+            if target in ('cpr','npr','mid') and any(t.get('automation') or t['type']=='midi' and (t.get('volume',1)!=1 or t.get('pan') or t.get('muted')) for t in tracks):
+                result.update(partial=True,status='partial')
+        if hasattr(s,'song_audio'):
+            result['song_audio']=s.song_audio
+            if s.song_audio['skipped']:result.update(status='partial',partial=True)
         if s.with_cc:
             from migration_cc import report
             result.update(cc_by_controller=report(tracks),cc_skipped=s.skipped_cc)
@@ -234,6 +276,7 @@ def transfer(p,parent,target,log,*,bake_fades=False):
                 ensure_ascii=False,indent=2),encoding='utf8')
             if result['partial']:
                 result['status']='partial'
+        result.update(getattr(s,'pattern_losses',{}))
         if target=='flp':result.update(fl_version=fl_info['fl_version'],media=fl_info['media'],ppq=fl_info['ppq'])
         if target=='acep':result['ace_project']=str(dest)
         if fades is not None:result['dawproject_fades']=fades

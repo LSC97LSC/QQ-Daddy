@@ -285,7 +285,7 @@ def convert_to_ace(source, parent, log=print, bake_fades=False, static_only=Fals
         report['derived_media_files']=sum(1 for p in media_dir.glob('*') if p.is_file())
         if report['marker_max_rounding_seconds']:
             report['warnings'].append('ACE 以可编辑范围显示点标记，原始编号与位置保存在 transfer-map.json。')
-        report.update(status='complete',ace_project=str(path),verified_saved_events=len(mappings),
+        report.update(status='partial' if report.get('patterns_skipped') else 'complete',ace_project=str(path),verified_saved_events=len(mappings),
                       restored_vst3_inserts=sum(len(row['plugins']) for row in report['plugin_results']))
         checkpoint()
         log(f'文件回读通过：{report["audio_events"]} 个音频块、{report["range_markers"]+report.get("point_markers",0)} 个标记、{report["restored_vst3_inserts"]} 个工程内 VST3 插入。')

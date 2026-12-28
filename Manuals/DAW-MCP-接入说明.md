@@ -1,4 +1,8 @@
-# QQ Daddy 1.5.19 · Windows 与 macOS DAW MCP 联调包
+# QQ Daddy 1.5.32 · Windows 与 macOS DAW MCP 联调包
+
+涉及 RPP 双向迁徙、Logic 配速、SONG 模板音频或 Studio One / Fender Studio Pro 实时操作，先读 [第 17 篇 · 工程迁徙与实时控制](17-工程迁徙与实时控制.md)。已保存的文件优先走 CLI。只有用户明确要求控制正在运行的宿主时，才检查专用 MIDI 端口和控制器。
+
+已保存的 REAPER 工程可用 `reaper_render` 调用独立宿主导出主输出。先 check 再 render。无需串接 MIDI 端口。仅查询 Cubase Pattern 位置用 `project_query`，`kind=pattern`。详见 Agent ZIP 第 16 篇。
 
 已保存的 CPR / NPR 用 `midi_parts` 盘点，`edit_midi_parts` 按指纹另存，`diagnose_project` 只读比较统计。对应的离线 MCP 工具为 `project_midi_parts`、`project_edit_midi_parts`、`project_diagnose`。无需连接现场。范围和示例见 Agent 包第 14 篇。 一轨一段且目标 CC 全缺失时可用 `restore_midi_cc` 或 `project_restore_midi_cc`，显式核对两份工程、轨道和音符后仅另存。输出通道保持原样。 已有部分 CC 或片段切分不同，读第 14 篇第 6 节。用 `cpr_restore_cc.py --demo-merge "多片段练习01"` 自测，`--missing-only` 对应 `mode=missing_only`。先检查，冲突即停，只向新副本补缺。
 
@@ -34,7 +38,7 @@ ACEP 或 WAV 可生成内嵌 AAF。反向可直接读取 Pro Tools 12 的 PTX �
 
 ## Cubase 12 的连接
 
-Cubase 12 的实时连接目前只读取和调整当前选中乐器的映射槽位。请先选中已加载音色的轨道，让 Agent 运行 ZIP 内的 `cubase12_read.py`。标签可能与旋钮不符。先确认实际控制项，写入后复查数值，保存后再核对工程。 请从 [11-Cubase 12 实时乐器参数.md](11-Cubase%2012%20实时乐器参数.md) 开始。`host_status` 可用于诊断。`profile=cubase_mapped` 时请改用 `--project-api` 的实时命令，没有 MCP 调音台与插件实例直读。已保存 CPR 仍然优先离线处理。当前内置脚本已做协议模拟，Windows 和 macOS 上的 Cubase 12 均待实测。
+Cubase 12 的实时连接目前只读取和调整当前选中乐器的映射槽位。请先选中已加载音色的轨道，让 Agent 运行 ZIP 内的 `cubase12_read.py`。标签可能与旋钮不符。先确认实际控制项，写入后复查数值，保存后再核对工程。 请从 [11-Cubase 12 实时乐器参数.md](11-Cubase%2012%20实时乐器参数.md) 开始。`host_status` 可用于诊断。`profile=cubase_mapped` 时请改用 `--project-api` 的实时命令，没有 MCP 调音台与插件实例直读。已保存 CPR 仍然优先离线处理。用户已用 Windows Cubase 12.0.70 和 1.5.12 内置脚本完成握手，未选中带音色的乐器轨。具体参数读写和 Mac 实机仍待验证。
 
 ## 第一次连接
 
@@ -52,7 +56,8 @@ Cubase 12 的实时连接目前只读取和调整当前选中乐器的映射槽�
 
 - **Ableton Live**。若已有兼容的 AbletonMCP Remote Script，先复用。否则将“宿主扩展/Ableton Live/AbletonMCP”整个文件夹放到实际 User Library/Remote Scripts 下。在 Live 控制表面选择 AbletonMCP，然后检查本机 9877。使用支持 Python 3 的 Live 版本。使用的是上游 1.5.0 包中的 Remote Script 1.9.0。
 - **FL Studio**。将“宿主扩展/FL Studio/QQDaddyMCP”放在用户数据目录 Settings/Hardware 下。创建独立端口 QQ Daddy FL To DAW、QQ Daddy FL From DAW。在 MIDI Settings 给前者选择 QQ Daddy MCP 控制脚本，后者设为输出，两者设相同的端口号。0 号索引为首条普通混音通道，排除 Master。
-- **其他宿主**。能加载 QQ Daddy 监听 VST3 的桌面宿主可尝试 monitor_hosts、list_audio_taps 和 listen_audio。能否实际取音取决于该宿主、插件格式和路由。仅有交换文件时走 project_formats 所列路径。Studio One 原生 .song 和 Bitwig .bwproject 当前只读。Logic Pro、Cubasis 等没有已验证的完整实时控制。
+- **Studio One / Fender Studio Pro**。使用保存文件接口 project_summary → project_query → project_apply_copy 编辑符合条件的 .song 音符、轨道静音、单一速度和简单音频块。transfer_project 输出 song 需传宿主模板和模板指纹。参见 Agent ZIP 第 15、17 篇。实时试验使用独立 Mackie Control 双向端口，host_status → studio_channel 或 studio_transport。仅验证了模拟回执。
+- **其他宿主**。能加载 QQ Daddy 监听 VST3 的桌面宿主可尝试 monitor_hosts、list_audio_taps 和 listen_audio。能否实际取音取决于该宿主、插件格式和路由。仅有交换文件时走 project_formats 所列路径。Bitwig .bwproject 当前只读。Studio One / Fender Studio Pro 可离线另存符合条件的 .song，见 Agent ZIP 第 15 篇。Logic Pro、Cubasis 等没有已验证的完整实时控制。
 
 ## 实测范围与隐私
 

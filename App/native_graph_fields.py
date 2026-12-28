@@ -93,7 +93,11 @@ def _track(g,kind,p,end):
     p=_properties(g,p,end)
     p=g.object(p,end)
     p=g.object(p+12,end,nullable=True)
-    if kind in ('MMidiTrackEvent','MInstrumentTrackEvent','MDrumTrackEvent','MSamplerTrackEvent'):
+    if kind=='MPlayRangeTrackEvent':
+        p=_list(g,p+2,end,expected=('MPlayOrderList',))
+        if p<end:
+            p=g.object(p,end,expected=('MPlayOrderList',),nullable=True)
+    elif kind in ('MMidiTrackEvent','MInstrumentTrackEvent','MDrumTrackEvent','MSamplerTrackEvent'):
         p+=13
         if p<end:
             p=g.object(p,end,nullable=True)
@@ -126,6 +130,9 @@ def _pool(g,p,end):
     p=g.object(p,end,expected=('GTree',))
     p=g.object(p,end,nullable=True)
     p=g.object(p,end,expected=('FNPath',),nullable=True)
+    # Cubase 12 RIFF, PPool v3. Only accept the measured all-zero tail.
+    if g.width==4 and g.versions.get('PPool')==3 and end-p==12 and not any(g.data[p:end]):
+        return
     # Legacy/modern pool settings end in a saved sound-profile table. Remaining
     # leading fields here are scalar values, not archive offsets.
     p=g.object(p+26+2*g.width,end,expected=('PersistentSoundProfiles',),nullable=True)
@@ -362,7 +369,14 @@ def read_children(g,kind,p,end):
     if kind=='PArrangement':
         p=g.object(p,end,expected=('MRoot',))
         p=g.object(p,end,expected=('PArrangeSetup',))
-        need(end-p in (0,12,28) and not any(g.data[p:end]),'Unknown project trailer')
+        if end-p in (0,12,28) and not any(g.data[p:end]):
+            return
+        # RIFF v3 can store a counted UTF-8 label followed by two empty fields.
+        need(g.width==4 and g.versions.get(kind)==3 and end-p>=16 and
+             g.text_end(p,end)==end-8 and g.data[end-12:end]==b'\0\xef\xbb\xbf'+bytes(8),
+             'Unknown project trailer')
+        label=g.data[p+4:end-12]
+        need(b'\0' not in label and bool(label.decode('utf8')),'Invalid project label')
     elif kind=='MRoot':
         _root(g,p,end)
     elif kind in ('MListNode','MDataNode','MTrackList','MAutoListNode','MAutomationNode','VolumeCurveDataNode'):
@@ -511,6 +525,15 @@ def read_children(g,kind,p,end):
     elif kind=='AClusterSegment':
         p=g.object(p,end,expected=('AudioFile',))
         need(p+24==end,'Unknown audio segment trailer')
+    elif kind=='MPlayRangeEvent':
+        p=g.object(p+26,end,nullable=True)
+        p=_properties(g,p,end)
+        need(g.text_end(p,end)==end,'Unknown arranger section trailer')
+    elif kind=='MPlayOrderList':
+        need(g.uint(p+2,4,end)==0,'Nonempty arranger chains are read-only until their entry links are known')
+        p=g.text_end(p+6,end)
+        if p<end:p=g.text_end(p,end)
+        need(p==end,'Unknown empty arranger chain trailer')
     elif kind in ('MMarkerEvent','MRangeMarkerEvent'):
         p=g.object(g.text_end(p,end)+4+26,end,nullable=True)
         need(_properties(g,p,end)==end,'Unknown marker trailer')

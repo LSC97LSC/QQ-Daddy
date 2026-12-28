@@ -63,5 +63,5 @@ request = dict(op="instrument.live.set", host=p["host"], target=p["target"],
 
 分开报告当前轨道与音源、已核对的槽位及归一化值、实际控制项是否确认、CPR 是否保存并重读。没有读到信息就写“未确认”。不改动用户工程来证明可以写入。
 
-Windows 用户在 Cubase 12.0.70、旧版 CLI 和手工适配脚本上反馈过读写、切轨拒绝和保存后回读。QQ Daddy 1.5.12 的内置脚本已做协议模拟，Windows 和 Mac 的 Cubase 12 真机结果待确认。依据 [Steinberg 版本说明](https://steinbergmedia.github.io/midiremote_api_doc/versions/) 和 [回调说明](https://steinbergmedia.github.io/midiremote_api_doc/new_in_v1.1/)，兼容路径使用参数事件回执，不依赖空闲回调。
+Windows 用户在 Cubase 12.0.70、旧版 CLI 和手工适配脚本上反馈过读写、切轨拒绝和保存后回读。用户已用 Windows Cubase 12.0.70 和 1.5.12 内置脚本完成握手，未选中带音色的乐器轨。具体参数读写和 Mac 实机仍待验证。这次实机反馈中 host_ack 和 mapping_active 为 true，但参数列表为空。先检查所选乐器，不能据此判定旋钮可写。依据 [Steinberg 版本说明](https://steinbergmedia.github.io/midiremote_api_doc/versions/) 和 [回调说明](https://steinbergmedia.github.io/midiremote_api_doc/new_in_v1.1/)，兼容路径使用参数事件回执，不依赖空闲回调。
 

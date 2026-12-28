@@ -10,9 +10,9 @@
 [Setup]
 AppId={{82903194-D52C-4127-ACA4-CC925EC33C11}
 AppName=QQ Daddy
-AppVersion=1.5.19
+AppVersion=1.5.32
 AppPublisher=Qing Audio
-VersionInfoVersion=1.5.19.0
+VersionInfoVersion=1.5.32.0
 DefaultDirName={code:PreviousLocation}
 AppendDefaultDirName=no
 DisableDirPage=no
@@ -29,7 +29,7 @@ Uninstallable=no
 PrivilegesRequired=admin
 #endif
 OutputDir={#Destination}
-OutputBaseFilename=QQ-Daddy-1.5.19-Windows-x64-Setup
+OutputBaseFilename=QQ-Daddy-1.5.32-Windows-x64-Setup
 Compression=lzma2/fast
 SolidCompression=no
 ArchiveExtraction=full

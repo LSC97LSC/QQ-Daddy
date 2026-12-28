@@ -1,10 +1,11 @@
-"""Saved-project tools. No host launch, background transport or original-file writes."""
+"""Saved-project tools. Only explicit reaper_render/render starts a separate native renderer."""
 from pathlib import Path
 
-from native_session_read import FORMATS as READ_ONLY
+from native_session_read import FORMATS as NATIVE_SESSIONS
+READ_ONLY={'.bwproject'}
 from portable_projects import FORMATS as EXCHANGE
 
-FORMATS = dict(EXCHANGE, **READ_ONLY, **{'.logicx':'Logic Pro (experimental package)', '.cpr':'Cubase','.npr':'Nuendo','.mid':'MIDI','.midi':'MIDI'})
+FORMATS = dict(EXCHANGE, **NATIVE_SESSIONS, **{'.logicx':'Logic Pro (experimental package)', '.cpr':'Cubase','.npr':'Nuendo','.mid':'MIDI','.midi':'MIDI'})
 PATH = dict(type='string', minLength=1, maxLength=4096)
 TEXT = dict(type='string', minLength=1, maxLength=512)
 SCALAR = dict(type=['number','string','boolean'])
@@ -20,6 +21,15 @@ def tool(name,desc,props,required,edit=False):
 
 TOOLS = {t['name']:t for t in [
     tool('project_formats','List supported local file formats separately from live DAW control.',{},[]),
+    tool('reaper_render','Render a trusted saved local RPP master using a separate installed REAPER instance. '
+         'Check first (no launch), then render with the same settings, source_sha256, trusted=true and a NEW destination WAV. '
+         'Stereo PCM_24. Seconds from project zero. End defaults to last item, add tail explicitly. '
+         'Verify plug-ins and routing separately. No live control or MIDI bridge.',
+         dict(action=dict(type='string',enum=['check','render']),source=PATH,destination=PATH,source_sha256=TEXT,
+              start=dict(type='number',minimum=0),end=dict(type='number',minimum=0),
+              sample_rate=dict(type='integer',enum=[44100,48000,88200,96000,176400,192000]),
+              trusted=dict(type='boolean'),timeout_seconds=dict(type='integer',minimum=5,maximum=7200)),
+         ['action','source'],True),
     tool('project_summary','Read a saved project or .logicx package using an absolute local path, returning SHA256 and counts. '
          'Does not include unsaved changes.',dict(source=PATH),['source']),
     tool('project_analyze_tempo','Offline only. Provide a backing WAV (source) for pulse/section candidates OR '
@@ -35,11 +45,11 @@ TOOLS = {t['name']:t for t in [
               anchors=dict(type='array',minItems=2,items=dict(type='object',properties=dict(beat=dict(type='number'),seconds=dict(type='number')),required=['beat','seconds'])),
               meters=dict(type='array',minItems=1,items=dict(type='object',properties=dict(tick=dict(type='integer'),numerator=dict(type='integer'),denominator=dict(type='integer')),required=['tick','numerator','denominator']))),
          ['source','destination','source_sha256'],True),
-    tool('project_query','Read IDs, values and writable fields. CPR/NPR audio events: kind=audio, 480 PPQ. Follow next_offset. FLP kinds: note, channel, playlist_item, tempo. Use selected_arrangement and file PPQ. Logic kinds: track, region, note, tempo, audio_region. 960 PPQ.',
+    tool('project_query','Read IDs, values and writable fields. ALS: Arrangement track, clip, note, marker, tempo, automation. Use offline CLI als.notes, als.markers and als.preview. RPP: track, clip, note, cc, pitch_bend, automation_lane, automation, fx. MIDI uses source ticks and 1-based channels. For .song use kind=clip then note, or track (muted boolean), tempo (bpm), audio (start_beats, length_beats, fade_in_seconds, fade_out_seconds). content_start and length are clip-local beats, velocity 0..1. CPR/NPR: kind=pattern for read-only placements, never step notes. Also kind=audio, marker, arranger_section or arranger_chain, 480 PPQ. For point marker add, update or delete use the offline CLI edit_markers. Follow next_offset. FLP kinds: note, channel, playlist_item, tempo. Use selected_arrangement and file PPQ. Logic kinds: track, region, note, tempo, audio_region. 960 PPQ.',
          dict(source=PATH,track=TEXT,id=TEXT,kind=TEXT,parameter=TEXT,limit=dict(type='integer',minimum=1,maximum=100),
               offset=dict(type='integer',minimum=0,maximum=1000000000)),['source']),
-    tool('project_apply_copy','For track names use project_rename_tracks. Edit writable fields in a NEW same-format project. For Logic use a new .logicx directory. Supply source_sha256 '
-         'and previous values from project_query. No editing the running DAW or replacing an existing file.',
+    tool('project_apply_copy','For RPP query exact IDs first. Track volume is linear gain, pan is -1..1, automation times are seconds. Use CLI reaper.events for insertion/deletion. For CPR/NPR names use project_rename_tracks. Edit writable fields in a NEW same-format project. For Logic use a new .logicx directory. Supply source_sha256 '
+         'and previous values from project_query. SONG: use only the writable fields on the returned IDs. Keep the copy next to the original for relative WAV references. No editing the running DAW or replacing an existing file.',
          dict(source=PATH,destination=PATH,source_sha256=dict(type='string',pattern='^[a-fA-F0-9]{64}$'),
               changes=dict(type='array',items=CHANGE,minItems=1,maxItems=2048)),
          ['source','destination','source_sha256','changes'],True)]}
@@ -127,9 +137,10 @@ from migration_in import INPUTS, OUTPUTS, outputs
 TOOLS['ptx_inspect']=tool('ptx_inspect','Read a saved local Pro Tools 12 .ptx with no host. Check clip positions in samples, channel grouping, file names, plugin catalog, skipped media and source SHA. Page via next_offset. Read supported fades, gain, volume, pan and markers. No PTX write, MIDI or live control.',
     dict(source=PATH,offset=dict(type='integer',minimum=0),limit=dict(type='integer',minimum=1,maximum=500)),['source'])
 TOOLS['transfer_formats']=tool('transfer_formats','Saved-file cross-format routes, independent of live DAW access.',{},[])
-TOOLS['transfer_project']=tool('transfer_project','Convert saved tracks into a NEW output folder. Call transfer_formats first. MIDI/LMMS are notes only. Use aaf with ACE or WAV for Pro Tools 12.5. Project.aaf prints audio levels/fades, Editable.aaf tests metadata. Pan odd tracks left and even right. For Pro Tools 12 .ptx input call ptx_inspect first. ACE keeps editable fades, clip gain, fader, supported static pan and markers. Volume changes are printed. Other PTX targets print supported edits into audio. Read PTX-编辑信息.json for exact source points. Check any uncertain clip flags before delivery. If result.partial is true, report result.ptx.skipped. For direct audio export use format ptx on supported sources. Deliver Project.ptx WITH Audio Files. Experimental 2024.10.2 structure. Host opening including 12.5 is unverified. Generic transfer omits effects, device state and automation. Recheck in the target DAW.',
+TOOLS['transfer_project']=tool('transfer_project','Convert saved tracks into a NEW output folder. For Live ALS supply als_template and als_template_sha256 from project_summary. Clean 4/4, one unlooped Arrangement clip per track, Warp off. Experimental. For format song supply a host-saved song_template and its song_template_sha256 from project_summary. Notes and simple WAV clips. Match instrument and audio tracks in order. Include the Media folder. Call transfer_formats first. MIDI can carry CC and RPP bends. LMMS is notes only. Use aaf with ACE or WAV for Pro Tools 12.5. Project.aaf prints audio levels/fades, Editable.aaf tests metadata. Pan odd tracks left and even right. For Pro Tools 12 .ptx input call ptx_inspect first. ACE keeps editable fades, clip gain, fader, supported static pan and markers. Volume changes are printed. Other PTX targets print supported edits into audio. Read PTX-编辑信息.json for exact source points. Check any uncertain clip flags before delivery. If result.partial is true, check song_audio.skipped, cc_skipped or ptx.skipped as applicable. For direct audio export use format ptx on supported sources. Deliver Project.ptx WITH Audio Files. Experimental 2024.10.2 structure. Host opening including 12.5 is unverified. Generic transfer omits effects, device state and automation. Recheck in the target DAW.',
            dict(source=PATH,source_sha256=dict(type='string',pattern='^[0-9a-f]{64}$'),output_dir=PATH,
-                format=dict(type='string',enum=list(OUTPUTS)),
+                format=dict(type='string',enum=list(OUTPUTS)),als_template=PATH,als_template_sha256=dict(type='string',pattern='^[0-9a-f]{64}$'),song_template=PATH,
+                song_template_sha256=dict(type='string',pattern='^[0-9a-f]{64}$'),
                 bake_fades=dict(type='boolean',default=False,description='ACEP to dawproject only. Render fades into separate WAV clips if the DAW ignores clip fades. Replaces editable handles. See result.dawproject_fades.')),['source','source_sha256','output_dir','format'],True)
 TOOLS['transfer_inspect']=tool('transfer_inspect','Read track and note counts, available target formats and source SHA before conversion.',dict(source=PATH),['source'])
 
@@ -150,6 +161,8 @@ def execute(name,args):
     schema=TOOLS[name]['inputSchema']
     if set(args)-schema['properties'].keys() or set(schema['required'])-args.keys():
         raise ValueError('Missing or unexpected argument')
+    if name=='reaper_render':
+        return project_api.execute(dict(op='reaper.render',**args))
     if name=='project_diagnose':
         for raw in args.values():
             local_path(raw)
@@ -188,7 +201,8 @@ def execute(name,args):
     if name=='ptx_inspect':
         return project_api.execute(dict(op='ptx.inspect',**args))
     if name=='transfer_formats':
-        return dict(routes={x:outputs(x) for x in INPUTS},scope='saved_files',trial=True,notes_only=['mid','mmp','mmpz'],
+        return dict(routes={x:outputs(x) for x in INPUTS},scope='saved_files',trial=True,notes_only=['mmp','mmpz'],
+                    song='MIDI, CPR, NPR, ACEP, RPP, DAWproject or WAV to a NEW native song. Supply song_template and song_template_sha256. One independent MusicPart per instrument track is recommended. Use a single independent WAV placeholder on each audio track. Reverse .song to CPR/NPR/RPP/DAWproject can include simple local WAV events inside the project folder. Check song_audio.skipped.',
                     dawproject='ACEP clip fades are metadata by default. Use bake_fades=true on transfer_project to render them into the embedded WAVs when the destination ignores fade handles.',
                     ptx='PTX 12 to ACE keeps supported fades, levels and markers. Other targets print fades and levels. Call ptx_inspect. Use format ptx for experimental new sessions with rendered audio clips. Keep Audio Files. No in-place edit. Check result.partial and result.ptx.skipped.',
                     aaf='Audio interchange. Open Project.aaf in a new session. PTX is also supported as a read-only source.',limits='WAV only in general XML output. No empty outputs. Check media, fixed tempo, instruments, routing and DAW compatibility.')
@@ -206,7 +220,21 @@ def execute(name,args):
         bake=args.get('bake_fades',False)
         if bake and (p.suffix.lower()!='.acep' or args['format']!='dawproject'):
             raise ValueError('bake_fades is only available for ACEP to DAWproject via this tool')
-        return project_api.transfer_project(dict(op='transfer',source=str(p),format=args['format'],output_dir=str(parent),bake_fades=bake))
+        extra={}
+        if args['format']=='als':
+            template=local_path(args.get('als_template'))
+            if template.suffix.lower()!='.als' or not template.is_file() or not re.fullmatch('[0-9a-f]{64}',args.get('als_template_sha256','')):
+                raise ValueError('Read the Live template with project_summary first')
+            extra.update(als_template=str(template),als_template_sha256=args['als_template_sha256'],als_source_sha256=args['source_sha256'])
+        elif 'als_template' in args or 'als_template_sha256' in args:raise ValueError('Requires format als')
+        if args['format']=='song':
+            template=local_path(args.get('song_template'))
+            if template.suffix.lower()!='.song' or not template.is_file() or not re.fullmatch('[0-9a-f]{64}',args.get('song_template_sha256','')):
+                raise ValueError('Read the host-saved song_template with project_summary and pass song_template_sha256')
+            extra.update(song_template=str(template),song_template_sha256=args['song_template_sha256'],song_source_sha256=args['source_sha256'])
+        elif 'song_template' in args or 'song_template_sha256' in args:
+            raise ValueError('Song template requires format song')
+        return project_api.transfer_project(dict(op='transfer',source=str(p),format=args['format'],output_dir=str(parent),bake_fades=bake,**extra))
     if name in CREATE_OPS:
         data=project_api.execute(dict(op=CREATE_OPS[name],**args))
         return dict(data,scope='saved_file_copy' if name=='logic_edit_notes' else 'new_saved_project')
@@ -215,6 +243,8 @@ def execute(name,args):
             dict(suffix=ext,format=display,access='read_only' if ext in READ_ONLY else 'mapped_copy')
             for ext,display in FORMATS.items()]+[dict(suffix='.ptx',format='Pro Tools 12',access='read_only')],
             pro_tools='ptx_inspect for native audio timeline; transfer_project writes other formats. Use transfer_project format ptx for experimental new audio sessions. Include Audio Files. No in-place edit.',
+            reaper='Saved RPP. Use project_query then project_apply_copy for supported fields. For creation, MIDI/automation insert/delete or isolated plug-in jobs use CLI reaper.create, reaper.events or reaper.fx. reaper_render needs REAPER.',
+            studio_one='For .song query clip/note, track, audio and tempo. Edit eligible notes, track mute, simple beat-based events, fades in seconds and fixed MIDI tempo via project_apply_copy. Replace a whole simple part with CLI song.replace_notes. Recheck in Studio One or Fender Studio Pro.',
             fl_studio='fl_create for new FLP, transfer_project format flp for migration. FL 20.8.4 trial, keep WAV files.',
             exchange='Use .dawproject for DAWproject exports. No native access is implied by exchange support.')
     if Path(args['source']).suffix.lower()=='.ptx':

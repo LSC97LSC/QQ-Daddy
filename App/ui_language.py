@@ -2,6 +2,10 @@
 import re
 
 EN = {
+    '原生 SONG · 选择宿主保存的模板。按顺序匹配。每条乐器轨需独立片段，每条音频轨需一个独立 WAV 占位。':'Native SONG · Match tracks in order. Use a host-saved template with independent instrument parts and one WAV placeholder per audio track.',
+    '选择宿主保存的 SONG 模板':'Choose a host-saved SONG template',
+    '正在匹配原生 SONG 模板和乐器轨…':'Matching the native SONG template to instrument tracks…',
+    '正在逐音核对原生 SONG 副本…':'Verifying each note in the native SONG copy…',
     '正在等待 Windows 释放临时工程，稍后自动重试…':'Waiting for Windows to release the temporary file. Retrying automatically…',
     'ACE → DAWproject · 片段增益与推子、主输出合并为轨道电平，片段间的差值写入 WAV。保留静态声像。未迁徙音源、效果器、自动化、CC 和路由。':'ACE to DAWproject combines clip, track and master gain on the channel and renders relative gain differences. Static pan is included. Instruments, effects, automation, CC and routing are omitted.',
     '将淡化写入音频':'Render fades into audio',
@@ -91,6 +95,7 @@ EN = {
     'NPR 可直接在 Nuendo 打开，含配乐轨道和剪辑。':'Open the NPR directly in Nuendo to edit the score.',
     'CPR 可直接在 Cubase 打开，含配乐轨道和剪辑。':'Open the CPR directly in Cubase to edit the score.',
     ' 新建工程内含色盘；写回已有来源时按其色盘取色。':' New projects embed a palette. Writeback uses the source palette.',
+    'SONG 可转音符和工程目录内的简单 WAV 片段，保留淡化时长。请保留原始媒体并检查跳过项。':'SONG: notes and simple WAV events inside the project folder, including fade durations. Keep source media and review skipped events.',
     'Studio One 用「文件 → 打开」读取此 XML。Fender Studio Pro 可在「Import Files」模板中导入。两者对淡化、标记颜色和 VST3 状态的还原仍待验证。':'In Studio One, choose File → Open. In Fender Studio Pro, drop the XML into the Import Files template. Fades, marker colors and VST3 states still need testing in both applications.',
     'ACEP 可直接在 ACE Studio 打开。原始 WAV 和视频保留在现有位置。':'Open the ACEP in ACE Studio. The project references your existing WAV and video files.',
     'CPR / NPR 可直接打开。Cubase 和 Nuendo 可将 XML 轨道加入已有工程，并使用目标工程的色盘。Nuendo 可使用随附的自定义配色底板。':'CPR and NPR open directly. Cubase and Nuendo can import XML tracks into an existing project using its palette. In Nuendo, custom colors are available in the supplied palette project.',

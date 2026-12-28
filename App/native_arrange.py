@@ -370,7 +370,8 @@ def arrange(q):
     from native_document import Seed
     batch=q['op']=='rename_tracks'
     add_cc=q['op']=='add_cc'
-    edit_parts=q['op'] in ('edit_midi_parts','restore_midi_cc')
+    # These operations stage changes in the original tree and need a sibling copy.
+    edit_parts=q['op'] in ('edit_midi_parts','restore_midi_cc','edit_markers')
     if not edit_parts:keys(q, 'op source source_sha256 destination '+('changes' if batch else 'part_id cc' if add_cc else 'tracks'))
     source = path_value(q.get('source'), NATIVE)
     dest = path_value(q.get('destination'), NATIVE)
@@ -396,7 +397,9 @@ def arrange(q):
             requested=plan_names(tree,q.get('changes')) if batch else q.get('tracks')
             graph = ArchiveGraph(a)
             if edit_parts:
-                if q['op']=='restore_midi_cc':
+                if q['op']=='edit_markers':
+                    from native_markers import stage as stage_parts
+                elif q['op']=='restore_midi_cc':
                     from native_restore import stage as stage_parts
                 else:
                     from native_parts import edit_parts as stage_parts

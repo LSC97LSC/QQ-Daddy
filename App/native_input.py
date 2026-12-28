@@ -20,6 +20,8 @@ class NativeInput:
         self.clock = Conductor(self.timing)
         self.bpm = self.timing['bpm']
         self.tracks, self.warnings = read_native_events(self.path, clock=self.clock)
+        from native_events import pattern_losses
+        self.pattern_losses=pattern_losses(self.tracks)
         self.bus_presets=[]
         mix, warnings, self.errors, self.master = read_native_mixer(self.path, static_only, include_master=True,bus_presets=self.bus_presets)
         self.warnings = list(self.warnings) + list(warnings)
@@ -112,6 +114,7 @@ class NativeInput:
 
     def report(self):
         result = Archive.report(self)
+        result.update(self.pattern_losses)
         result.pop('source_xml')
         result['master_inserts']=len(self.master['plugins']) if self.master else 0
         points = sum(e.get('marker_kind') == 'point' for t in self.tracks for e in t['events'])

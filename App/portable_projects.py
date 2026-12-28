@@ -119,6 +119,9 @@ def encoded(value, rule, rpp):
 
 
 def xml_index(data, suffix):
+    if suffix=='.als':
+        from live_set import Live
+        return Live(data)
     idx = Index()
     parser = expat.ParserCreate()
     stack = []
@@ -256,49 +259,6 @@ def iter_attrs(data, pos):
         pos = m.end()
 
 
-def rpp_index(data):
-    idx = Index()
-    stack = []
-    offset = 0
-    tracks = 0
-    for line in data.splitlines(keepends=True):
-        text = line.strip()
-        if text.startswith(b'<'):
-            block = text[1:].split(None, 1)[0]
-            if not stack and block != b'REAPER_PROJECT':
-                raise ValueError('Unexpected REAPER project header')
-            track = stack[-1][1] if stack else ''
-            row = None
-            if (block == b'TRACK' and len(stack)==1) or (block == b'ITEM' and stack and stack[-1][0] == b'TRACK'):
-                if block == b'TRACK':
-                    tracks += 1
-                    track = 'track-' + str(tracks)
-                row = idx.add(Row('node/' + str(len(idx.rows)+1), track,
-                                  'track' if block == b'TRACK' else 'clip', {}))
-            stack.append((block,track,row))
-        elif text == b'>':
-            if not stack:
-                raise ValueError('Unexpected REAPER block end')
-            stack.pop()
-        elif stack and stack[-1][2] is not None:
-            block, track, row = stack[-1]
-            pair = text.split(None, 1)
-            if len(pair)==2 and (pair[0]==b'NAME' or (block==b'ITEM' and pair[0] in (b'POSITION',b'LENGTH'))):
-                field = pair[0].decode()
-                raw = pair[1]
-                pos = offset + line.index(raw, line.index(pair[0])+len(pair[0]))
-                rule = TEXT if field=='NAME' else (FLOAT if field=='POSITION' else DURATION)
-                val = raw
-                if rule==TEXT and raw[:1] in (b'"',b"'",bytes([96])) and raw[-1:]==raw[:1]:
-                    val = raw[1:-1]
-                row.values[field] = convert(val.decode('utf8'),rule)
-                row.setters[field] = (pos,pos+len(raw),rule)
-        offset += len(line)
-    if stack or not data.lstrip().startswith(b'<REAPER_PROJECT'):
-        raise ValueError('Incomplete REAPER project')
-    return idx
-
-
 def write_document(source, target, suffix, data):
     source.seek(0)
     if suffix == '.dawproject':
@@ -324,6 +284,12 @@ def execute(path, q, version):
     from project_api import matches, records, page
     from collections import Counter
     op, suffix = q['op'], path.suffix.lower()
+    if suffix=='.als':
+        from live_set import execute as live
+        return live(path,q,version)
+    if suffix=='.rpp':
+        from reaper_project import execute as rpp_edit
+        return rpp_edit(path,q,version)
     common = {'op','source'}
     query_fields = {'kind','track','id','parameter'}
     accepted = {'summary': set(), 'query': query_fields | {'offset','limit'},
@@ -336,8 +302,6 @@ def execute(path, q, version):
         if suffix == '.flp':
             from portable_flp import index_flp
             indexer = index_flp
-        elif suffix == '.rpp':
-            indexer = rpp_index
         else:
             def indexer(raw):
                 return xml_index(raw,suffix)

@@ -104,8 +104,14 @@ def convert(source, parent, log=print, reuse_file=None, intermediate=False, *, c
 
 TARGETS = {'Nuendo 工程 (.npr)': 'npr', 'Cubase 工程 (.cpr)': 'cpr', 'Steinberg 轨道存档 (.xml)': 'xml', 'ACE Studio 工程 (.acep)': 'acep'}
 
-TARGETS.update({'DAWproject (.dawproject)':'dawproject','Logic Pro (.logicx)':'logicx',
+TARGETS.update({'Ableton Live (.als) · 实验模板':'als','Studio One / Fender Studio Pro (.song) · MIDI + WAV':'song','DAWproject (.dawproject)':'dawproject','Logic Pro (.logicx)':'logicx',
                 'Pro Tools 12.5 / AAF (.aaf)':'aaf','Pro Tools 原生工程 (.ptx) · 试用':'ptx','FL Studio 20.8.4 (.flp)':'flp','REAPER (.rpp)':'rpp','MIDI (.mid)':'mid','LMMS (.mmp)':'mmp','LMMS (.mmpz)':'mmpz'})
+
+def song_status(result,lang):
+    prefix=('Partial' if lang=='en' else '部分完成') if result.get('partial') else ('Done' if lang=='en' else '完成')
+    tail='WAV '+str(result['audio_events']) if result.get('audio_events') else ('notes only' if lang=='en' else '仅音符')
+    return f"{prefix} · SONG · MIDI {result['midi_notes']} · {tail}"
+
 
 @contextmanager
 def conversion_slot():
@@ -142,7 +148,20 @@ def conversion_slot():
 
 
 @conversion_slot()
-def transfer(source, parent, target, log=print, bake_fades=False, static_only=True, reuse_file=None,load_plugins=True):
+def transfer(source, parent, target, log=print, bake_fades=False, static_only=True, reuse_file=None,load_plugins=True,
+             song_template=None,song_template_sha256=None,song_source_sha256=None,als_template=None,als_template_sha256=None,als_source_sha256=None):
+    if target=='als':
+        if bake_fades or reuse_file or song_template:raise ValueError('Only ALS template supported')
+        from live_export import transfer as save_als
+        return save_als(source,parent,als_template,log,als_template_sha256,als_source_sha256)
+    if any(x is not None for x in (als_template,als_template_sha256,als_source_sha256)):raise ValueError('ALS template requires format als')
+    if target=='song':
+        if bake_fades or reuse_file:
+            raise ValueError('Remove non-SONG bake and reuse options.')
+        from studio_transfer import transfer as save_song
+        return save_song(source,parent,song_template,log,song_template_sha256,song_source_sha256)
+    if any(x is not None for x in (song_template,song_template_sha256,song_source_sha256)):
+        raise ValueError('song_template is only valid for SONG output')
     from native_projects import PROJECT_TYPES, read_native, write_native
     ext = Path(source).suffix.lower()
     import migration
@@ -397,12 +416,16 @@ def gui(initial_files=()):
             note={'mid':'仅迁徙 MIDI 音符，音频不会写入。','mmp':'仅迁徙 MIDI 音符，音频不会写入。',
                   'mmpz':'仅迁徙 MIDI 音符，音频不会写入。','xml':'仅导出 WAV 片段。需要保留 MIDI 时，请选 CPR 或 NPR。'}.get(fmt,
                   '试用迁徙 · 尽量保留音符与 WAV 片段。请查看转换报告并在目标软件打开核对。')
-        if fmt=='aaf':note='仅迁徙音频。先打开 Project.aaf，奇数轨左、偶数轨右。Editable.aaf 用于测试可编辑参数。'
+        if fmt=='als':note='实验 ALS · 请选 Live 保存的 4/4 固定速度模板。每轨一个未循环占位，音频关闭 Warp。需在 Live 打开复核。'
+        if fmt=='song':note='原生 SONG · 选择宿主保存的模板。按顺序匹配。每条乐器轨需独立片段，每条音频轨需一个独立 WAV 占位。'
+        elif fmt=='aaf':note='仅迁徙音频。先打开 Project.aaf，奇数轨左、偶数轨右。Editable.aaf 用于测试可编辑参数。'
         elif fmt=='ptx':note='原生 PTX 试用 · 仅音频。请连同 Audio Files 一起交付。Pro Tools 12.5 尚待实机验证，可另存 AAF 备用。'
         elif selected_input=='.ptx':note='PTX 12 → ACE · 保留 Audio Files。可编辑淡化、推子和片段增益，音量变化写入音频。' if fmt=='acep' else 'PTX 12 · 保留 Audio Files。淡化、音量和可识别的声像写入新音频，AAX 插件跳过。'
         elif selected_input=='.aaf':note='请使用从 Pro Tools 导出的音频 AAF。支持内嵌 WAV、PCM 及同目录 WAV，PTX 12 请直接选择工程。'
         if ace_exchange:
             note='适用于 Studio One 等未读出淡化的情况。音频块仍可移动，原淡化手柄不可编辑。' if render_fades.get() else '保留片段淡化时长。若接收软件忽略淡化，请勾选下方选项后重新转换。'
+        if selected_input=='.song' and fmt in ('cpr','npr','rpp','dawproject'):
+            note='SONG 可转音符和工程目录内的简单 WAV 片段，保留淡化时长。请保留原始媒体并检查跳过项。'
         note=tr(note)
         if fmt in ('cpr','npr') and selected_input=='.acep':
             note+=tr(' 新建工程内含色盘；写回已有来源时按其色盘取色。')
@@ -426,6 +449,13 @@ def gui(initial_files=()):
         if fmt=='inspect':return inspect()
         if fmt not in outputs(Path(src).suffix.lower()):
             dialog('showerror','方向不匹配','请重新选择输入和输出格式。');return
+        template=live_template=None
+        if fmt=='als':
+            live_template=filedialog.askopenfilename(parent=root,title=tr('选择 Live 保存的 ALS 模板'),filetypes=[('Ableton Live','*.als')])
+            if not live_template:return
+        if fmt=='song':
+            template=filedialog.askopenfilename(parent=root,title=tr('选择宿主保存的 SONG 模板'),filetypes=[('Studio One / Fender Studio Pro','*.song')])
+            if not template:return
         state['running']=True
         bake=fmt=='dawproject' and Path(src).suffix.lower()=='.acep' and render_fades.get()
         for w in [e1,e2,b1,b2,go,choice,input_choice,check_button,fade_option]:w.configure(state='disabled')
@@ -433,7 +463,7 @@ def gui(initial_files=()):
         def worker():
             try:
                 logger=lambda s:q.put(('log',s))
-                q.put(('done',transfer(src,dst,fmt,logger,static_only=True,bake_fades=bake)))
+                q.put(('done',transfer(src,dst,fmt,logger,static_only=True,bake_fades=bake,als_template=live_template,song_template=template)))
             except NativeWriteError as e:q.put(('xml_fallback',(e.xml,str(e))))
             except Exception as e:q.put(('error',str(e)))
         threading.Thread(target=worker,daemon=True).start()
@@ -780,6 +810,23 @@ def gui(initial_files=()):
                             set_status('检查完成')
                     elif kind=='done':
                         state['folder']=value.get('output_directory') or str(Path(value['xml']).parent);ob.configure(state='normal')
+                        if value.get('patterns_skipped'):
+                            message = ('Partial · skipped Pattern events ' if lang=='en' else '部分完成 · 未展开 Pattern 片段 ')
+                            set_status(message+str(value['patterns_skipped']))
+                            append_log(('Convert Pattern events to MIDI parts in a project copy, then retry.' if lang=='en'
+                                        else '请在工程副本中把 Pattern 事件转为 MIDI 片段，再重新迁徙。')+'\n')
+                            continue
+                        if value.get('format')=='als' or value.get('live') and value.get('partial'):
+                            set_status('Partial · check report and open in DAW' if lang=='en' else '部分迁徙 · 请查看报告并在目标宿主核对')
+                            continue
+                        if value.get('format')=='song':
+                            set_status(song_status(value,lang))
+                            continue
+                        if value.get('partial') and value.get('song_audio'):
+                            stats=value['song_audio']
+                            set_status(('Partial · SONG audio ' if lang=='en' else '部分完成 · SONG 音频 ')+
+                                       f"{stats['migrated']} / {stats['total']}")
+                            continue
                         if value.get('partial') and value.get('cc_skipped'):
                             set_status(('Partial · skipped CC ' if lang=='en' else '部分完成 · 未写入 CC ') + str(value['cc_skipped']))
                             continue
@@ -841,6 +888,8 @@ def main(*, allow_gui=True):
     compatibility.add_argument('--strict',dest='static_only',action='store_false',help='严格检查可选参数兼容性')
     parser.set_defaults(static_only=True)
     parser.add_argument('--presets-only',action='store_true')
+    parser.add_argument('--als-template',help='Clean Live arrangement template for --format als')
+    parser.add_argument('--song-template',help='Host-saved .song template for --format song (independent MusicParts and WAV placeholders)')
     parser.add_argument('--format',choices=OUTPUTS,help='输出格式；未指定时沿用原命令行默认值')
     if allow_gui:
         parser.add_argument('files', nargs='*', metavar='工程文件', help='在图形界面中打开源文件')
@@ -903,7 +952,7 @@ def main(*, allow_gui=True):
                 reverse=args.direction=='to-ace' or (args.direction=='auto' and Path(args.source).suffix.lower() in ('.xml','.npr','.cpr'))
                 fmt=args.format or ('acep' if reverse else 'xml')
                 if args.direction!='auto' and ((fmt=='acep') != reverse):raise ValueError('命令行 --direction 与 --format 不匹配。')
-                report=transfer(args.source,args.output or Path(args.source).resolve().parent,fmt,bake_fades=args.bake_fades,static_only=args.static_only,reuse_file=args.reuse_media_map,load_plugins=not args.presets_only)
+                report=transfer(args.source,args.output or Path(args.source).resolve().parent,fmt,bake_fades=args.bake_fades,static_only=args.static_only,reuse_file=args.reuse_media_map,load_plugins=not args.presets_only,song_template=args.song_template,als_template=args.als_template)
             if args.result_file:Path(args.result_file).write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf8')
             print(json.dumps(report,ensure_ascii=False))
         except Exception as e:

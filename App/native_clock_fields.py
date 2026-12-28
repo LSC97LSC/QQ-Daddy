@@ -160,7 +160,9 @@ def replace_clock_tables(graph, tempo_body, meter_body, tempos, meters, request)
     data = graph.data
     if tempos is not None:
         layout = graph.clock_fields[tempo_body]
-        need(graph.versions.get('MTempoTrackEvent') == 3, 'Unmeasured native tempo event version')
+        version = graph.versions.get('MTempoTrackEvent')
+        legacy = (version==2 and graph.width==4 and layout['trailer']==layout['end'])
+        need(version==3 or legacy, 'Unmeasured native tempo event version')
         need(not layout.get('legacy_partial'), 'Cannot match partial tempo attributes to individual points')
         old_end = tempo_body + 4 + 22 * layout['count']
         old = struct.iter_unpack('>fddH', data[tempo_body + 4:old_end])
@@ -168,7 +170,10 @@ def replace_clock_tables(graph, tempo_body, meter_body, tempos, meters, request)
         replacement = pack_tempo_table(tempos) + data[old_end:old_end + 4] + pack('H', 0)
         graph.replace_range(tempo_body, old_end + 6, [replacement])
         points = layout.get('point_parts', {})
-        if not points:
+        if legacy:
+            # Cubase 12 / RIFF v2 has no per-event property lists after the track fields.
+            need(not points, 'Unexpected Cubase 12 tempo properties')
+        elif not points:
             graph.replace_range(layout['trailer'], layout['end'],
                                 [tempo_trailer(len(tempos)), layout.get('suffix', b'')])
         elif indices != list(range(layout['count'])):

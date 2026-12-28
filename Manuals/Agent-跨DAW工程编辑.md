@@ -1,5 +1,12 @@
 # QQ Daddy 1.5.6 · Agent 编辑工程
 
+已有 .als 或要转入 Live 时先读[第 18 篇 · Live 编排离线处理](18-Ableton%20Live%20编排离线处理.md)。不要求启用实时控制。
+
+
+涉及 RPP 双向迁徙、Logic 配速、SONG 模板音频或 Studio One / Fender Studio Pro 实时操作，先读 [第 17 篇 · 工程迁徙与实时控制](17-工程迁徙与实时控制.md)。已保存的文件优先走 CLI。只有用户明确要求控制正在运行的宿主时，才检查专用 MIDI 端口和控制器。
+
+REAPER 存档导出 WAV 和 Cubase Pattern 位置检查，详见 [第 16 篇](16-REAPER%20渲染与%20Cubase%20Pattern.md)。
+
 ### Pro Tools 12.5 · 离线 PTX 试读与音频 AAF
 
 ACEP 或 WAV 可生成内嵌 AAF。反向可直接读取 Pro Tools 12 的 PTX 音频剪辑，也可选导出的音频 AAF。先调 ptx_inspect，核对 ptx.skipped、采样率和时间位置。PTX 转 ACE 保留受支持的淡入淡出、推子、声像、剪辑增益和场景标记。音量变化写入新 WAV。其他格式将可识别的淡化、增益和静态声像写进媒体。AAX 插件跳过。使用 transfer_formats、transfer_inspect 和 transfer_project，详见 Agent 指南的 Pro Tools 章节。Pro Tools 无实时控制。用 transfer_project 传 format 为 ptx 从可用音频新建 PTX，保留 Project.ptx 和 Audio Files。工程模板为 2024.10.2，未验证 12.5 打开。已有 PTX 只读。文件已回读，待宿主实测。
@@ -9,9 +16,9 @@ Agent 可以从磁盘读取工程，查询现有对象、修改指定字段并�
 | 用户交来的文件 | Agent 可以改什么 | 已核对的样例 |
 | --- | --- | --- |
 | DAWproject 1.0 · `.dawproject` | 已有轨道名、静态速度、通道音量／声像／静音、片段起点和长度、音符音高／力度／时值、标记和支持的自动化点值。可查询插件标识和媒体引用 | Bitwig Studio 5.0 官方示例的工程 XML。音高从 65 改成 66 后通过官方 XSD 校验。测试归档中的媒体、插件状态等其他成员逐字节一致 |
-| Ableton Live · `.als` | 音符起点、时值、力度、释放力度和已有启用状态；片段和定位标记的名称。音高按所在键位组读取 | Live 12.3.6 工程，161 个轨道对象，音符力度 127 → 83 |
+| Ableton Live · .als | 已保存的 Ableton Live 编排可离线改轨名、推子、声像、音符、标记和音频片段，重连素材，试听单条音频轨最多 30 秒。转入 .als 需 Live 保存的固定速度 4/4 模板，每轨一个未循环的独立占位片段，音频关闭 Warp。请连同 Samples 交付。试听含片段增益与线性淡化，未含设备、发送和轨道混音。Warp 采用变速重采样。Session 和 Groove 不计入编排。文件级验证，需在 Live 打开核对。 | Live 12.3.6 文件范围和合成编排回读 |
 | FL Studio · `.flp` | fl_create 创建 20.8.4 基础工程，transfer_project 支持 FLP 双向迁徙。配套 WAV 请一并保留。可修改 Pattern 内音符的起点、时值、音高、力度、声像、微调音高和释放值 | FL Studio 20.8.4 多通道 Pattern，音高 60 → 58，工程只变化一个字节 |
-| REAPER · `.rpp` | 轨道名、片段名、片段起点和长度。起点和长度单位为秒 | 19 条轨道、88 个片段，其中一个片段从约 9.366 秒缩短到 2.25 秒 |
+| REAPER · `.rpp` | 详见第 16 篇 C、D。新建、轨道和片段、音符、CC、弯音、简单自动化、插槽旁通。reaper.fx 和渲染另需本机 REAPER | Windows 7.86 合成工程另存重开，独立插件改参和同段渲染，Mac 待验 |
 | LMMS · `.mmp`、`.mmpz` | 轨道名称、静音和独奏，Pattern 起点，音符音高、起点、力度、声像和正时值等现有字段 | 官方多轨示例，压缩工程改音符力度，未压缩工程改含中文、引号与 & 的轨道名 |
 | Ardour · `.ardour` | 播放列表里的 Region 名称、普通 Location 标记名称。可读样例中保存的位置和长度 | Ardour 官方单 Region 工程，以中文重命名后回读 |
 

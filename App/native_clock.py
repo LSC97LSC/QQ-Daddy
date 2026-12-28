@@ -135,8 +135,13 @@ def write_clock(request):
             need(new_tempos == (old_tempos if tempos is None else tempos), 'Tempo map readback differs')
             if tempos is not None:
                 layout = written_graph.clock_fields[after_tempo[0]]
-                need(layout.get('point_count', (layout['end'] - layout['trailer']) // 4) == len(tempos),
-                     'Per-event tempo data does not match the new event count')
+                if graph.versions['MTempoTrackEvent']==2:
+                    need(written_graph.width==4 and written_graph.versions['MTempoTrackEvent']==2
+                         and layout['trailer']==layout['end'] and layout['count']==len(tempos),
+                         'Cubase 12 tempo table or footer changed unexpectedly')
+                else:
+                    need(layout.get('point_count', (layout['end'] - layout['trailer']) // 4) == len(tempos),
+                         'Per-event tempo data does not match the new event count')
             if meters is None:
                 need(new_meters == old_meters, 'Untouched signature map changed')
             else:

@@ -111,7 +111,7 @@ def new_midi(q,work):
     return ir.Project(ir.Transport(bpm_value(q.get('bpm',120)),4,4), ir.Metadata(),rows,(),work,work)
 
 
-def normalize(project):
+def normalize(project,native=False):
     aliases = []
     def safe(value,fallback):
         if ascii_name(value):return value
@@ -126,7 +126,7 @@ def normalize(project):
     bpm_value(project.transport.tempo)
     for point in project.transport.tempo_map:
         bpm_value(point.bpm)
-    need((project.transport.numerator,project.transport.denominator)==(4,4) and
+    need(native or (project.transport.numerator,project.transport.denominator)==(4,4) and
          all((m.numerator,m.denominator)==(4,4) for m in project.transport.meter_map),
          'This importer currently verifies 4/4 only')
     total = 0
@@ -169,7 +169,7 @@ def normalize(project):
     return aliases
 
 
-def generate(q):
+def generate(q,*,native_clock=None):
     dest = location(q['destination'],new=True)
     with tempfile.TemporaryDirectory(dir=dest.parent,prefix='.qq-create-') as tmp:
         work = Path(tmp)
@@ -178,7 +178,10 @@ def generate(q):
             project = unpack(location(q['source'],'.dawproject'),work,q['source_sha256'])
         else:
             project = new_midi(q,work)
-        aliases = normalize(project)
+        if native_clock:
+            from logic_arrangement import transport
+            transport(project,native_clock)
+        aliases = normalize(project,native=bool(native_clock))
         out = work/dest.name
         report = convert(project,out)
         if aliases:
@@ -198,6 +201,10 @@ def generate(q):
             need(len(list((out/'Media/Audio Files').glob('*.wav')))==report.audio_regions,'Media count mismatch')
         if len(project.transport.tempo_map)<=1:
             need(session.rows['tempo/0']['values']['bpm']==project.transport.tempo,'Tempo verification failed')
+        if native_clock:
+            need(session.pd.get_tempo_map()==[(round(x.time*PPQ),x.bpm) for x in project.transport.tempo_map]
+                 and session.pd.get_meter_map()==[(round(x.time*PPQ),x.numerator,x.denominator) for x in project.transport.meter_map],
+                 'Logic transport readback mismatch')
         info['warnings'].extend(report.warnings+report.skipped)
         publish(out,dest)
     return dict(info,destination=str(dest),verified=True,aliases=aliases,source_tracks=len(project.tracks))

@@ -78,6 +78,10 @@ def records(idx,q):
                     item['position_limits'] = dict(parameter=key, minimum=lo, maximum=hi,
                                                    previous_id=prev, next_id=nxt, track_end=extent,
                                                    scope='single_edit_preserve_final_order')
+            if hasattr(r,'marker_limits'):item['position_limits']=r.marker_limits
+            if r.kind=='clip' and hasattr(idx,'song_parts') and r.values.get('native_type')=='MusicPart':
+                item['song_edit']=dict(can_apply=r.id in idx.song_parts,
+                    can_replace=idx.song_parts.get(r.id,(None,False))[1],reason=idx.song_blocked.get(r.id))
             yield dict(item,values=vals,writable=sorted(r.setters))
 
 
@@ -188,6 +192,8 @@ def apply_copy(source,idx,q):
         if rid not in idx.rows and isinstance(rid, str) and rid.startswith(('tempo/', 'meter/')):
             raise ValueError(f'{rid} does not exist. Use set_tempo_map to add or remove native clock events.'
                              if source.suffix.lower() in ('.cpr', '.npr') else f'{rid} does not exist.')
+        if rid not in idx.rows:
+            raise ValueError('Unknown ID. Repeat query.'+(' Use edit_markers to add a point marker.' if source.suffix.lower() in ('.cpr','.npr') else ''))
         row=idx.rows[rid]
         if not matches(row,q,idx.ppq):raise ValueError('Edit outside requested filter: '+rid)
         if q.get('parameter') and q['parameter'].casefold() not in key.casefold():raise ValueError('Edit outside parameter filter')
@@ -202,6 +208,9 @@ def apply_copy(source,idx,q):
             except ValueError as exc:
                 raise ValueError(f'{rid} ({row.track}) {key}: {exc}') from exc
         requested[rid][key]=edit['value']
+    if any(idx.rows[key].kind=='arranger_section' for key in requested):
+        from parameter_arranger import validate_edits
+        validate_edits(idx,requested)
     audio_moves(idx, requested, collect)
     native=source.suffix.lower() in ('.npr','.cpr')
     if native and any('start_tick' in v and 'end_tick' in v for v in requested.values()):
@@ -293,13 +302,13 @@ def transfer_project(q):
     from app import transfer
 
     bool_options = ('bake_fades', 'static_only', 'presets_only')
-    fields = {'op', 'source', 'format', 'output_dir', 'reuse_media_map', *bool_options}
+    fields = {'op', 'source', 'format', 'output_dir', 'reuse_media_map', 'song_template', 'song_template_sha256', 'song_source_sha256','als_template','als_template_sha256','als_source_sha256', *bool_options}
     extra = q.keys() - fields
     if extra:
         raise ValueError('Unknown transfer field: ' + ', '.join(sorted(extra)))
     from migration_in import OUTPUTS
     if q.get('format') not in OUTPUTS:raise ValueError('Expected: '+', '.join(OUTPUTS))
-    for field in ('source', 'output_dir', 'reuse_media_map'):
+    for field in ('source', 'output_dir', 'reuse_media_map', 'song_template','als_template'):
         if field == 'source' or field in q:
             if not isinstance(q.get(field), str) or not q[field].strip():
                 raise ValueError('Expected a path for ' + field)
@@ -311,7 +320,9 @@ def transfer_project(q):
     report = transfer(source, q.get('output_dir', source.parent), q['format'],
                       log=lambda message: None, bake_fades=q.get('bake_fades', False),
                       static_only=q.get('static_only', True), reuse_file=q.get('reuse_media_map'),
-                      load_plugins=not q.get('presets_only', False))
+                      load_plugins=not q.get('presets_only', False), song_template=q.get('song_template'),
+                      song_template_sha256=q.get('song_template_sha256'), song_source_sha256=q.get('song_source_sha256'),
+                      als_template=q.get('als_template'),als_template_sha256=q.get('als_template_sha256'),als_source_sha256=q.get('als_source_sha256'))
     return dict(version=VERSION, result=report)
 
 
@@ -321,6 +332,21 @@ def execute(q):
     from product_edition import current
     if not current.has_stems and isinstance(op,str) and op.startswith(('drums.','stems.')):
         raise ValueError('分轨功能仅在完整版中提供。 Stem separation is available in QQ Daddy Full.')
+    if op in ('als.notes','als.markers','als.preview'):
+        from live_set import execute as live
+        return live(Path(q['source']),q,VERSION)
+    if op=='reaper.create':
+        from reaper_project import create as create_rpp
+        return dict(version=VERSION,result=create_rpp(q))
+    if op=='reaper.events':
+        from reaper_project import execute as edit_rpp
+        return edit_rpp(Path(q['source']),q,VERSION)
+    if op=='reaper.fx':
+        from reaper_fx import execute as reaper_fx
+        return dict(version=VERSION,**reaper_fx(q))
+    if op=='reaper.render':
+        from reaper_render import execute as render_saved_rpp
+        return dict(version=VERSION, **render_saved_rpp(q))
     if op in ('mixdown.preflight','mixdown.verify'):
         from mcp_mixdown import offline
         return dict(version=VERSION, **offline(q))
@@ -404,7 +430,7 @@ def execute(q):
     if op=='restore_midi_cc' and q.get('action')!='save':
         from native_restore import check
         return dict(version=VERSION, result=check(q))
-    if op in ('track_tree', 'arrange_tracks', 'rename_tracks', 'add_cc', 'edit_midi_parts', 'restore_midi_cc'):
+    if op in ('track_tree', 'arrange_tracks', 'rename_tracks', 'add_cc', 'edit_midi_parts', 'restore_midi_cc', 'edit_markers'):
         from native_arrange import arrange, read_tree
         if op == 'track_tree':
             return dict(version=VERSION, **read_tree(q))
@@ -426,6 +452,9 @@ def execute(q):
     if op=='tempo_midi':
         from tempo_anchors import create
         return dict(version=VERSION,result=create(q))
+    if op=='song.replace_notes':
+        from native_session_read import execute as edit_song
+        return edit_song(Path(q['source']).absolute(),q,VERSION)
     if op not in ('summary','query','gaps','review','apply'):raise ValueError('Unknown operation')
     allowed={'op','source','track','kind','id','lane','parameter','first_beat_tick','offset','limit','from_tick','to_tick',
              'from_beat','to_beat','from_seconds','to_seconds','destination','source_sha256','changes',
@@ -442,7 +471,7 @@ def execute(q):
     if op == 'query' and path.suffix.lower() in ('.cpr','.npr') and q.get('kind'):
         kinds = ('track','channel','audio','tempo','meter','note','cc','pitch_bend','program','aftertouch',
                  'poly_pressure','automation','automation_lane','chord','scale','marker','video',
-                 'arranger_section','arranger_chain')
+                 'arranger_section','arranger_chain','pattern')
         if q['kind'] not in kinds:
             raise ValueError(f"Unknown CPR/NPR kind {q['kind']!r}. For audio events use kind=audio. "
                              "Use summary.counts and follow next_offset. Available kinds: "+', '.join(kinds))
@@ -454,6 +483,9 @@ def execute(q):
     if op=='summary':
         summary=dict(base,counts=dict(Counter(r.kind for r in idx.rows.values())))
         text_warnings=[r.id for r in idx.rows.values() if r.kind=='channel' and '_text_encoding_warning' in r.values]
+        if summary['counts'].get('pattern'):
+            summary['pattern_steps_decoded']=False
+            summary['pattern_hint']='Query kind=pattern for positions. Convert Pattern to MIDI Part in a copy before a full note transfer.'
         if text_warnings:summary['escaped_channel_text']=text_warnings
         return summary
     if op=='apply':return dict(base,**{'result':apply_copy(path,idx,q)})

@@ -1,5 +1,8 @@
 # 第一次让 Agent 操作 Ableton Live
 
+已有 .als 或要转入 Live 时先读[第 18 篇 · Live 编排离线处理](18-Ableton%20Live%20编排离线处理.md)。不要求启用实时控制。
+
+
 先向用户说明需要哪一条连接。读取保存的 .als 可以离线完成。操作打开的 Live Set 需要宿主端组件。QQ Daddy 和 Producer Pal 可以单独使用，也可以并存。用户只想建轨、加载插件或编写 MIDI 时，可以只配 Producer Pal。
 
 ## 先做只读检查
