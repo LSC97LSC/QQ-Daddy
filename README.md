@@ -305,13 +305,34 @@ QQ Daddy是所有音乐人的爸爸。他让音乐人不再需要等待新版本
 
 ## 3. 最新版本下载与说明书 / Latest downloads and manuals
 
-**1.5.44 · 2026-12-28**　Windows x64 · macOS Universal（Apple Silicon 和 Intel）
+**[下载 QQ Daddy 1.5.44 / Latest release](https://github.com/Qing-Audio/QQ-Daddy/releases/latest)　·　1.5.44 Stable　·　2026-12-28**
 
-[中文使用指南](Manuals/使用说明.md) · [English user guide](Manuals/User%20Guide.md) · [Agent 操作指南 / Agent guides](Manuals/)
+**先选版本。** 不用分轨可选 **Lite**。**完整版**下载仅含本体，使用分轨还需匹配资源。已有兼容资源可复用。分轨权重再分发许可仍在核实，本页只列相关包的历史和校验值。
+**Choose an edition.** Pick **Lite** if you do not need stem separation. **Full** is the base installer. Separation requires matching resources. Reuse a compatible installation. Bundles with unconfirmed weight redistribution rights are listed by name and hash only.
 
-1.5.44 的 Windows 和 Mac 安装包正在上传核对。GitHub 自动生成的 Source code 是源码，不能直接安装。
+**再选系统。** Windows 64 位选择 EXE。Apple 芯片和 Intel Mac 选择同一个 Universal ZIP，完整解压后打开安装程序。
+**Choose a platform.** Use the x64 EXE on Windows. Both Apple silicon and Intel Macs use the same Universal ZIP. Extract it in full before opening the installer.
 
-The 1.5.44 installers are being uploaded and checked. GitHub’s automatic source archives are for developers.
+使用 AI 时选同版本、同版本类型的 Agent ZIP，整包交给助手。中英文安装说明和手册均为 HTML，下载后用浏览器打开。
+Give your assistant the Agent ZIP matching the version and edition. Download the bilingual HTML guides and open them in a browser.
+
+GitHub 自动生成的 `Source code (zip)` 和 `Source code (tar.gz)` 仅供查阅和构建源码，无法直接安装。
+GitHub’s automatic source archives contain code. Use the platform installer to install the app.
+
+先核对 SHA-256。更新插件前保存工程并退出宿主。遇到校验不符或安全警告请先停止，核实文件来源。
+Check SHA-256, save your work and quit the DAW before updating plug-ins. Stop and verify the source if a checksum differs or a security warning appears.
+
+| 版本 / Edition | Windows x64 | macOS · Apple Silicon & Intel |
+|---|---|---|
+| Lite | [下载 Windows 安装包 / EXE](https://github.com/Qing-Audio/QQ-Daddy/releases/download/v1.5.44/QQ-Daddy-Lite-1.5.44-Windows-x64-Setup.exe) | [下载 Mac 安装包 / Universal ZIP](https://github.com/Qing-Audio/QQ-Daddy/releases/download/v1.5.44/QQ-Daddy-Lite-1.5.44-macOS-Universal.zip) |
+| 完整版 / Full | [下载 Windows 安装包 / EXE](https://github.com/Qing-Audio/QQ-Daddy/releases/download/v1.5.44/QQ-Daddy-1.5.44-Windows-x64-Setup.exe) | [下载 Mac 安装包 / Universal ZIP](https://github.com/Qing-Audio/QQ-Daddy/releases/download/v1.5.44/QQ-Daddy-1.5.44-macOS-Universal.zip) |
+
+| 版本 / Edition | 使用说明 / Manual | 安装说明 / Installation | AI |
+|---|---|---|---|
+| Lite | [中文说明书 / English manual](https://github.com/Qing-Audio/QQ-Daddy/releases/download/v1.5.44/QQ-Daddy-1.5.44-Lite-Manual.html) | [中文安装说明 / Installation guide](https://github.com/Qing-Audio/QQ-Daddy/releases/download/v1.5.44/QQ-Daddy-1.5.44-Lite-Install.html) | [Agent ZIP](https://github.com/Qing-Audio/QQ-Daddy/releases/download/v1.5.44/QQ-Daddy-1.5.44-Lite-Agent.zip) |
+| 完整版 / Full | [中文说明书 / English manual](https://github.com/Qing-Audio/QQ-Daddy/releases/download/v1.5.44/QQ-Daddy-1.5.44-Full-Manual.html) | [中文安装说明 / Installation guide](https://github.com/Qing-Audio/QQ-Daddy/releases/download/v1.5.44/QQ-Daddy-1.5.44-Full-Install.html) | [Agent ZIP](https://github.com/Qing-Audio/QQ-Daddy/releases/download/v1.5.44/QQ-Daddy-1.5.44-Full-Agent.zip) |
+
+[宿主支持表 / DAW support](https://github.com/Qing-Audio/QQ-Daddy/releases/download/v1.5.44/QQ-Daddy-1.5.44-DAW.html) · [校验与历史清单 / SHA-256 inventory](https://github.com/Qing-Audio/QQ-Daddy/releases/download/v1.5.44/QQ-Daddy-1.5.44-SHA256.txt)
 
 <a id="history"></a>
 ## 4. 逐版本更新记录 / Version history
