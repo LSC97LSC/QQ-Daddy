@@ -1,10 +1,7 @@
-"""Split a tested, signed macOS payload. Never change the runtime's install paths.
-Install required component PKGs first and the application last. The body reuses matching
-files from a legacy bundle by content. Xcode / Installer tests run on the Mac builder.
-"""
+"""Seal the app independently from the seven external stem payloads."""
 from pathlib import Path
 from collections import defaultdict
-import hashlib, json, os, plistlib, subprocess, sys
+import hashlib, json, os, plistlib, shutil, subprocess, sys
 
 RES=Path('Applications/QQ Daddy.app/Contents/Resources')
 RESOURCE_VERSION='1.0.0'
@@ -49,34 +46,18 @@ def collect(res):
         rel=f.relative_to(res)
         part=key(rel)
         if part:
-            if '\n' in str(rel) or '\\' in str(rel):raise ValueError(str(rel))
+            if '\n' in rel.as_posix() or '\\' in rel.as_posix():raise ValueError(str(rel))
             groups[part].append((rel.as_posix(),f.stat().st_size,digest(f)))
     return groups
 
 def run(*args):
     subprocess.run([str(a) for a in args],check=True)
 
-def script(p,t):
-    p.write_text('#!/bin/bash\nset -eu\nexport PATH=/usr/bin:/bin:/usr/sbin:/sbin\n'+t,encoding='utf8')
-    p.chmod(0o755)
-
 def write_checks(scripts,parts):
     scripts.mkdir(exist_ok=True)
     for part in parts:
         (scripts/(part['id']+'.sha256')).write_text(''.join(h+'  '+path+'\n' for path,n,h in part['files']),encoding='utf8')
-    script(scripts/'preinstall','''base="$(cd "$(dirname "$0")" && pwd)"
-res="${3%/}/Applications/QQ Daddy.app/Contents/Resources"
-failed=0
-for list in "$base"/*.sha256; do
-  if ! (cd "$res" && /usr/bin/shasum -a 256 -c "$list" >/dev/null 2>&1); then
-    echo "请先安装匹配的分轨组件 / Install the matching stem component: $(basename "$list" .sha256)" >&2
-    failed=1
-  fi
-done
-exit "$failed"
-''')
-    script(scripts/'postinstall','''/usr/bin/codesign --verify --deep --strict "${3%/}/Applications/QQ Daddy.app"
-''')
+
 
 def build(work,pkg,arch):
     if arch not in ('arm64','x86_64'):raise ValueError(arch)
@@ -97,6 +78,7 @@ def build(work,pkg,arch):
     chunks=work/'split-trees'
     chunks.mkdir()
     moved=[]
+    marker=res/"external-stems.list"
     try:
         for part,records in sorted(groups.items()):
             tree=chunks/part
@@ -106,8 +88,12 @@ def build(work,pkg,arch):
             for rel,n,h in records:
                 dst=tree/rel
                 dst.parent.mkdir(exist_ok=True,parents=True)
-                (res/rel).rename(dst)
-                moved.append((dst,res/rel))
+                if rel.startswith('Models/MSST/'):
+                    # The signed UI reads the small catalog even with the external disk offline.
+                    shutil.copy2(res/rel,dst)
+                else:
+                    (res/rel).rename(dst)
+                    moved.append((dst,res/rel))
             run('/usr/bin/pkgbuild','--root',tree,'--install-location','/'+RES.as_posix(),'--identifier',
                 PREFIX+'.'+arch+'.'+part,'--version',RESOURCE_VERSION,'--ownership','recommended',out)
             receipt=subprocess.check_output(['/usr/sbin/pkgutil','--payload-files',out],text=True)
@@ -116,6 +102,10 @@ def build(work,pkg,arch):
             parts.append(dict(id=part,revision=revision,file=name,bytes=out.stat().st_size,sha256=digest(out),files=records))
         scripts=work/'split-scripts'
         write_checks(scripts,parts)
+        marker.write_text(''.join(h+'  '+rel+'\n' for part in parts for rel,n,h in part['files']),encoding='utf8')
+        # Sign only at build time. No post-install changes to sealed application contents.
+        run('/usr/bin/codesign','--force','--sign','-',res.parent.parent)
+        run('/usr/bin/codesign','--verify','--deep','--strict',res.parent.parent)
         spec=work/'split-bundles.plist'
         run('/usr/bin/pkgbuild','--analyze','--root',staging,spec)
         settings=plistlib.loads(spec.read_bytes())
@@ -132,14 +122,16 @@ def build(work,pkg,arch):
         if not all(name in receipt for name in ['QQ Daddy CLI','QQ Daddy.vst3','QQ Daddy.component','concert-notes.onnx','用户使用说明书.html']):
             raise ValueError('Incomplete app payload')
         paths={p.removeprefix('./') for p in receipt.splitlines()}
-        if any((RES/r[0]).as_posix() in paths for records in groups.values() for r in records):raise ValueError('Stem in app')
+        if any(not r[0].startswith("Models/MSST/") and (RES/r[0]).as_posix() in paths for records in groups.values() for r in records):raise ValueError('Stem in app')
         index=dict(schema=1,platform='macos-'+arch,edition='full',appVersion=version,resourceVersion=RESOURCE_VERSION,
                    body=dict(file=pkg.name,sha256=digest(pkg),bytes=pkg.stat().st_size),components=parts)
         pkg.with_suffix('.stems.json').write_text(json.dumps(index,ensure_ascii=False),encoding='utf8')
     finally:
         for source,target in moved:source.rename(target)
+        if marker.exists():marker.unlink()
+        run('/usr/bin/codesign','--force','--sign','-',res.parent.parent)
     run('/usr/bin/codesign','--verify','--deep','--strict',res.parent.parent)
-    run('/bin/bash',work/'split-scripts/preinstall',pkg,'/',staging)
+    assert all(digest(res/rel)==h for part in parts for rel,n,h in part['files'])
     print('App and seven independently reusable stem components verified',arch,version)
 
 if __name__=='__main__':build(Path(sys.argv[1]),Path(sys.argv[2]),sys.argv[3])

@@ -68,16 +68,18 @@ def number(n):
 def create(score, destination, cli):
     path = Path(destination).expanduser().absolute()
     ext = path.suffix.lower()
-    require(ext in ('.logicx', '.cpr', '.npr'), 'Output must end in .cpr, .npr or .logicx')
+    require(ext in ('.logicx', '.cpr', '.npr', '.flp'), 'Output must end in .cpr, .npr, .flp or .logicx')
     require(not os.path.lexists(path), 'Output already exists. Choose a new name.')
     require(path.parent.is_dir(), 'Create the destination directory first.')
+    fl = ext == '.flp'
     logic = ext == '.logicx'
+    ticks = fl or logic
     command = backend(cli, logic)
     doc = json.loads(Path(score).read_bytes())
     require(set(doc) == {'bpm', 'tracks'}, 'Use score.json with bpm and tracks only.')
     bpm = doc['bpm']
     require(number(bpm) and bpm > 0 and type(doc['tracks']) is list and doc['tracks'], 'Check bpm and tracks.')
-    ppq = 960 if logic else 480
+    ppq = 960 if ticks else 480
     seen, tracks, expected = set(), [], []
     for row in doc['tracks']:
         require(set(row) == {'name', 'notes'}, 'Each track needs name and notes.')
@@ -97,16 +99,16 @@ def create(score, destination, cli):
             tick, span = round(beat*ppq), round(length*ppq)
             require(span > 0 and abs(beat*ppq-tick) < 1e-5 and abs(length*ppq-span) < 1e-5,
                     f'Use positions and lengths representable at {ppq} ticks per quarter note.')
-            timing = dict(start_tick=tick, duration_ticks=span) if logic else dict(start=beat*60/bpm, duration=length*60/bpm)
+            timing = dict(start_tick=tick, duration_ticks=span) if ticks else dict(start=beat*60/bpm, duration=length*60/bpm)
             notes.append(dict(pitch=p, velocity=v, **timing))
             expected.append((name, p, v, tick, span))
-        tracks.append(dict(name=name, notes=notes) if logic else dict(type='midi', name=name, notes=notes))
-    if not logic:
+        tracks.append(dict(name=name, notes=notes) if ticks else dict(type='midi', name=name, notes=notes))
+    if not ticks:
         call(command, op='instrument.help')
-    made = call(command, op='logic.create' if logic else 'create_project',
-                destination=str(path), bpm=bpm, tracks=tracks, **({} if logic else {'meter': [4, 4]}))
+    made = call(command, op='fl.create' if fl else 'logic.create' if ticks else 'create_project',
+                destination=str(path), bpm=bpm, tracks=tracks, **({} if ticks else {'meter': [4, 4]}))
     result = made['result']
-    fingerprint = result['source_sha256' if logic else 'sha256']
+    fingerprint = result['source_sha256' if ticks else 'sha256']
 
     def query(kind):
         offset = 0
@@ -123,9 +125,9 @@ def create(score, destination, cli):
     actual = []
     for item in query('note'):
         v = item['values']
-        start = v['start_tick']
-        duration = v['duration_ticks'] if logic else v['end_tick'] - start
-        actual.append((item['track'], v['pitch'], v['velocity'], round(start), round(duration)))
+        start = v['position_ticks' if fl else 'start_tick']
+        duration = v['duration_ticks'] if ticks else v['end_tick'] - start
+        actual.append((item['track'], v['key' if fl else 'pitch'], v['velocity'], round(start), round(duration)))
     tempo = next(query('tempo'))['values']
     saved = tempo['fixed_bpm'] if tempo.get('mode') == 1 else tempo['bpm']
     require(sorted(actual) == sorted(expected) and math.isclose(saved, bpm, rel_tol=1e-6),
@@ -139,7 +141,7 @@ def create(score, destination, cli):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('score', help='Input in the supplied score.json format')
-    parser.add_argument('destination', help='New .cpr, .npr or .logicx path')
+    parser.add_argument('destination', help='New .cpr, .npr, .flp or .logicx path')
     parser.add_argument('--cli', help='Path to the installed QQ Daddy CLI')
     args = parser.parse_args()
     try:

@@ -343,9 +343,13 @@ def execute(path, q, version):
                 return xml_index(raw,suffix)
         idx = indexer(data)
         base = dict(version=version,format=FORMATS[suffix],source_sha256=fingerprint)
+        if suffix=='.flp':
+            base.update(fl_version=idx.fl_version,ppq=idx.ppq,bpm=idx.bpm,selected_arrangement=idx.active)
         if op == 'summary':
             return dict(base,counts=dict(Counter(r.kind for r in idx.rows.values())))
         if op == 'gaps':
+            if suffix=='.flp':
+                return dict(base,**page([{'reason':'Use transfer_project for fixed-tempo patterns and WAV. Check external media, automation, instruments and clip offsets in FL.'}],q))
             return dict(base,**page([{'reason':'Only listed fields are mapped. Times use native container units; review or cross-format conversion is unavailable.'}],q))
         if op == 'query':
             return dict(base,**page(records(idx,q),q))

@@ -11,9 +11,9 @@ INPUTS={
     '.acep':'ACE Studio', '.cpr':'Cubase', '.npr':'Nuendo', '.xml':'Steinberg',
     '.dawproject':'DAWproject', '.mid':'MIDI', '.midi':'MIDI', '.logicx':'Logic Pro',
     '.song':'Studio One / Fender Studio Pro', '.bwproject':'Bitwig Studio', '.als':'Ableton Live',
-    '.flp':'FL Studio 20', '.rpp':'REAPER', '.mmp':'LMMS', '.mmpz':'LMMS', '.ardour':'Ardour',
+    '.flp':'FL Studio', '.rpp':'REAPER', '.mmp':'LMMS', '.mmpz':'LMMS', '.ardour':'Ardour',
     '.wav':'WAV'}
-OUTPUTS=('npr','cpr','xml','acep','dawproject','logicx','rpp','mid','mmp','mmpz')
+OUTPUTS=('npr','cpr','xml','acep','dawproject','logicx','flp','rpp','mid','mmp','mmpz')
 
 def fmt(p):
     return 'mid' if p.suffix.lower()=='.midi' else p.suffix[1:].lower()
@@ -247,13 +247,8 @@ class Session:
         from portable_projects import read_document
         with self.path.open('rb') as f:data=read_document(f,self.path.suffix.lower())
         if ext=='flp':
-            from portable_flp import index_flp
-            idx=index_flp(data)
-            self.warn('FL Studio 20 按 Pattern 和通道分轨，从各 Pattern 起点排布，未重建播放列表。按 120 BPM 保留拍位。')
-            for r in idx.rows.values():
-                v=r.values
-                if r.kind=='note':self.note(r.track,r.track,v['position_ticks']*.5/idx.ppq,v['duration_ticks']*.5/idx.ppq,v['key'],v['velocity'])
-            return
+            from fl_project import import_tracks
+            return import_tracks(self,data)
         if ext=='rpp':return self.rpp(data)
         data=data.replace(b'<!DOCTYPE lmms-project>',b'')
         need(b'<!entity' not in data.lower() and b'\x00' not in data[:96],'Unsupported XML')

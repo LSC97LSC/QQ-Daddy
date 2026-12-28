@@ -16,7 +16,7 @@ def configure(items):
 configure(settings)
 settings_file.write_bytes(plistlib.dumps(settings))
 subprocess.run(["pkgbuild", "--root", payload, "--install-location", "/", "--component-plist",
-                settings_file, "--identifier", "com.qingaudio.qqdaddy.lite.pkg", "--version", "1.4.64",
+                settings_file, "--identifier", "com.qingaudio.qqdaddy.lite.pkg", "--version", "1.4.66",
                 "--ownership", "recommended", output], check=True)
 files = subprocess.check_output(["pkgutil", "--payload-files", output], text=True).splitlines()
 for part in ["/edition-lite", "/concert-notes.onnx", "/QQ Score Editor", "/QQ Daddy CLI"]:

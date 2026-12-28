@@ -13,9 +13,10 @@ from stem_output import check_cancelled, publish
 
 
 def locations():
-    root = Path(sys.executable).parent if getattr(sys, 'frozen', False) else Path(__file__).resolve().parent
+    import stem_location
+    root = stem_location.root()
     engine = Path(os.environ.get('QQ_DADDY_STEM_ENGINE', root/'Stem Engine'))
-    python = engine/('python.exe' if os.name=='nt' else 'bin/python3')
+    python = engine/'python.exe' if os.name=='nt' else stem_location.app_root()/'Stem Engine/bin/python3'
     worker = engine/'qq_stem_worker.py' if getattr(sys,'frozen',False) else Path(__file__).with_name('qq_stem_worker.py')
     models = Path(os.environ.get('QQ_DADDY_SONG_MODELS', root/'Models'/'Song'))
     return python, worker, models
@@ -34,6 +35,9 @@ def separate_song(source, *, model, device='auto', cancel=None, progress=lambda 
         raise ValueError('请选择非空单声道或立体声 WAV / Select a non-empty mono or stereo WAV')
     python, worker, models = locations()
     from msst_assets import ASSETS
+    if model in ASSETS:
+        from stem_location import optional_folder
+        models = optional_folder(spec.filename)
     if model in ASSETS and not (models/spec.filename).is_file():
         raise FileNotFoundError('请先下载所选模型 / Download the selected model first: '+spec.filename)
     for path in (python,worker,models/spec.filename):
@@ -55,6 +59,16 @@ def separate_song(source, *, model, device='auto', cancel=None, progress=lambda 
         env.pop('PYTHONPATH',None)
         env.pop('PYTHONHOME',None)
         command = [str(python), '-X','utf8', str(worker), str(source), str(work), str(models), model, device]
+        if sys.platform == 'darwin' and getattr(sys, 'frozen', False):
+            import stem_location
+            if (stem_location.app_root().parent/'Resources/external-stems.list').is_file():
+                # The shared interpreter stays in the signed app. Only the worker loads PyTorch.
+                site = worker.parent/'lib'/('python%d.%d' % sys.version_info[:2])/'site-packages'
+                bootstrap = ('import sys,runpy; sys.path[:0]=sys.argv[1:3]; '
+                             'sys._MEIPASS=sys.argv[3]; del sys.argv[:4]; '
+                             'runpy.run_path(sys.argv[0],run_name="__main__")')
+                command = [str(python), '-I', '-B', '-X', 'utf8', '-c', bootstrap,
+                           str(worker.parent), str(site), str(worker.parent.parent), *command[3:]]
         log = work/'run.log'
         with log.open('wb') as output:
             child = subprocess.Popen(command,stdout=output,stderr=subprocess.STDOUT,stdin=subprocess.DEVNULL,

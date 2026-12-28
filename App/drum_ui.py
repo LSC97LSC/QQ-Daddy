@@ -10,7 +10,7 @@ from desktop_style import CycleButton, ScrollPage
 from inference_device import device_label
 from stem_help import ModelTip, NOTES, STEM_LABELS
 from msst_assets import ASSETS, prepare
-from song_stems import locations
+from stem_location import optional_folder
 from stem_catalog import CATEGORIES, DRUM_FIVE, MODELS, REPLACEMENTS, separate
 
 
@@ -105,8 +105,8 @@ class DrumPage(ScrollPage):
         key = self.asset_key()
         if self.running or key not in ASSETS:
             return
-        folder = locations()[2]
         asset = ASSETS[key]
+        folder = optional_folder(asset['file'])
         if not messagebox.askokcancel(self.tr('下载模型'), f"{self.tr('下载模型')} · {asset['bytes']/1e9:.2f} GB\n{folder}", parent=self):
             return
         self.running = True
@@ -246,7 +246,7 @@ class DrumPage(ScrollPage):
         self.dropzone.state(['disabled' if self.running else '!disabled'])
         self.merge_box.state(['disabled' if self.running else '!disabled'])
         asset = ASSETS.get(self.asset_key())
-        missing = bool(asset and not (locations()[2]/asset['file']).is_file())
+        missing = bool(asset and not (optional_folder(asset['file'])/asset['file']).is_file())
         if missing:
             self.download_button.configure(text=self.tr('下载模型')+f" · {asset['bytes']/1e9:.2f} GB")
             self.download_button.pack(side='left', padx=(8,0))

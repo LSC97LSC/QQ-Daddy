@@ -20,14 +20,16 @@ if (resources / "edition-lite").exists():
     os.environ.setdefault("QQ_DADDY_SETTINGS_DIR", str(shared / "Lite Settings"))
     runpy.run_module("qq_ai_daddy", run_name="__main__")
     sys.exit(0)
-models = shared / "Models" / "Song"
-models.mkdir(parents=True, exist_ok=True)
-for base in (resources / "Models" / "Song").iterdir():
-    link = models / base.name
-    if not os.path.lexists(link):
-        try: link.symlink_to(base)
-        except FileExistsError: pass
-os.environ.setdefault("QQ_DADDY_SONG_MODELS", str(models))
+# A legacy or pre-split build still needs the per-user model links.
+if not (resources / "external-stems.list").exists():
+    models = shared / "Models" / "Song"
+    models.mkdir(parents=True, exist_ok=True)
+    for base in (resources / "Models" / "Song").iterdir():
+        link = models / base.name
+        if not os.path.lexists(link):
+            try: link.symlink_to(base)
+            except FileExistsError: pass
+    os.environ.setdefault("QQ_DADDY_SONG_MODELS", str(models))
 cache = shared / "Cache"
 cache.mkdir(parents=True, exist_ok=True)
 os.environ.setdefault("NUMBA_CACHE_DIR",str(cache / "numba"))

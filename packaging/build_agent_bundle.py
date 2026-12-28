@@ -133,20 +133,49 @@ def build(cli, lite):
         raise ValueError("Missing CPR fixture")
     portable = logic_app(index)
     index['create_from_scratch'] = dict(start='00-先读我.md', script='create_and_verify.py', score='score.json',
-        command='python create_and_verify.py score.json Demo.cpr', outputs=['.cpr', '.npr', '.logicx'],
-        requires=dict(cpr='QQ Daddy CLI', npr='QQ Daddy CLI', logicx='bundled QQ Daddy Logic.pyz'),
+        command='python create_and_verify.py score.json Demo.cpr', outputs=['.cpr', '.npr', '.logicx', '.flp'],
+        requires=dict(flp='QQ Daddy CLI', cpr='QQ Daddy CLI', npr='QQ Daddy CLI', logicx='bundled QQ Daddy Logic.pyz'),
         example=dict(bpm=100, tracks_with_notes=2, notes=5, verified=True))
     index['instrument_workflow'] = dict(script='audition_instrument.py',
         offline='instrument_discover instrument_probe instrument_presets instrument_load saved_instrument_parameters set_saved_instrument_parameters instrument_audition compare_renders listen_render release_render'.split(),
         live='live_instrument_discover instrument_parameters set_instrument_parameter load_live_instrument_program'.split(),
         scopes='Offline ParamID and live tag/index are distinct. Live programs require a verifiable public selector.')
     index['transfer'] = dict(steps=['transfer_formats','transfer_inspect','transfer_project'],verify='Read warnings and check the file in its destination DAW.')
-    extras = {'audition_instrument.py': (HERE/'audition_instrument.py').read_bytes(),
-              '00-先读我.md': ('# ' + edition.name + ' ' + edition.version + ' · 新建工程\n\n' +
+    live = '01-Ableton Live 首次连接.md'
+    index['ableton_first_run'] = dict(guide=live, read_only_check='live_check.py',
+        qq_daddy=dict(script='AbletonMCP',port=9877,verify=['host_status','list_channels']),
+        producer_pal=dict(separate=True,url='http://localhost:3350/mcp',
+            verify=['tools/list','ppal-connect','ppal-read-live-set'],install='https://producer-pal.org/installation/codex-cli'))
+    extras = {live: (HERE.parent/'Manuals'/live).read_bytes(),
+              'live_check.py': (HERE/'live_check.py').read_bytes(),
+              'audition_instrument.py': (HERE/'audition_instrument.py').read_bytes(),
+              '00-先读我.md': ('# ' + edition.name + ' ' + edition.version + ' · 开始使用\n\n' +
+              '这份 ZIP 帮助 Agent 使用 QQ Daddy 操作工程。先根据用户目标选择离线文件、实时连接或创建工程。\n\n' +
+              '## 要操作正在运行的 Ableton Live？\n\n先读 [01-Ableton Live 首次连接.md](01-Ableton%20Live%20首次连接.md)。'
+              '请主动告诉音乐人需要自行安装和启用的组件。用 QQ Daddy 查看轨道或调音量要先启用 AbletonMCP（9877）。'
+              '在 Live 里加载 VST3、写入 MIDI 可另装 Producer Pal（3350），需要 Max for Live。两条连接分别查验。'
+              '可运行 live_check.py 做只读检查。离线读取 .als 不需要安装这两项。\n\n## 从零创建工程\n\n' +
               guide.split('### 从零创建工程，先看这里\n\n')[1].split('### 先选任务')[0] +
               '\n其他任务及完整接口说明请读《' + AGENT_GUIDE_FILENAME + '》。\n').encode('utf8'),
               'create_and_verify.py': (HERE/'create_and_verify.py').read_bytes(),
               'score.json': (HERE/'score.json').read_bytes()}
+    import tempfile
+    score=json.loads(extras['score.json'])
+    request=dict(op='fl.create',bpm=score['bpm'],tracks=[
+        dict(name=t['name'],notes=[dict(pitch=n['pitch'],velocity=n['velocity'],start_tick=round(960*n['beat']),
+            duration_ticks=round(960*n['length'])) for n in t['notes']]) for t in score['tracks']])
+    index['fl_studio']=dict(mcp='fl_create',cli='fl.create',ppq=960,seconds='create_project',
+                            transfer='flp',example='FL Studio/Melody.flp',keep_wav=True,host_open_verified=False)
+    with tempfile.TemporaryDirectory(prefix='qd-fl-') as folder:
+        path=Path(folder)/'Melody.flp'
+        result=json.loads(invoke(cli,'--project-api',json.dumps(dict(request,destination=str(path))).encode(),'-'))['result']
+        if result['notes']!=5 or result['source_sha256']!=sha256(path.read_bytes()).hexdigest():
+            raise ValueError('FLP verification failed')
+        for name in [path.name,*result['media']]:
+            extras['FL Studio/'+name]=path.with_name(name).read_bytes()
+    extras['新建FL工程.json']=json.dumps(dict(request,destination='D:/Music/New.flp'),ensure_ascii=False,indent=2).encode()
+    for name in list(keep):
+        if name.startswith('FL Studio/'):keep.pop(name)
     for name in extras:
         keep.pop(name, None)
     entries = {**extras, AGENT_GUIDE_FILENAME: guide.encode("utf8"),

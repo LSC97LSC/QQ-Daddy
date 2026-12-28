@@ -42,8 +42,8 @@ def check(cli, work):
     try:
         request('initialize', protocolVersion='2025-06-18')
         routes = call('transfer_formats')['routes']
-        assert len(routes) == 17 and len(routes['.als']) == 10
-        for source, target, key in [(als, 'cpr', 'midi_notes'), (session, 'dawproject', 'audio_events')]:
+        assert len(routes) == 17 and len(routes['.als']) == 11 and 'flp' in routes['.als'] and 'flp' not in routes['.flp']
+        for source, target, key in [(als, 'cpr', 'midi_notes'), (als, 'flp', 'midi_notes'), (session, 'flp', 'audio_events'), (session, 'dawproject', 'audio_events')]:
             meta = call('transfer_inspect', source=str(source))
             assert meta[key] == 1
             args = dict(source=str(source), format=target, output_dir=str(work))

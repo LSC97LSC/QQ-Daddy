@@ -66,7 +66,8 @@ def _inverse_energy(chunk):
 
 def _model_path(spec):
     override = os.environ.get(spec.path_variable)
-    root = Path(sys.executable).parent if getattr(sys, 'frozen', False) else Path(__file__).resolve().parent
+    import stem_location
+    root = stem_location.root()
     path = Path(override) if override else root / 'Models' / spec.directory / 'drumsep.onnx'
     if not path.is_file():
         raise FileNotFoundError(f'找不到鼓分轨模型 / Drum separation model missing: {path}')

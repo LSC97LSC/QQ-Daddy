@@ -4,11 +4,11 @@ from pathlib import Path
 import argparse, hashlib, json, os, shutil, stat, struct, sys, zipfile, plistlib
 from universal_cache import inputs,sha
 filenames={
-    'full':'QQ-Daddy-1.4.64-macOS-Universal.zip',
-    'complete':'QQ-Daddy-1.4.64-macOS-Universal-Complete.zip',
-    'lite':'QQ-Daddy-Lite-1.4.64-macOS-Universal.zip',
-    'resources':'QQ-Daddy-Resources-1.0.0-macOS-Universal.zip',
-    'external':'QQ-Daddy-Resources-1.0.0-macOS-Universal-Setup.zip'}
+    'full':'QQ-Daddy-1.4.66-macOS-Universal.zip',
+    'complete':'QQ-Daddy-1.4.66-macOS-Universal-Complete.zip',
+    'lite':'QQ-Daddy-Lite-1.4.66-macOS-Universal.zip',
+    'resources':'QQ-Daddy-Resources-1.0.0-Installer-1.4.66-macOS-Universal.zip',
+    'external':'QQ-Daddy-Resources-1.0.0-Installer-1.4.66-macOS-Universal-Setup.zip'}
 def verify(path,mode,meta):
     with zipfile.ZipFile(path) as z:
         names=z.namelist()

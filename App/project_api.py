@@ -284,6 +284,9 @@ def execute(q):
     if isinstance(op, str) and op.startswith('instrument.'):
         from instrument_api import execute as saved_instrument
         return dict(version=VERSION, **saved_instrument(q))
+    if op=='fl.create':
+        from fl_project import create
+        return create(q,VERSION)
     if op in ('logic.create','logic.import','logic.notes') or (
             op in ('query','summary','apply') and isinstance(q.get('source'),str)
             and Path(q['source']).suffix.lower()=='.logicx'):
@@ -303,20 +306,23 @@ def execute(q):
 
     if op == 'stems.download':
         from msst_assets import ASSETS, prepare
-        from song_stems import locations
+        from stem_location import optional_folder
         key = q['model']
         if key == 'vocal_trio':
             key = 'duality'
         if key not in ASSETS:
             raise ValueError('Only optional MSST models can be downloaded')
-        folder = locations()[2]
+        folder = optional_folder(ASSETS[key]['file'])
         prepare(key, folder, None, lambda n: None)
         return dict(version=VERSION, model=key, path=str(folder/ASSETS[key]['file']))
     if op in ('stems.models', 'drums.models'):
         from stem_catalog import DRUM, MODELS
         from stem_help import NOTES
         from msst_assets import ASSETS
-        return dict(version=VERSION, models=[dict(id=k, category=v.category, name=v.label, stems=v.stems,
+        import stem_location
+        base = stem_location.root()
+        return dict(version=VERSION, stem_resources_dir=str(base), resources_reachable=(base/'Stem Engine/qq_stem_worker.py').is_file(),
+                    models=[dict(id=k, category=v.category, name=v.label, stems=v.stems,
                     help_zh=NOTES[k][0], help_en=NOTES[k][1], model_bytes=ASSETS.get('duality' if k=='vocal_trio' else k,{}).get('bytes'))
                     for k,v in MODELS.items() if op == 'stems.models' or v.category == DRUM],
                     devices=['auto','cpu','gpu'])
@@ -347,6 +353,9 @@ def execute(q):
         return dict(version=VERSION, result=arrange(q))
 
     if op == 'create_project':
+        if str(q.get('destination','')).lower().endswith('.flp'):
+            from fl_project import create_seconds
+            return create_seconds(q,VERSION)
         from native_create import create_from_request
         return dict(version=VERSION, result=create_from_request(q))
     if op == 'set_tempo_map':

@@ -105,7 +105,7 @@ def convert(source, parent, log=print, reuse_file=None, intermediate=False, *, c
 TARGETS = {'Nuendo 工程 (.npr)': 'npr', 'Cubase 工程 (.cpr)': 'cpr', 'Steinberg 轨道存档 (.xml)': 'xml', 'ACE Studio 工程 (.acep)': 'acep'}
 
 TARGETS.update({'DAWproject (.dawproject)':'dawproject','Logic Pro (.logicx)':'logicx',
-                'REAPER (.rpp)':'rpp','MIDI (.mid)':'mid','LMMS (.mmp)':'mmp','LMMS (.mmpz)':'mmpz'})
+                'FL Studio 20.8.4 (.flp)':'flp','REAPER (.rpp)':'rpp','MIDI (.mid)':'mid','LMMS (.mmp)':'mmp','LMMS (.mmpz)':'mmpz'})
 
 @contextmanager
 def conversion_slot():
@@ -821,9 +821,12 @@ def main(*, allow_gui=True):
             for leaf in ('nmp.onnx','concert-notes.onnx'):
                 if not (assets/'Pitch'/leaf).is_file():raise FileNotFoundError(assets/'Pitch'/leaf)
             if edition.has_stems:
+                import stem_location
+                stem_assets = stem_location.root()/'Models'
+                result['stem_resources_dir'] = str(stem_assets.parent)
                 for folder in ('DrumSep5', 'DrumSep6'):
-                    if not (assets / folder / 'drumsep.onnx').is_file() or not (assets / folder / 'config.yaml').is_file():
-                        raise FileNotFoundError(assets / folder)
+                    if not (stem_assets / folder / 'drumsep.onnx').is_file() or not (stem_assets / folder / 'config.yaml').is_file():
+                        raise FileNotFoundError(stem_assets / folder)
                 from song_stems import locations
                 from stem_catalog import DRUM, MODELS
                 engine,worker,song_models=locations()

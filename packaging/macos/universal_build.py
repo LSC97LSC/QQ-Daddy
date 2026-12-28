@@ -51,7 +51,7 @@ def package(work):
         app=mac/'Setup'
         shutil.copyfile(main,app)
         app.chmod(0o755)
-        ver='1.0.0' if role=='resources' else '1.4.64'
+        ver='1.4.66'
         info=dict(CFBundleIdentifier='com.qingaudio.qqdaddy.setup.'+mode,CFBundleName=title,
             CFBundleDisplayName=title,CFBundleExecutable='Setup',CFBundleIconFile='Setup',
             CFBundlePackageType='APPL',CFBundleShortVersionString=ver,CFBundleVersion=ver,QQInstallerRole=role,
@@ -61,22 +61,24 @@ def package(work):
         (res/'payload.json').write_text(json.dumps({k:{a:inputs[k][a] for a in ('bytes','sha256')} for k in keys},sort_keys=True))
         if role!='lite':
             for cpu in cpus:shutil.copyfile(work/(cpu+'.list'),res/(cpu+'.list'))
-        if mode in ('full','complete'):
             for cpu in cpus:
-                # Preserve 1.4.63 models when a native diffq rebuild changes a sealed byte.
-                expanded=work/('runtime-payload-'+cpu)
-                if not expanded.exists():
-                    run('/usr/sbin/pkgutil','--expand-full',path('runtime-'+cpu),expanded)
-                for line in (work/(cpu+'.list')).read_text().splitlines():
-                    rel=line[66:]
-                    if '/diffq/bitpack.' not in rel or not rel.endswith('-darwin.so'):
-                        continue
-                    patch=expanded/'Payload'/rel
-                    assert not patch.is_symlink() and patch.stat().st_size<8*1024**2 and sha(patch)==line[:64]
-                    dest=res/'RuntimeUpdate'/cpu/(line[:64]+'.bin')
-                    dest.parent.mkdir(parents=True,exist_ok=True)
-                    shutil.copy2(patch,dest)
-                    print('Sealed native runtime update',cpu,rel,patch.stat().st_size,flush=True)
+                # Tiny worker changes and the native diffq extension travel with
+                # setup so a legacy app can be migrated without another model ZIP.
+                for part in ['runtime','worker']:
+                    expanded=work/(part+'-payload-'+cpu)
+                    if not expanded.exists():
+                        run('/usr/sbin/pkgutil','--expand-full',path(part+'-'+cpu),expanded)
+                    lines=(work/('source-'+cpu)/'Scripts'/(part+'.sha256')).read_text().splitlines()
+                    for line in lines:
+                        rel=line[66:]
+                        if part=='runtime' and not ('/diffq/bitpack.' in rel and rel.endswith('-darwin.so')):
+                            continue
+                        patch=expanded/'Payload'/rel
+                        assert not patch.is_symlink() and patch.stat().st_size<8*1024**2 and sha(patch)==line[:64]
+                        dest=res/'RuntimeUpdate'/cpu/(line[:64]+'.bin')
+                        dest.parent.mkdir(parents=True,exist_ok=True)
+                        if not dest.exists():
+                            shutil.copy2(patch,dest)
         embed=[k for k in keys if mode in ('complete','lite') or (mode=='full' and k.startswith('full-')) or (mode=='resources' and not k.startswith('full-'))]
         records[mode]={'app':folder.name,'data':embed}
         for k in embed:
@@ -101,9 +103,9 @@ def test(work,shells):
     system.mkdir()
     env=dict(os.environ,HOME=str(home),TMPDIR=str(work),NUMBA_CACHE_DIR=str(home/'numba'),PYTHONDONTWRITEBYTECODE='1')
     env.pop('GITHUB_TOKEN',None)
-    def install(mode,target,expected=None):
+    def install(mode,target,expected=None,stem=None):
         print('TEST',mode,target,flush=True)
-        job=subprocess.run([work/'test',work,shells[mode],target],env=env,stdout=subprocess.PIPE,text=True)
+        job=subprocess.run([work/'test',work,shells[mode],target]+([stem] if stem else []),env=env,stdout=subprocess.PIPE,text=True)
         print(job.stdout,flush=True)
         job.check_returncode()
         if expected:assert expected in job.stdout
@@ -118,9 +120,14 @@ def test(work,shells):
         print('Runtime verified',target,flush=True)
     install('lite','精简 Lite')
     audit('精简 Lite',True)
-    install('resources','音乐制作 测试')
+    install('resources','音乐制作 测试',stem='分轨 资源')
     install('full','previous')
     audit('音乐制作 测试')
+    ext=work/'分轨 资源/QQ Daddy Resources'
+    assert (ext/'Models/DrumSep5/drumsep.onnx').exists()
+    assert not (work/'音乐制作 测试/QQ Daddy.app/Contents/Resources/Models/DrumSep5/drumsep.onnx').exists()
+    optional=ext/'Models/Song/user-check.txt'
+    optional.write_text('keep')
     # Exercise an older native extension with an otherwise intact resource set.
     # Alter only a disposable application in the isolated fixture. Reuse must restore
     # the expected extension and retain every other signed file without a data ZIP.
@@ -129,23 +136,27 @@ def test(work,shells):
     for line in (work/(cpu+'.list')).read_text().splitlines():
         rel=line[66:]
         if '/diffq/bitpack.' in rel and rel.endswith('-darwin.so'):
-            old=work/'音乐制作 测试/QQ Daddy.app/Contents/Resources'/rel
+            old=ext/rel
             assert sha(old)==line[:64] and not old.is_symlink()
             old.write_bytes(b'simulated previous extension')
             replacements.append((rel,line[:64]))
     install('full','改选目录')
     audit('改选目录')
     for rel,digest in replacements:
-        assert sha(work/'改选目录/QQ Daddy.app/Contents/Resources'/rel)==digest
+        assert sha(ext/rel)==digest
     print('Body-only runtime replacements verified',cpu,len(replacements),flush=True)
     state=home/'Library/Application Support/Qing Audio/QQ Daddy/full-install.json'
+    assert optional.read_text()=='keep'
+    assert json.loads(state.read_text())['resourceFolder']==str(work/'分轨 资源')
     state.rename(state.with_suffix('.first'))
     install('full','先装本体')
-    assert json.loads(state.read_text())['pending']
-    install('resources','previous')
+    assert not (work/'先装本体/QQ Daddy.app/Contents/Resources/Models/DrumSep5/drumsep.onnx').exists()
+    install('resources','previous',stem='第二资源目录')
     audit('先装本体')
-    install('complete','一键安装')
+    install('complete','一键安装',stem='第三资源目录')
     audit('一键安装')
+    assert json.loads(state.read_text())['resourceFolder']==str(work/'第三资源目录')
+    run(sys.executable,here/'functional-check.py',work/'一键安装/QQ Daddy.app/Contents/MacOS/QQ Daddy CLI',work,env=env,timeout=1200)
     # Simulate a damaged external input in an isolated installer copy.
     external=shells['external'].parent/'StemResources'
     external.mkdir()
@@ -154,7 +165,7 @@ def test(work,shells):
         if k=='drumsep5':target.write_bytes(b'corrupted')
         else:os.link(path(k),target)
     before=state.read_bytes()
-    bad=subprocess.run([work/'test',work,shells['external'],'bad-input'],env=env)
+    bad=subprocess.run([work/'test',work,shells['external'],'bad-input','bad-resources'],env=env)
     assert bad.returncode==1 and state.read_bytes()==before and not (work/'bad-input/QQ Daddy.app').exists()
     assert not list((work/'bad-input').glob('.QQ-Daddy-*'))
     print('Rejected damaged resource package',flush=True)
@@ -169,6 +180,8 @@ def main():
         print(output.name,hashlib.sha256(data).hexdigest())
         return
     checkdir()
+    if not all('1.4.66' in inputs[k]['name'] for k in inputs if k.startswith(('full-','lite-'))):
+        raise ValueError('Refresh the 1.4.66 application lockfile before assembling installers')
     assert shutil.disk_usage(cache).free > (10<<30)
     with tempfile.TemporaryDirectory(prefix='qq-install-test-',dir=cache) as tmp:
         work=Path(tmp)

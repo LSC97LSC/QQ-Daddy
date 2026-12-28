@@ -155,7 +155,7 @@ def check_window(characters, scaling=None):
             def status():
                 return root.getvar(str(find(root,"status").cget("textvariable")))
             try:
-                with patch("drum_ui.separate",side_effect=split), patch("drum_ui.locations",return_value=(work,work,work)):
+                with patch("drum_ui.separate",side_effect=split), patch("drum_ui.optional_folder",return_value=work):
                     click(root,"drums")
                     drums=find(root,"start")
                     assert drums.instate(["disabled"]) and find(root,"cancel").instate(["disabled"])

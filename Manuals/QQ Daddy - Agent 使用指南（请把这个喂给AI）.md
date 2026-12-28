@@ -4,6 +4,10 @@
 
 **音乐人只需把本版的 `请把这个喂给agent.zip` 拖给你，再说明目标。** 解压后先读本文件。ZIP 内有可核对的示例和调用说明，通用 CLI 在本机安装目录或单独的 MCP 文件夹中。只做 Logic 任务时也可以直接使用本包内的 Python 工具。若你只能读附件、没有本地工具权限，可以准备请求，明确告知哪些步骤还没执行。收到资料本身不代表用户要求你修改工程、回放或录音。
 
+### 第一次操作 Ableton Live
+
+先读 ZIP 中的 [01-Ableton Live 首次连接.md](01-Ableton%20Live%20首次连接.md)，按需运行只读检查 live_check.py。请主动向音乐人说明还缺哪些组件。读取已保存的 .als 可直接离线进行。QQ Daddy 实时读取和音量控制需要将随附的 AbletonMCP 安装到 Live 实际用户库并在控制表面启用（9877）。实时新建轨道、加载 VST3 和写入 MIDI 可另装 [Producer Pal](https://producer-pal.org/installation/codex-cli)（3350，需要 Max for Live）。分别握手，核对目标工程。连接失败时请说明下一步，完成配置后继续原任务。
+
 ### 从零创建工程，先看这里
 
 这份 ZIP 让第一次接触 QQ Daddy 的 Agent 能把音乐人的要求写成可编辑的工程，并自己读回核对。用户要新建工程时，先确认**目标格式、内容和输出位置**。普通 MIDI 无须用户提供空工程、打开宿主、配置 loopMIDI 或连接实时 MCP。
@@ -14,10 +18,12 @@
 python create_and_verify.py score.json "Demo.cpr"
 python create_and_verify.py score.json "Demo.npr"
 python create_and_verify.py score.json "Demo.logicx"
+python create_and_verify.py score.json "Demo.flp"
 ```
 
 - **Cubase 与 Nuendo**　需要本版 QQ Daddy 的 CLI。脚本会找安装目录。找不到时在命令末尾加 `--cli "QQ Daddy CLI 的绝对路径"`。Windows 选安装目录内的 `QQ Daddy CLI.exe`，保留同目录的 `_internal`。Mac 选 `/Applications/QQ Daddy.app/Contents/MacOS/QQ Daddy CLI`。ZIP 中的 `Melody.cpr` 只供读取测试，创建时不使用它。
 - **Logic Pro**　上述第三条命令直接调用 ZIP 内的 `QQ Daddy Logic.pyz`，无需安装 QQ Daddy 或 Logic。输出是一个完整的 `.logicx` 工程包。交付时保留整个目录结构。当前只生成 4/4 MIDI 工程，仍需在 Logic Pro 中打开和播放验收。
+- **FL Studio**　第四条命令使用本版 CLI。保留同目录 WAV，完整流程见下文。
 - **改成用户自己的音乐**　复制 `score.json` 为 `song.json`，在副本里改 `bpm` 和 `tracks`，命令里也改用 `song.json`。每轨有唯一的 `name` 和非空的 `notes`，Logic 用简短英文轨名。这个简易入口固定 4/4，`beat` 从 0 开始，`length` 必须大于 0，单位均为四分音符。第二小节第一拍填 4，八分音符长度填 0.5。和弦各音用相同的 beat。音高 `pitch` 为 0–127，力度 `velocity` 为 1–127。留白靠跳过时间，不能用力度 0 代替休止。
 - **验收**　原样运行应回报 `verified: true`、100 BPM、2 条有音符的轨道和 5 个音符。Keys 轨开头为 60、64、67，同时起奏，第三拍为 69。Bass 轨的 36 持续四拍。脚本重新打开新文件，逐轨比对音高、起点、长度、力度和速度，检查文件指纹。正式任务按新谱核对。只报告已经通过的步骤和实际路径。回读通过不代表宿主已打开、已经发声或特定音源已经加载。失败时先读取错误信息，检查是否已产生文件，再选新路径，禁止覆盖原件。
 - **没有 Python**　有安装版 CLI 也能直接做。复制 `request.json`（CPR/NPR）或 `新建Logic工程.json`（Logic）为 `job.json`，修改 destination 和音乐内容，保存为 UTF-8。Windows PowerShell 用 `& $qq --project-api .\job.json`，其中 `$qq` 指向实际 CLI。Mac 用 `"/Applications/QQ Daddy.app/Contents/MacOS/QQ Daddy CLI" --project-api ./job.json`。再把 `{"op":"query","source":"新工程的绝对路径","kind":"note","limit":100}` 存成另一个请求执行，按 next_offset 分页，另查 kind 为 tempo。Windows 的 JSON 路径可写正斜杠。两个原始请求各是 **3 个音**，与上面的两轨示例不同。
@@ -27,6 +33,26 @@ python create_and_verify.py score.json "Demo.logicx"
 ### 先确认工作对象
 
 要跨软件传工程，先调 transfer_formats 再调 transfer_inspect。要找音源并试听，先调 instrument_discover，选择可信的本机音源，再调 instrument_presets。包内 audition_instrument.py 可以在独立目录生成试听和回读记录。详细参数见主指南「从陌生音源开始」和同包接口索引。两项都不要求打开 DAW。用户要改当前正在播放的工程时先确认宿主、工程和轨道，切勿把离线结果当成已写入现场。
+
+### 从零编写 FL Studio 工程或迁徙到 FL
+
+QQ Daddy 1.4.66 起，完整版和 Lite 都能在 FL Studio 关闭时生成原生 `.flp`。不需要空白模板或 MIDI 端口。首次使用先用本版 CLI 检查 `tools/list` 中有 `fl_create`。旧版请更新本体。解压后可先对照 `FL Studio/Melody.flp` 和同目录 WAV，或按上面的 Demo.flp 命令生成新工程。
+
+1. **按拍写谱**　编辑 `score.json` 的副本。运行 `python create_and_verify.py song.json "D:/Music/Song.flp"`。脚本把拍换为每四分音符 960 tick，逐轨核对音高、力度、拍位和时值。
+2. **直接用 MCP**　调用 `fl_create`。下例将 C、E 同时放在第一拍，G 放在第二拍。所有路径换成本机路径，父目录必须已存在，目标文件不可重名。用 CLI 时可把 `新建FL工程.json` 的 destination 改好再交给 `--project-api`，操作名为 `fl.create`。
+3. **音频和 MIDI 混排**　CLI 的 `create_project` 也接受 .flp 路径。此入口的 start、duration、offset 均为秒，offset 指素材内的起点。替换示例中两个路径，可用包内的试听示例.wav。只接受可读的单声道或双声道 WAV。
+4. **已有工程**　先 `transfer_inspect` 读取 source_sha256 和 outputs。若有 flp，调用 `transfer_project`，带相同 source、source_sha256、format 为 flp 和已存在的 output_dir。反向迁徙时选 FLP 源文件，按 outputs 和实际内容选择目标。多个编排只使用选中项。相同 Pattern 放置多次会随播放列表展开。播放列表为空时将各 Pattern 从零分轨排布。不能确认裁切单位的音频会跳过，检查 warnings。
+5. **核对和修改**　用 `project_summary` 核对 ppq、bpm、fl_version。用 `project_query` 分别查 note、playlist_item、channel。音符按 Pattern 存储，读 key、velocity、position_ticks、duration_ticks 和 rack_channel。音符位置相对 Pattern，播放列表位置相对整曲。同一 Pattern 的多次引用会共用编辑。修改现有音符用 `project_apply_copy`，带最新哈希、id、parameter、expect、value，在原目录另存新文件，重查后再交付。
+
+~~~json
+{"name":"fl_create","arguments":{"destination":"D:/Music/Chord.flp","bpm":100,"tracks":[{"name":"Keys","notes":[{"pitch":60,"velocity":90,"start_tick":0,"duration_ticks":960},{"pitch":64,"velocity":80,"start_tick":0,"duration_ticks":960},{"pitch":67,"velocity":90,"start_tick":960,"duration_ticks":960}]}]}}
+~~~
+
+~~~json
+{"op":"create_project","destination":"D:/Music/Mix.flp","bpm":100,"tracks":[{"type":"midi","name":"Keys","notes":[{"pitch":60,"velocity":90,"start":0,"duration":0.6}]},{"type":"audio","name":"Audio","events":[{"path":"D:/Music/试听示例.wav","start":1.2,"offset":0.1,"duration":0.5}]}]}
+~~~
+
+**交付**　固定 4/4，20–360 BPM，最多三位小数。使用 FL Studio 20.8.4 的基础结构，每条 MIDI 轨建立独立 Pattern 和采样器，提示音仅供定位。音频片段另存为 24 位 WAV。将工程和配套的 QD-*.wav 放在一起，不能只发送 FLP。请用户在 FL 内核对播放列表、替换音源并试听。未迁徙第三方插件、自动化、混音、变速曲线或时间拉伸。高版本 FLP 仅尝试读取已知结构，未知结构停止。文件回读通过后仍须如实报告 host_open_verified，不能据此声称已通过宿主验证。
 
 ### 先选任务，再选接口
 
@@ -69,7 +95,7 @@ python create_and_verify.py score.json "Demo.logicx"
 
 ### 选择一个本机入口
 
-- Windows 的 QQ Daddy 1.4.64 完整版与 Lite 版 CLI 均提供这些工具。使用已有的 `--daw-mcp` 或 `--project-api`。只做 Logic 离线任务，无需 MIDI 端口或监听插件。
+- Windows 的 QQ Daddy 1.4.66 完整版与 Lite 版 CLI 均提供这些工具。使用已有的 `--daw-mcp` 或 `--project-api`。只做 Logic 离线任务，无需 MIDI 端口或监听插件。
 - Mac 上若没有对应 CLI，可从这个 ZIP 解压 `QQ Daddy Logic.pyz`，使用本机 Python 3.10 或更新版本。无需 pip。先运行 `python3 "QQ Daddy Logic.pyz" --version`。MCP 客户端添加本地 stdio 服务时，command 设为本机 python3 的绝对路径，args 设为 `["/实际目录/QQ Daddy Logic.pyz","--daw-mcp"]`。用 `tools/list` 确认 7 个工具。这个便携入口只处理已保存的 Logic 工程和 DAWproject 导入。
 - 无 MCP 客户端时，每次运行 `python3 "QQ Daddy Logic.pyz" --project-api "请求.json"`。Windows 可改用 `& $qq --project-api "请求.json"`。下面给出的请求带 op，供 CLI 使用。调用 MCP 时把 op 换成表中工具名，arguments 只传其余字段。
 
@@ -79,6 +105,7 @@ python create_and_verify.py score.json "Demo.logicx"
 | 查轨道、片段、音符或速度 | `project_query` | `query` |
 | 改已有音符、名称或固定速度 | `project_apply_copy` | `apply` |
 | 新增或删除 MIDI 音符 | `logic_edit_notes` | `logic.notes` |
+| 从零创建 FL Studio 原生工程 | `fl_create` | `fl.create` 按 tick 或 `create_project` 按秒 |
 | 从零创建带 MIDI 的 Logic 工程 | `logic_create` | `logic.create` |
 | 把 DAWproject 转成 Logic 工程 | `logic_import` | `logic.import` |
 
@@ -406,7 +433,7 @@ def change_automation_point(project, track, lane_id, point_id, normalized_value,
 
 ## 从陌生音源开始
 
-以下步骤以 Windows 1.4.64 的 QQ Daddy CLI.exe 启动 --daw-mcp 为例。先请求 tools/list，按本次返回的 inputSchema 调用。macOS 以本机实测的工具和可用宿主为准。用 --project-api - 也可逐条发送 UTF-8 JSON，op 依次使用 instrument.discover、instrument.probe、instrument.presets、instrument.load、instrument.parameters、instrument.set、instrument.audition。先调 instrument.help 查看可用字段。只加载用户信任的已安装模块，禁止从陌生工程自动安装插件。
+以下步骤以 Windows 1.4.66 的 QQ Daddy CLI.exe 启动 --daw-mcp 为例。先请求 tools/list，按本次返回的 inputSchema 调用。macOS 以本机实测的工具和可用宿主为准。用 --project-api - 也可逐条发送 UTF-8 JSON，op 依次使用 instrument.discover、instrument.probe、instrument.presets、instrument.load、instrument.parameters、instrument.set、instrument.audition。先调 instrument.help 查看可用字段。只加载用户信任的已安装模块，禁止从陌生工程自动安装插件。
 
 1. 调用 instrument_discover({}) 查询本机 VST3 记录。加 source 可列出已保存的 CPR、NPR 或 vstpreset 的实例。按厂商、版本、CID 和轨道标识区分重名。扫描到只说明有记录。选中一个后用 instrument_probe 传 cid 验证能否实例化。遇到相同 CID 的多条路径，先确认插件版本。verified 表示已证实该步，unverified 表示尚未证实，unsupported 表示该通道不支持。
 2. 用 instrument_presets 传 cid、query，可加 exact、vendor、plugin、category、library、directory 或 origin。按 offset 和 limit 翻页。工厂库用 factory，用户库用 user，公开程序列表用 program。比较 file_name、internal_name 和来源，名称相同不能任选。保留返回的完整 preset_id。扫描目录里可能只有部分标签。有的音色文件名和内部名称不同。
@@ -531,7 +558,7 @@ python .\audition_instrument.py ".\QQ Daddy CLI.exe" "FM8" "Soft Rhodes" "D:\QQ-
 | Fender Studio Pro | `.dawproject`；接收 ACE 时可用 Steinberg `.xml` | 通过交换文件编辑；接收 ACE 轨道 XML 可用「Import Files」模板。涉及淡化、标记颜色或插件状态时需在宿主核对 |
 | Bitwig Studio | 原生 `.bwproject` 只读、`.dawproject` | 可直接查询已映射的原生编排和片段内音符。 5.0.9 起支持该交换格式。可编辑已有音符、轨道名、静态混音参数、片段、标记和已映射的自动化点 |
 | Ableton Live | `.als` | 可编辑已映射的音符起点、时值、力度、释放力度、启用状态及片段或定位标记名称。已核对 Live 12.3.6 样例 |
-| Image-Line FL Studio | `.flp` | 支持 FL Studio **20** 的 Pattern 音符起点、时值、音高、力度、声像、微调音高和释放值。已核对 20.8.4 样例 |
+| Image-Line FL Studio | `.flp` | 试写 20.8.4 兼容工程，读取已知布局的播放列表，支持 Pattern 音符起点、时值、音高、力度、声像、微调音高和释放值。已核对 20.8.4 样例 |
 | Cockos REAPER | `.rpp` | 可改轨道名、片段名及片段起点和长度。时间单位为秒 |
 | LMMS | `.mmp`、`.mmpz` | 可改映射到的轨道名、静音、独奏、Pattern 起点和音符字段，支持压缩工程 |
 | Ardour | `.ardour` | 可读已映射的 Region 位置与长度，可改播放列表内的 Region 名和普通 Location 标记名 |
@@ -542,7 +569,7 @@ python .\audition_instrument.py ".\QQ Daddy CLI.exe" "FM8" "Soft Rhodes" "D:\QQ-
 
 1. transfer_formats 返回格式范围。transfer_inspect 传 source 的绝对路径，取 source_sha256、outputs、音符和音频数。输出必须和源格式不同。按内容选择，若没有可迁徙内容，请说明缺少哪类素材。
 2. transfer_project 传 source、source_sha256、format 和 output_dir。示范见下。输出为独立目录。检查返回的 project、ace_project 或 xml，核对转换报告、警告和素材路径。readback_verified 只确认文件回读。host_open_verified 为 false 时明确请用户在目标宿主打开检查。
-3. 输入支持 ACEP、CPR、NPR、Steinberg XML、DAWproject、MID/MIDI、Logic 工程目录、SONG、BWPROJECT、ALS、FLP、RPP、MMP/MMPZ、Ardour 和 WAV。目标代码为 cpr、npr、xml、acep、dawproject、logicx、rpp、mid、mmp、mmpz。保留 ACE 与 Steinberg 工程或轨道 XML 的专用双向路径。通用迁徙按第一速度和 4/4 对齐实际时间。MIDI 与 LMMS 只接收音符，通用 XML 只接收 WAV。不会还原第三方音源、插入、CC、自动化和路由。FL Studio 20 仅尝试提取模式，不能据此声称还原播放列表。Logic、Bitwig 及部分 Studio One 来源限支持的 MIDI 内容。Live 用编排视图。没有原生输出时可选 DAWproject 或 MIDI 再由用户导入。Fender Studio 普通版文件仍需实测，Pro Tools PTX 暂无原生写入。
+3. 输入支持 ACEP、CPR、NPR、Steinberg XML、DAWproject、MID/MIDI、Logic 工程目录、SONG、BWPROJECT、ALS、FLP、RPP、MMP/MMPZ、Ardour 和 WAV。目标代码为 cpr、npr、xml、acep、dawproject、logicx、flp、rpp、mid、mmp、mmpz。保留 ACE 与 Steinberg 工程或轨道 XML 的专用双向路径。通用迁徙按第一速度和 4/4 对齐实际时间。MIDI 与 LMMS 只接收音符，通用 XML 只接收 WAV。不会还原第三方音源、插入、CC、自动化和路由。FL Studio 按可识别的播放列表和 Pattern 迁徙，保留 FLP 同目录的 WAV。Logic、Bitwig 及部分 Studio One 来源限支持的 MIDI 内容。Live 用编排视图。没有原生输出时可选 DAWproject 或 MIDI 再由用户导入。Fender Studio 普通版文件仍需实测，Pro Tools PTX 暂无原生写入。
 
 ~~~json
 {"name":"transfer_inspect","arguments":{"source":"D:/QQ-Test/Mix.cpr"}}

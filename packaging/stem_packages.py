@@ -101,5 +101,12 @@ if __name__=='__main__':
             raise ValueError('Unexpected resource index')
         Path(args[0]).write_bytes(data)
     elif cmd=='build':build(*map(Path,args))
-    elif cmd=='plan':print(json.dumps(plan(json.loads(Path(args[0]).read_text(encoding='utf8')),Path(args[1]))))
+    elif cmd=='plan':
+        folder=Path(args[1])
+        if sys.platform=='win32':
+            sys.path.insert(0,str(ROOT.parent/'App'))
+            from stem_location import windows_value
+            if folder == windows_value('LastInstallDir'):
+                folder=windows_value('StemResourcesDir') or folder
+        print(json.dumps(plan(json.loads(Path(args[0]).read_text(encoding='utf8')),folder)))
     else:raise SystemExit('index <file> | build <fresh engine> <drum root> <song root> <out> | plan <stems.json> <app>')

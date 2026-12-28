@@ -1,3 +1,7 @@
+# 1.4.65 安装位置
+
+Windows 的 LastInstallDir 与 StemResourcesDir 存在 HKLM 64 位 Software/Qing Audio/QQ Daddy。无独立资源记录时兼容原安装目录。两款安装器独立保存，资源校验成功后才登记。PreviousStemResourcesDir 保留旧位置的自选模型查找。资源 1.0.0 复用 8 份旧归档，需配套新版 Resources 安装器。命令行 stems.models 返回资源根目录和工作脚本是否可达。完整校验由安装程序按哈希执行。macOS 见 packaging/macos/HANDOFF.md。以下为历史规则。
+
 ## 1.4.63 分轨资源独立更新
 
 本体版本沿用产品号，基础分轨资源另用 1.0.0。Lite 仍为单包。请始终保留每个版本自己的安装说明、用户说明和「请把这个喂给agent.zip」。分轨资源只用于已有授权的交付渠道。

@@ -73,7 +73,7 @@ def response(request):
         result=dict(protocolVersion=version if version in steinberg.VERSIONS else '2025-06-18',
                     serverInfo=dict(name='qq-daddy-daw',version=current.version),
                     capabilities={'tools':{}},
-                    instructions='For unfamiliar instruments start with instrument_discover, instrument_probe, instrument_presets, instrument_load and instrument_audition. For live control use list_hosts and host_status. Cubase/Nuendo live MIDI clip insertion and .mid import are unavailable. Use project_query and project_apply_copy for existing saved note fields. For previews use render_sources. For saved .logicx use project_query and project_apply_copy. No host needed for either. '
+                    instructions='For unfamiliar instruments start with instrument_discover, instrument_probe, instrument_presets, instrument_load and instrument_audition. For live control use list_hosts and host_status. Cubase/Nuendo live MIDI clip insertion and .mid import are unavailable. Use project_query and project_apply_copy for existing saved note fields. For previews use render_sources. For new FL Studio songs use fl_create or transfer_project format flp. For saved .logicx use project_query and project_apply_copy. No host needed for either. '
                     'Use only the requested active DAW. Ask about ambiguous projects or channels. '
                     'Read before editing. Never retry timeouts automatically. Do not use screen control.')
     elif method=='tools/list':
@@ -107,6 +107,9 @@ def response(request):
                                  status='tested_14' if adapter is steinberg else ('experimental_local_extension' if adapter is mcp_local_daw else 'experimental_midi_script'),
                                  parameter_scope='exposed_plugins_and_mixer' if adapter is steinberg else ('volume_and_device_read' if adapter is mcp_local_daw else 'volume_only')) for host,adapter in ADAPTERS.items()],
                       scope='supported_adapters_only',other_access=['project_formats','monitor_hosts'])
+            for row in data['hosts']:
+                if row['host'] == mcp_local_daw.LIVE:
+                    row['first_run'] = mcp_local_daw.LIVE_SETUP
             result=dict(content=[dict(type='text',text=json.dumps(data))],structuredContent=data)
         else:
             args=dict(arguments)
@@ -117,6 +120,8 @@ def response(request):
                 return failure(request,'Explicit supported host required. Call list_hosts.')
             adapter=ADAPTERS[host]
             if name not in adapter.TOOLS:
+                if host == mcp_local_daw.LIVE:
+                    return failure(request,'Not in QQ Daddy Live adapter. For live VST3 and MIDI editing check the separate Producer Pal MCP (3350), see 01-Ableton Live 首次连接.md. Do not retry writes automatically.')
                 return failure(request,'Tool not supported by '+host)
             return adapter.response(host,dict(request,params=dict(params,arguments=args)))
     elif method=='ping':

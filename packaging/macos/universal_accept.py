@@ -51,13 +51,18 @@ def accept():
         assert len(list(bundle.parent.iterdir()))==1
         dest=work/'空白目录 Test'
         assert not dest.exists() and not list((work/'home').iterdir())
-        subprocess.run([test,work,bundle,dest.name],env=env,check=True)
+        subprocess.run([test,work,bundle,dest.name,'独立资源盘 Test'],env=env,check=True)
         app=dest/'QQ Daddy.app'
         for part in [app,work/'home/Library/Audio/Plug-Ins/VST3/QQ Daddy.vst3',work/'home/Library/Audio/Plug-Ins/Components/QQ Daddy.component']:
             subprocess.run(['codesign','--verify','--deep','--strict',part],check=True)
         result=work/'clean.json'
         subprocess.run([app/'Contents/MacOS/QQ Daddy CLI','--check-runtime','--result-file',result],env=env,timeout=180,check=True)
         assert result.stat().st_size and 'QQ Daddy Lite' not in result.read_text()
+        settings=json.loads((work/'home/Library/Application Support/Qing Audio/QQ Daddy/full-install.json').read_bytes())
+        assert settings['folder']==str(dest) and settings['resourceFolder']==str(work/'独立资源盘 Test')
+        assert (work/'独立资源盘 Test/QQ Daddy Resources/Models/Song/5c90dfd2-34c22ccb.th').is_file()
+        assert not (app/'Contents/Resources/Models/Song/5c90dfd2-34c22ccb.th').exists()
+        subprocess.run([sys.executable,here/'functional-check.py',app/'Contents/MacOS/QQ Daddy CLI',work],check=True,env=env,timeout=1200)
         print('Clean installation and CLI passed using the Complete package only',flush=True)
 if __name__=='__main__':
     if sys.argv[1:]==['fetch']:fetch()

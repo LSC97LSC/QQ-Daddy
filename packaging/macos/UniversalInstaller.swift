@@ -61,7 +61,8 @@ struct Package:Decodable {
 }
 struct Settings:Codable {
     var folder:String
-    var pending:String?
+    var resourceFolder:String?
+    var previousResourceFolder:String?
 }
 let cpu=physicalArch()
 let modelKeys=["drumsep5","drumsep6","htdemucs","karaoke","sw6"]
@@ -72,7 +73,7 @@ let resources="Contents/Resources"
 let resourceFolder="Install QQ Daddy Resources.app"
 let mainFolder="Install QQ Daddy.app"
 let plugs=["VST3/QQ Daddy.vst3","Components/QQ Daddy.component"]
-let version="1.4.64"
+let version="1.4.66"
 let cver="1.0.0"
 
 final class Installer {
@@ -84,7 +85,7 @@ final class Installer {
     var progress:(String)->Void = { print($0) }
     var isLite:Bool {role=="lite"}
     var isResources:Bool {role=="resources"}
-    var title:String {isLite ? "QQ Daddy Lite "+version : isResources ? "QQ Daddy Resources "+cver : "QQ Daddy "+version}
+    var title:String {isLite ? "QQ Daddy Lite "+version : isResources ? "QQ Daddy Resources "+cver+" · "+version : "QQ Daddy "+version}
     init(root:URL, home:URL, global:URL) throws {
         self.home=home
         self.global=global
@@ -103,14 +104,18 @@ final class Installer {
         if mine.child(appName).exists && !apps.child(appName).exists {return mine}
         return apps
     }
-    func save(_ dest:URL,_ pending:URL?=nil) throws {
-        try mkdir(state.parent)
-        try JSONEncoder().encode(Settings(folder:dest.path,pending:pending?.lastPathComponent)).write(to:state,options:.atomic)
+    var previousResources:URL {
+        if let path=saved?.resourceFolder,path.hasPrefix("/") {return URL(fileURLWithPath:path,isDirectory:true)}
+        return state.parent
     }
-    var pending:URL? {
-        guard let s=saved?.pending,s.hasPrefix(".QQ-Daddy-Pending-"),!s.contains("/"),let _=UUID(uuidString:String(s.suffix(36))) else {return nil}
-        let url=previous.child(s)
-        return url.exists && !url.link ? url : nil
+    func save(_ dest:URL,_ location:URL) throws {
+        try mkdir(state.parent)
+        var next=Settings(folder:dest.path)
+        if !isLite {
+            next.resourceFolder=location.path
+            next.previousResourceFolder=location.path==saved?.resourceFolder ? saved?.previousResourceFolder : saved?.resourceFolder
+        }
+        try JSONEncoder().encode(next).write(to:state,options:.atomic)
     }
     func locate(_ k:String)->URL? {
         let p=root.parent
@@ -118,7 +123,6 @@ final class Installer {
         if let outer=outer {
             dirs += [outer,outer.child("StemResources"),outer.child(resources+"/Data"),outer.child(resourceFolder+"/"+resources+"/Data"),outer.child(mainFolder+"/"+resources+"/Data")]
         }
-        if let u=pending {dirs.append(u)}
         return dirs.map{$0.child(k+".qqdata")}.first{$0.exists && !$0.link}
     }
     func checked(_ k:String, _ file:URL) throws {
@@ -137,121 +141,169 @@ final class Installer {
         try fm.removeItem(at:pkg)
         return target.child("Payload")
     }
-    // A saved app already contains the exact signed file inventory. Never merge an
-    // entire old runtime into a newer bundle. Reuse only the resources on the list.
-    func reuse(_ old:URL,_ app:URL) throws {
+    // Resources live outside the signed app, on the volume selected by the user.
+    // Only the inventory embedded by the builder authorizes a member for reuse.
+    func inventory() throws -> [(String,String)] {
         let blob=try String(contentsOf:root.child(resources+"/"+cpu+".list"),encoding:.utf8)
-        let base=old.child(resources)
-        let end=app.child(resources)
-        // An architecture-specific extension can be rebuilt even when all stem models
-        // stay unchanged. Only allow the sealed replacement named by the manifest hash.
-        let bridge = root.child(resources + "/RuntimeUpdate/" + cpu)
-        var last=""
+        var rows=[(String,String)](), unique=Set<String>()
         for line in blob.split(separator:"\n") {
-            let path=String(line.dropFirst(66))
-            guard !path.hasPrefix("/"),!path.split(separator:"/").contains("..") else {throw problem("Invalid resource path")}
-            let src=base.child(path),dst=end.child(path)
-            guard src.exists && !src.link && !dst.exists && !dst.link && src.resolvingSymlinksInPath().path.hasPrefix(base.resolvingSymlinksInPath().path+"/") else {throw problem("Not reusable: "+path)}
-            if last != dst.parent.path {try mkdir(dst.parent);last=dst.parent.path}
-            let digest = String(line.prefix(64))
-            let update = bridge.child(digest + ".bin")
-            if path.contains("/diffq/bitpack.") && path.hasSuffix("-darwin.so") && update.exists {
-                guard digest.count == 64 && digest.allSatisfy({ $0.isHexDigit }) && !update.link else {
-                    throw problem("Invalid runtime update")
-                }
-                try fm.copyItem(at:update,to:dst)
-            } else {
-                try fm.copyItem(at:src,to:dst)
+            let path=String(line.dropFirst(66)), digest=String(line.prefix(64))
+            guard digest.count==64,digest.allSatisfy({ $0.isHexDigit }),
+                  path.hasPrefix("Models/") || path.hasPrefix("Stem Engine/"),
+                  !path.split(separator:"/").contains(".."), unique.insert(path).inserted
+                  else {throw problem("Invalid resource inventory")}
+            rows.append((path,digest))
+        }
+        guard !rows.isEmpty else {throw problem("Missing resource inventory")}
+        return rows
+    }
+    func validateResources(_ tree:URL,_ rows:[(String,String)]) throws {
+        let prefix=tree.resolvingSymlinksInPath().path+"/"
+        guard !tree.link,tree.exists else {throw problem("Resource folder unavailable")}
+        for (path,digest) in rows {
+            let f=tree.child(path)
+            guard f.exists,!f.link,f.resolvingSymlinksInPath().path.hasPrefix(prefix),
+                  try hash(f)==digest else {throw problem("Resource verification failed: "+path)}
+        }
+    }
+    func reuse(_ source:URL,_ draft:URL,_ rows:[(String,String)]) throws {
+        let prefix=source.resolvingSymlinksInPath().path+"/"
+        for (path,digest) in rows {
+            var src=source.child(path)
+            if path.hasPrefix("Stem Engine/") || path.hasPrefix("Models/MSST/") {
+                let patch=root.child(resources+"/RuntimeUpdate/"+cpu+"/"+digest+".bin")
+                if patch.exists && !patch.link {src=patch}
+            }
+            guard src.exists,!src.link,(src.resolvingSymlinksInPath().path.hasPrefix(prefix) ||
+                src.resolvingSymlinksInPath().path.hasPrefix(root.resolvingSymlinksInPath().path+"/")) else {throw problem("Not reusable: "+path)}
+            let dst=draft.child(path)
+            try mkdir(dst.parent)
+            try fm.copyItem(at:src,to:dst)
+        }
+        try validateResources(draft,rows)
+    }
+    func install(_ dest:URL, _ resourceParent:URL) throws -> String {
+        let resourceDir=resourceParent.child("QQ Daddy Resources")
+        let app=dest.child(appName)
+        let paths=isLite ? [dest] : (isResources ? [resourceParent] : [dest,resourceParent])
+        guard !paths.contains(where:{$0.pathComponents.contains(where:{$0.lowercased().hasSuffix(".app")})}),
+              isLite || !(dest.path+"/").hasPrefix(resourceDir.path+"/")
+              else {throw problem(L("请分别选择应用和资源的上级文件夹。","Select parent folders for the app and resources."))}
+        for folder in paths where folder.path.hasPrefix("/Volumes/") {
+            // A main-only upgrade must not require an unplugged existing library.
+            if role=="full" && folder==resourceParent && folder != dest &&
+               folder.path==saved?.resourceFolder && !parts.allSatisfy({locate($0) != nil}) {continue}
+            let components=folder.pathComponents
+            guard components.count>2,URL(fileURLWithPath:"/Volumes").child(components[2]).exists else {
+                throw problem(L("请连接所选磁盘，或更改安装位置。","Connect the selected drive or choose another location."))
             }
         }
-        // Signature verification checks the exact expected bytes, including all models.
-        try verify(app)
-    }
-    func stageOnly(_ keys:[String],_ dest:URL) throws -> String {
-        let folder=try uniqueDir(dest,"Pending")
-        var keep=false
-        defer {if !keep {try? fm.removeItem(at:folder)}}
-        for k in keys {
-            guard let source=locate(k) else {throw problem(L("请选择完整的安装数据。","Select the complete installation data."))}
-            progress(L("正在准备 ","Preparing ")+k)
-            let to=folder.child(k+".qqdata")
-            try fm.copyItem(at:source,to:to)
-            try checked(k,to)
-        }
-        try save(dest,folder)
-        keep=true
-        return isResources ? L("分轨资源已就绪。请运行本体安装器，完成后再打开 QQ Daddy。","Resources are ready. Run the main installer to finish.") : L("本体已准备好。请运行 Resources 安装器完成安装。","Main package staged. Run the Resources installer to finish.")
-    }
-    func install(_ dest:URL) throws -> String {
-        guard !dest.pathComponents.contains(where:{$0.lowercased().hasSuffix(".app")}) else {throw problem(L("请选择应用所在的文件夹。","Select the folder that will contain the app."))}
-        try mkdir(dest)
+        if !isResources {try mkdir(dest)}
         try mkdir(state.parent)
-        let lock=state.parent.child("setup.lock").path.withCString{open($0,O_RDWR|O_CREAT|O_NOFOLLOW,0o600)}
+        let lock=state.parent.child("setup.lock").path.withCString{Darwin.open($0,O_RDWR|O_CREAT|O_NOFOLLOW,0o600)}
         guard lock>=0 else {throw problem("Cannot open setup.lock")}
         defer {close(lock)}
         guard flock(lock,LOCK_EX|LOCK_NB)==0 else {throw problem(L("另一个安装器正在运行。","Another installer is running."))}
-        let work=try uniqueDir(dest)
-        defer {try? fm.removeItem(at:work)}
-        let app=dest.child(appName)
         let old=app.exists ? app : previous.child(appName)
-        let key=(isLite ? "lite-" : "full-")+cpu
         let validOld=properties(old)["CFBundleIdentifier"] as? String == appID && !old.link && !old.child(resources+"/edition-lite").exists
+        let legacy=validOld && old.child(resources+"/Models/DrumSep5/drumsep.onnx").exists
         let gotAll=parts.allSatisfy{locate($0) != nil}
-        if isResources && !gotAll {throw problem(L("请保留 StemResources 文件夹，或选择其位置。","Keep the StemResources folder beside the installer or select its location."))}
-        if app.link || (app.exists && properties(app)["CFBundleIdentifier"] as? String != appID) {throw problem(L("目标目录已有同名的其他应用。","Another application has the same name."))}
-        if isResources && locate(key)==nil {
-            if validOld && properties(old)["CFBundleShortVersionString"] as? String==version && app.exists && (try? verify(old)) != nil {
-                return L("当前应用和分轨资源已通过完整性验证，无需重装。","Installed application and resources verified. No reinstall needed.")
+        if (isResources || role=="complete") && !gotAll {throw problem(L("请保留 StemResources 文件夹，或选择其位置。","Keep the StemResources folder beside the installer or select its location."))}
+        if !isResources && (app.link || (app.exists && properties(app)["CFBundleIdentifier"] as? String != appID)) {throw problem(L("目标目录已有同名的其他应用。","Another application has the same name."))}
+        var staged=[(URL,URL,URL)](), committed=[(URL,URL?)]()
+        var scratch=[URL]()
+        defer {for dir in scratch {try? fm.removeItem(at:dir)}}
+        var ready=false, reused=false
+        if !isLite {
+            let rows=try inventory()
+            let marker=".qq-daddy-stems"
+            let original=previousResources.child("QQ Daddy Resources")
+            let existing=resourceDir.exists
+            let known=existing && !resourceDir.link && resourceDir.child(marker).exists && !resourceDir.child(marker).link
+            if resourceDir.link || (existing && !known) {
+                throw problem(L("此位置有未知的同名文件夹，请另选资源目录。","Unrecognized QQ Daddy Resources folder. Choose a different location."))
             }
-            return try stageOnly(parts,dest)
-        }
-        if !isLite && !isResources && !gotAll && !validOld {return try stageOnly([key],dest)}
-        guard locate(key) != nil else {throw problem(L("请重新解压安装包。","Extract the installation package again."))}
-        var payload=try unpack(key,work)
-        var next=payload.child("Applications/"+appName)
-        guard properties(next)["CFBundleIdentifier"] as? String == appID, properties(next)["CFBundleShortVersionString"] as? String==version, next.child(resources+"/edition-lite").exists==isLite else {throw problem("Package identity mismatch")}
-        var reused=false
-        if !isLite && validOld && !isResources {
-            progress(L("正在检查已安装的分轨资源…","Checking installed resources…"))
-            do {try reuse(old,next);reused=true}
-            catch {
-                if !gotAll {return try stageOnly([key],dest)}
-                try fm.removeItem(at:payload.parent)
-                payload=try unpack(key,work)
-                next=payload.child("Applications/"+appName)
-            }
-        }
-        if !isLite && !reused {
-            for part in parts {
-                let piece=try unpack(part,work)
-                try run("/usr/bin/ditto",[piece.path,next.child(resources).path])
-                try fm.removeItem(at:piece.parent)
-            }
-        }
-        progress(L("正在验证主程序和插件…","Checking the application and plug-ins…"))
-        try verify(next)
-        var items=[(next,app)]
-        for plugin in plugs {
-            let rel="Library/Audio/Plug-Ins/"+plugin
-            let src=payload.child(rel)
-            try verify(src)
-            let system=global.child(rel),user=home.child(rel)
-            let targets=[system,user].filter{$0.exists || $0.link}
-            for target in (targets.isEmpty ? [user] : targets) {
-                if target.exists {
-                    let info=properties(target)
-                    guard !target.link, let ident=info["CFBundleIdentifier"] as? String, ident==properties(src)["CFBundleIdentifier"] as? String else {throw problem("Unexpected plug-in: "+target.path)}
-                    if info["CFBundleShortVersionString"] as? String==version && (try? verify(target)) != nil && (try? run("/usr/bin/diff",["-qr",src.path,target.path])) != nil {continue}
+            progress(L("正在检查分轨资源…","Checking stem resources…"))
+            if known, (try? validateResources(resourceDir,rows)) != nil {
+                ready=true
+                reused=true
+            } else if gotAll || legacy || original.child(marker).exists {
+                try mkdir(resourceParent)
+                let work=try uniqueDir(resourceParent)
+                scratch.append(work)
+                var draft=work.child("data")
+                let src=legacy ? old.child(resources) : original
+                if !isResources && src.exists && !src.link {
+                    do {try reuse(src,draft,rows);reused=true}
+                    catch {if !gotAll {throw problem(L("分轨资源不完整，请用 Resources 安装器修复。","Please repair incomplete resources with Resources Setup."))}}
                 }
-                items.append((src,target))
+                if !reused {
+                    guard gotAll else {throw problem("Incomplete resource package")}
+                    draft=work.child("fresh")
+                    try mkdir(draft)
+                    for part in parts {
+                        let piece=try unpack(part,work)
+                        try run("/usr/bin/ditto",[piece.path,draft.path])
+                        try fm.removeItem(at:piece.parent)
+                    }
+                    try validateResources(draft,rows)
+                }
+                // Preserve optional downloads. The old tree is also retained for rollback.
+                if known {
+                    let song=resourceDir.child("Models/Song")
+                    if song.exists && !song.link && song.resolvingSymlinksInPath().path.hasPrefix(resourceDir.path+"/") {
+                        for file in try fm.contentsOfDirectory(at:song,includingPropertiesForKeys:[.isRegularFileKey]) {
+                            let dst=draft.child("Models/Song").child(file.lastPathComponent)
+                            if !dst.exists, !file.link, (try file.resourceValues(forKeys:[.isRegularFileKey])).isRegularFile==true {
+                                try fm.copyItem(at:file,to:dst)
+                            }
+                        }
+                    }
+                }
+                try Data(cver.utf8).write(to:draft.child(marker),options:.atomic)
+                staged.append((draft,resourceDir,resourceParent.child(".QQ-Daddy-Backup-"+UUID().uuidString)))
+                ready=true
+            }
+        }
+        var items=[(URL,URL)]()
+        if !isResources {
+            let work=try uniqueDir(dest)
+            scratch.append(work)
+            let key=(isLite ? "lite-" : "full-")+cpu
+            let payload=try unpack(key,work)
+            let next=payload.child("Applications/"+appName)
+            guard properties(next)["CFBundleIdentifier"] as? String == appID,
+                  properties(next)["CFBundleShortVersionString"] as? String==version,
+                  next.child(resources+"/edition-lite").exists==isLite else {throw problem("Package identity mismatch")}
+            if !isLite {
+                let sealed=try String(contentsOf:next.child(resources+"/external-stems.list"),encoding:.utf8)
+                let expected=try inventory().map{ $0.1+"  "+$0.0 }
+                guard Set(sealed.split(separator:"\n").map(String.init)) == Set(expected) else {throw problem("Incompatible resource inventory")}
+            }
+            progress(L("正在验证主程序和插件…","Checking the application and plug-ins…"))
+            try verify(next)
+            items.append((next,app))
+            for plugin in plugs {
+                let rel="Library/Audio/Plug-Ins/"+plugin
+                let src=payload.child(rel)
+                try verify(src)
+                let system=global.child(rel),user=home.child(rel)
+                let targets=[system,user].filter{$0.exists || $0.link}
+                for target in (targets.isEmpty ? [user] : targets) {
+                    if target.exists {
+                        let info=properties(target)
+                        guard !target.link, let ident=info["CFBundleIdentifier"] as? String, ident==properties(src)["CFBundleIdentifier"] as? String else {throw problem("Unexpected plug-in: "+target.path)}
+                        if info["CFBundleShortVersionString"] as? String==version && (try? verify(target)) != nil && (try? run("/usr/bin/diff",["-qr",src.path,target.path])) != nil {continue}
+                    }
+                    items.append((src,target))
+                }
             }
         }
         progress(L("正在安装…","Installing…"))
-        var staged=[(URL,URL,URL)](), committed=[(URL,URL?)]()
-        defer {for (draft,_,_) in staged {if draft.parent.lastPathComponent.hasPrefix(".QQ-Daddy-Stage-") {try? fm.removeItem(at:draft.parent)}}}
         for (src,target) in items {
             try mkdir(target.parent)
             let temp=try uniqueDir(target.parent)
+            scratch.append(temp)
             let draft=temp.child(target.lastPathComponent)
             let backup=target.parent.child(".QQ-Daddy-Backup-"+UUID().uuidString)
             staged.append((draft,target,backup))
@@ -259,7 +311,6 @@ final class Installer {
             else {try fm.copyItem(at:src,to:draft)}
             try verify(draft)
         }
-        let pendingBefore=pending
         do {
             for (draft,target,backup) in staged {
                 let exists=target.exists
@@ -267,7 +318,7 @@ final class Installer {
                 committed.append((target,exists ? backup:nil))
                 try fm.moveItem(at:draft,to:target)
             }
-            try save(dest)
+            try save(dest,resourceParent)
         } catch {
             for (target,backup) in committed.reversed() {
                 if target.exists {try? fm.moveItem(at:target,to:target.parent.child(".QQ-Daddy-Incomplete-"+UUID().uuidString))}
@@ -275,21 +326,24 @@ final class Installer {
             }
             throw error
         }
-        // Consume only our own verified temporary payloads; never remove user data.
-        if let dir=pendingBefore, let urls=try? fm.contentsOfDirectory(at:dir,includingPropertiesForKeys:nil), !urls.isEmpty,
-           urls.allSatisfy({f in f.pathExtension=="qqdata" && (try? checked(f.deletingPathExtension().lastPathComponent,f)) != nil}) {
-            for f in urls {try? fm.removeItem(at:f)}
-            _=dir.path.withCString{rmdir($0)}
+        if isResources {
+            let label=L("分轨资源已就绪。","Stem resources installed.")+"\n"+resourceDir.path
+            return label+(app.child(resources+"/external-stems.list").exists ? "" : L("\n请安装本版本体。","\nInstall the matching application."))
         }
-        return L("安装完成。","Installed.")+(reused ? L("已复用分轨资源。"," Reused installed resources."):"")+"\n"+app.path
+        let summary=L("安装完成。","Installed.")+"\n"+app.path
+        if isLite {return summary}
+        if !ready {return summary+L("\n请连接资源盘或运行 Resources 安装器完成分轨配置。","\nReconnect the resource drive or run Resources Setup to enable separation.")}
+        return summary+"\n"+(reused ? L("已复用分轨资源。","Reused stem resources. "):"")+resourceDir.path
     }
 }
 
 final class Panel:NSObject, NSApplicationDelegate {
     var setup:Installer!
-    let window=NSWindow(contentRect:NSRect(x:0,y:0,width:548,height:330),styleMask:[.titled,.closable],backing:.buffered,defer:false)
+    let window=NSWindow(contentRect:NSRect(x:0,y:0,width:548,height:403),styleMask:[.titled,.closable],backing:.buffered,defer:false)
     let status=NSTextField(wrappingLabelWithString:"")
     let path=NSTextField()
+    let stemPath=NSTextField()
+    let chooseStems=NSButton()
     let go=NSButton()
     let choose=NSButton()
     let from=NSButton()
@@ -309,20 +363,28 @@ final class Panel:NSObject, NSApplicationDelegate {
             t.font=NSFont.systemFont(ofSize:size,weight:size>=18 ? .semibold : .regular)
             view.addSubview(t);return t
         }
-        _=label(setup.title,270,34,24)
+        _=label(setup.title,343,34,24)
         let a=cpu=="arm64" ? "Apple Silicon" : "Intel"
         let detail=setup.isLite ? L("包含主程序、VST3 和 AU，无需分轨资源。","Includes the app, VST3 and AU. No stem resources needed.") :
-            setup.isResources ? L("准备分轨资源。若同时检测到本体，将一起安装。","Prepares resources and installs the application if available.") :
-            L("自动复用兼容资源。首次安装请将两个安装器解压到同一文件夹。","Reuses compatible resources. Extract both installers to the same folder for first use.")
-        _=label(a+"   ·   "+detail,211,54)
-        _=label(L("安装到此文件夹","Install in this folder"),182)
+            setup.isResources ? L("单独安装分轨资源，保留本体所在位置。","Install resources without changing the app location.") :
+            L("可选不同磁盘。兼容资源将自动复用，首次安装建议使用 Complete。","Choose separate drives if desired. Use Complete for a first install.")
+        _=label(a+"   ·   "+detail,284,54)
+        _=label(L("应用所在文件夹","Application folder"),255)
         path.stringValue=setup.previous.path
-        path.frame=NSRect(x:28,y:148,width:380,height:26);view.addSubview(path)
+        path.frame=NSRect(x:28,y:221,width:380,height:26);view.addSubview(path)
         func button(_ b:NSButton,_ t:String,_ x:CGFloat,_ y:CGFloat,_ w:CGFloat,_ f:Selector){
             b.frame=NSRect(x:x,y:y,width:w,height:34);b.title=t;b.bezelStyle = .rounded
             b.target=self;b.action=f;view.addSubview(b)
         }
-        button(choose,L("更改…","Change…"),410,144,114,#selector(selectPath))
+        button(choose,L("更改…","Change…"),410,217,114,#selector(selectPath))
+        path.isEditable = !setup.isResources
+        choose.isEnabled = !setup.isResources
+        if !setup.isLite {
+            _=label(L("分轨资源位置（将在这里创建 QQ Daddy Resources）","Stem location (creates QQ Daddy Resources inside)"),182)
+            stemPath.stringValue=setup.previousResources.path
+            stemPath.frame=NSRect(x:28,y:148,width:380,height:26);view.addSubview(stemPath)
+            button(chooseStems,L("更改…","Change…"),410,144,114,#selector(selectStemPath))
+        }
         if !setup.isLite {button(from,L("选择安装数据…","Locate installer data…"),22,20,215,#selector(selectData))}
         button(go,L("安装","Install"),400,20,126,#selector(start));go.keyEquivalent="\r"
         status.stringValue=L("请先保存工程并退出 DAW、QQ Host 和 QQ Daddy。","Save projects and quit all DAWs, QQ Host and QQ Daddy first.")
@@ -336,6 +398,12 @@ final class Panel:NSObject, NSApplicationDelegate {
         p.directoryURL=URL(fileURLWithPath:path.stringValue)
         if p.runModal() == .OK, let u=p.url {path.stringValue=u.path}
     }
+    @objc func selectStemPath() {
+        let p=NSOpenPanel()
+        p.canChooseDirectories=true;p.canChooseFiles=false;p.canCreateDirectories=true
+        p.directoryURL=URL(fileURLWithPath:stemPath.stringValue)
+        if p.runModal() == .OK, let u=p.url {stemPath.stringValue=u.path}
+    }
     @objc func selectData() {
         let p=NSOpenPanel()
         p.canChooseDirectories=true;p.canChooseFiles=true
@@ -344,8 +412,8 @@ final class Panel:NSObject, NSApplicationDelegate {
     }
     func toggle(_ on:Bool) {
         busy=on
-        for b in [choose,from,go]{b.isEnabled = !on}
-        path.isEditable = !on;window.standardWindowButton(.closeButton)?.isEnabled = !on
+        for b in [chooseStems,from,go]{b.isEnabled = !on}
+        choose.isEnabled = !on && !setup.isResources;stemPath.isEditable = !on;path.isEditable = !on && !setup.isResources;window.standardWindowButton(.closeButton)?.isEnabled = !on
         if on {spin.startAnimation(nil)} else {spin.stopAnimation(nil)}
     }
     @objc func start() {
@@ -353,6 +421,9 @@ final class Panel:NSObject, NSApplicationDelegate {
         let value=NSString(string:path.stringValue).expandingTildeInPath
         guard value.hasPrefix("/") else {status.stringValue=L("请先选择安装目录。","Select a destination first.");return}
         let dest=URL(fileURLWithPath:value,isDirectory:true).standardizedFileURL.resolvingSymlinksInPath()
+        let requested=setup.isLite ? value : NSString(string:stemPath.stringValue).expandingTildeInPath
+        guard requested.hasPrefix("/") else {status.stringValue=L("请选择资源位置。","Select the resource folder.");return}
+        let location=URL(fileURLWithPath:requested,isDirectory:true).standardizedFileURL.resolvingSymlinksInPath()
         let names=["cubase","nuendo","qq host","qq daddy","qq score editor","logic pro","ableton live","studio one","reaper","bitwig studio","ace studio","pro tools","fl studio","garageband","fender studio"]
         if let app=NSWorkspace.shared.runningApplications.first(where:{app in
             let n=(app.localizedName ?? "").lowercased()
@@ -361,7 +432,7 @@ final class Panel:NSObject, NSApplicationDelegate {
         toggle(true)
         setup.progress={s in DispatchQueue.main.async {self.status.stringValue=s}}
         DispatchQueue.global(qos:.userInitiated).async {
-            let result=Result{try self.setup.install(dest)}
+            let result=Result{try self.setup.install(dest,location)}
             DispatchQueue.main.async {
                 self.toggle(false)
                 let alert=NSAlert()
@@ -387,7 +458,9 @@ let setup=try Installer(root:URL(fileURLWithPath:args[2]),home:fixture.child("ho
 print(cpu,setup.title,"default",setup.previous.path)
 let target=args[3]=="previous" ? setup.previous : fixture.child(args[3])
 precondition(target.standardizedFileURL.path.hasPrefix(fixture.path+"/"))
-do { print(try setup.install(target)) } catch {print(error);exit(1)}
+let selection=args.count>4 ? fixture.child(args[4]) : setup.previousResources
+precondition(selection.standardizedFileURL.path.hasPrefix(fixture.path+"/"))
+do { print(try setup.install(target,selection)) } catch {print(error);exit(1)}
 #else
 let delegate=Panel()
 let app=NSApplication.shared

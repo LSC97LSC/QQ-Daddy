@@ -1,6 +1,10 @@
-# QQ Daddy 1.4.64 · Windows DAW MCP 联调包
+# QQ Daddy 1.4.66 · Windows DAW MCP 联调包
 
 这个文件夹让能运行本地工具的 Agent 直接访问 DAW，或在 DAW 关闭时处理已保存的工程。两个版本使用相同的 MCP 功能。这里是独立接口包，保留原来的 QQ Daddy 安装。它不含主程序安装器、分轨权重、音色库或用户工程。
+
+## FL Studio 离线创建与迁徙
+
+使用本版 CLI，对新工程调用 fl_create，音符按 960 PPQ 计时。转换已保存的工程依次调用 transfer_inspect 和 transfer_project，目标选 flp。新建工程采用 FL Studio 20.8.4 基础结构，保留同目录 WAV。示例见 Agent ZIP 中的新建FL工程.json。离线写入无需连接实时控制脚本，仍需在 FL 中验收。
 
 ## Logic Pro 离线编辑
 
@@ -16,8 +20,12 @@
 
 ## 选择宿主
 
-- **Cubase、Nuendo**。本机 14 已配置 QQ Daddy MIDI Remote 和各自的两条 loopMIDI 总线。不要重新配置正在使用的宿主。其他机器先按指南在 QQ Daddy 实时 MIDI 连接页指定专用端口并载入 1.4.64 的脚本，也可以运行本目录 CLI 的 --setup-instrument-remote 后按主程序提示核对端口。需要双向回执。实时操作已有插件与加载新插件是两种能力。14 目前只能控制已加载实例，首次加载可通过新建测试工程的已保存音源模板和插入配置完成。
+- **Cubase、Nuendo**。本机 14 已配置 QQ Daddy MIDI Remote 和各自的两条 loopMIDI 总线。不要重新配置正在使用的宿主。其他机器先按指南在 QQ Daddy 实时 MIDI 连接页指定专用端口并载入 1.4.66 的脚本，也可以运行本目录 CLI 的 --setup-instrument-remote 后按主程序提示核对端口。需要双向回执。实时操作已有插件与加载新插件是两种能力。14 目前只能控制已加载实例，首次加载可通过新建测试工程的已保存音源模板和插入配置完成。
 - **Bitwig Studio**。如果已有兼容的 Bitwig MCP Bridge，直接试 host_status。否则将“宿主扩展/Bitwig Studio/bitwig-mcp.bwextension”复制到用户文档中 Bitwig Studio/Extensions。在控制器设置里添加 mxrd / MCP Bridge，启用后检查本机 8181。此包的扩展限制为 127.0.0.1，使用 Bitwig Extension API 18。请避免同时启用两个同名扩展。
+### 第一次操作 Ableton Live
+
+先读 ZIP 中的 [01-Ableton Live 首次连接.md](01-Ableton%20Live%20首次连接.md)，按需运行只读检查 live_check.py。请主动向音乐人说明还缺哪些组件。读取已保存的 .als 可直接离线进行。QQ Daddy 实时读取和音量控制需要将随附的 AbletonMCP 安装到 Live 实际用户库并在控制表面启用（9877）。实时新建轨道、加载 VST3 和写入 MIDI 可另装 [Producer Pal](https://producer-pal.org/installation/codex-cli)（3350，需要 Max for Live）。分别握手，核对目标工程。连接失败时请说明下一步，完成配置后继续原任务。
+
 - **Ableton Live**。若已有兼容的 AbletonMCP Remote Script，先复用。否则将“宿主扩展/Ableton Live/AbletonMCP”整个文件夹放到实际 User Library/Remote Scripts 下。在 Live 控制表面选择 AbletonMCP，然后检查本机 9877。使用支持 Python 3 的 Live 版本。使用的是上游 1.5.0 包中的 Remote Script 1.9.0。
 - **FL Studio**。将“宿主扩展/FL Studio/QQDaddyMCP”放在用户数据目录 Settings/Hardware 下。创建独立端口 QQ Daddy FL To DAW、QQ Daddy FL From DAW。在 MIDI Settings 给前者选择 QQ Daddy MCP 控制脚本，后者设为输出，两者设相同的端口号。0 号索引为首条普通混音通道，排除 Master。
 - **其他宿主**。能加载 QQ Daddy 监听 VST3 的桌面宿主可尝试 monitor_hosts、list_audio_taps 和 listen_audio。能否实际取音取决于该宿主、插件格式和路由。仅有交换文件时走 project_formats 所列路径。Studio One 原生 .song 和 Bitwig .bwproject 当前只读。Logic Pro、Cubasis 等没有已验证的完整实时控制。

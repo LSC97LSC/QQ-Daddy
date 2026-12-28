@@ -12,7 +12,7 @@ from urllib.parse import unquote
 from xml.etree import ElementTree as ET
 from flat_distribution import build as write_flat, digest
 
-VERSION="1.4.64"
+VERSION="1.4.66"
 ID="com.qingaudio.qqdaddy.personal"
 MANIFEST="c3ec30e8879fd115c89eb89fb96ec52359db73ce405dd14e95eefbb2eae8069a"
 

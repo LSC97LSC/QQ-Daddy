@@ -153,6 +153,13 @@ class Client:
         return dict(host=self.host,verified=True,channel=check,before=old)
 
 
+LIVE_SETUP = dict(guide='01-Ableton Live 首次连接.md', extension='AbletonMCP',
+    endpoint='127.0.0.1:9877', destination='User Library/Remote Scripts/AbletonMCP/__init__.py',
+    source='宿主扩展/Ableton Live/AbletonMCP', control_surface='AbletonMCP',
+    verify=['host_status','list_channels'],
+    optional='Producer Pal is a separate MCP for VST3 and MIDI editing. See https://producer-pal.org/installation/codex-cli')
+
+
 def response(host,request):
     args=request['params']['arguments']
     name=request['params']['name']
@@ -169,6 +176,17 @@ def response(host,request):
             client.socket.close()
         result=dict(structuredContent=data,content=[dict(type='text',text=json.dumps(data,allow_nan=False))])
     except Exception as exc:
-        result=dict(isError=True,content=[dict(type='text',text=host+': '+str(exc)+
-                      ' Check the local host extension. Do not retry writes automatically.')])
+        hint = ' Check the local host extension.'
+        if host == LIVE:
+            if isinstance(exc,PermissionError) or getattr(exc,'winerror',None)==10013:
+                hint = ' Check client permission for local TCP 127.0.0.1:9877 before changing Live settings.'
+            elif isinstance(exc,OSError) or 'Remote Script' in str(exc) or 'controller reply' in str(exc):
+                hint = (' Live connection unverified. Check Live is open. Install the bundled 宿主扩展/Ableton Live/'
+                        'AbletonMCP folder in the actual User Library/Remote Scripts, select AbletonMCP as a '
+                        'Control Surface, then verify host_status and list_channels on 127.0.0.1:9877. '
+                        '3350 is separate (Producer Pal). See 01-Ableton Live 首次连接.md.')
+            else:
+                hint = ''
+        result=dict(isError=True,content=[dict(type='text',text=host+': '+str(exc)+hint+
+                      ' Do not retry writes automatically.')])
     return dict(jsonrpc='2.0',id=request['id'],result=result)

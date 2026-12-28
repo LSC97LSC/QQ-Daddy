@@ -10,9 +10,9 @@
 [Setup]
 AppId={{82903194-D52C-4127-ACA4-CC925EC33C11}
 AppName=QQ Daddy
-AppVersion=1.4.64
+AppVersion=1.4.66
 AppPublisher=Qing Audio
-VersionInfoVersion=1.4.64.0
+VersionInfoVersion=1.4.66.0
 DefaultDirName={code:PreviousLocation}
 AppendDefaultDirName=no
 DisableDirPage=no
@@ -29,7 +29,7 @@ Uninstallable=no
 PrivilegesRequired=admin
 #endif
 OutputDir={#Destination}
-OutputBaseFilename=QQ-Daddy-1.4.64-Windows-x64-Setup
+OutputBaseFilename=QQ-Daddy-1.4.66-Windows-x64-Setup
 Compression=lzma2/fast
 SolidCompression=no
 ArchiveExtraction=full
@@ -46,16 +46,16 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 [CustomMessages]
 chinesesimplified.CheckingStems=正在检查分轨资源
 english.CheckingStems=Checking stem resources
-chinesesimplified.KeepStems=将复用兼容的分轨资源。首次安装请将本体和 Resources 安装到同一目录。
-english.KeepStems=Compatible resources will be reused. Install both components in the same folder.
+chinesesimplified.KeepStems=本体和分轨资源可以安装到不同的磁盘。安装器将复用已验证的分轨资源。
+english.KeepStems=The app and resources may use different drives. Matching stem resources will be reused.
 chinesesimplified.CannotPrepare=无法在目标目录准备资源，请检查目录权限和可用空间。
 english.CannotPrepare=Check free space and write permission in the installation folder.
 chinesesimplified.MissingParts=分轨资源缺失或校验失败。请把以下文件放入安装器旁的 StemResources 文件夹，再继续。升级时请先确认选择了原安装目录。
 english.MissingParts=Missing or damaged stem resources. Check the install location or put these files in StemResources beside Setup before continuing.
-chinesesimplified.BodyOnly=QQ Daddy 本体已安装。请接着运行 QQ Daddy Resources 安装程序，并使用同一安装目录。资源安装完成后即可使用分轨。
-english.BodyOnly=The app is installed. Run QQ Daddy Resources Setup in this same folder to enable stem separation.
-chinesesimplified.ResourcesOnly=分轨资源已安装。请将 QQ Daddy 本体安装到同一目录。
-english.ResourcesOnly=Resources installed. Install the QQ Daddy app in this same folder.
+chinesesimplified.BodyOnly=QQ Daddy 本体已安装。请连接分轨资源盘，或运行本版 QQ Daddy Resources 安装程序，单独选择资源位置。
+english.BodyOnly=The app is installed. Connect the resource drive or run the matching Resources installer to choose a resource folder.
+chinesesimplified.ResourcesOnly=分轨资源已安装并记住位置。请安装本版 QQ Daddy 本体，可另选磁盘。
+english.ResourcesOnly=Resource location saved. Install the matching QQ Daddy app on the drive of your choice.
 chinesesimplified.HostBusy=请先保存工程，退出正在运行的 DAW 或 QQ Daddy，再继续安装。
 english.HostBusy=Save your project and close the running DAW or QQ Daddy before continuing.
 chinesesimplified.RuntimeFailed=QQ Daddy 未通过运行检查。
@@ -66,7 +66,6 @@ chinesesimplified.LegacyPortableFailed=旧版 ACE-DAW 便携程序文件清理�
 english.LegacyPortableFailed=Setup could not remove the earlier ACE-DAW portable program files. Run Setup again.
 [Dirs]
 Name: "{app}\Scores"; Permissions: users-modify; Flags: uninsneveruninstall
-Name: "{app}\Models\Song"; Permissions: users-modify
 [Files]
 Source: "{#StemInclude}\qqd-verify.txt"; Flags: dontcopy
 
@@ -141,7 +140,7 @@ begin
     if not Exec(CLI, '--check-runtime', '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
       RaiseException(CustomMessage('RuntimeFailed'));
   end else begin
-    Log('Resources are not yet installed in this folder. Install QQ Daddy Resources separately.');
+    Log('Resources are missing or disconnected. Install QQ Daddy Resources separately.');
     if not SaveStringToFile(ExpandConstant('{tmp}\body-check.json'), '{"op":"instrument.help"}',False) then
       RaiseException(CustomMessage('RuntimeFailed'));
     if not Exec(CLI, ExpandConstant('--project-api "{tmp}\body-check.json"'), '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then

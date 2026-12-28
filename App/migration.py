@@ -59,7 +59,7 @@ def verify(dest,tracks,work,bpm):
         need(a==b and abs(x-y)<=tick+.0001 and abs(l-m)<=tick+.0001,'音符音高、位置或时值回读失败。')
     clips=lambda rows:sorted((a['start'],a['duration'],a['offset']) for t in rows for a in t.get('events',[]))
     for a,b in zip(clips(tracks),clips(r.rows.values())):
-        need(max(abs(x-y) for x,y in zip(a,b))<=.001,'音频片段时间回读不一致。')
+        need(max(abs(x-y) for x,y in zip(a,b))<=(max(.001,tick) if kind=='flp' else .001),'音频片段时间回读不一致。')
 
 
 def transfer(p,parent,target,log):
@@ -88,7 +88,7 @@ def transfer(p,parent,target,log):
         if target=='xml':
             if found['midi_notes']:s.warn('Steinberg 轨道存档仅转写 WAV。保留音符可改选 CPR、NPR 或 DAWproject。')
             tracks=[t for t in tracks if t['type']=='audio']
-        need(tracks,'没有能写入目标格式的素材。纯音频请选择 CPR、NPR、ACEP、RPP 或 DAWproject，纯音符请勿选择 XML。')
+        need(tracks,'没有能写入目标格式的素材。纯音频请选择 CPR、NPR、FLP、ACEP、RPP 或 DAWproject，纯音符请勿选择 XML。')
         parent.mkdir(parents=True,exist_ok=True)
         folder=Path(tempfile.mkdtemp(prefix='QQ Daddy - '+target.upper()+' - ',dir=parent))
         dest=folder/('Project.'+target)
@@ -108,6 +108,13 @@ def transfer(p,parent,target,log):
         if target in ('npr','cpr'):
             from native_create import create_from_request
             create_from_request(dict(op='create_project',destination=str(dest),tracks=tracks,bpm=s.bpm))
+        elif target=='flp':
+            import fl_project
+            if round(s.bpm,3)!=s.bpm:s.warn('FL 拍速保留三位小数，按秒保留事件位置。')
+            s.bpm=round(s.bpm,3)
+            fl_info=fl_project.write(dest,tracks,s.bpm)
+            s.warn(fl_project.WARNING)
+            if found['audio_events']:s.warn('FL 音频片段按原区间另存为 24 位 WAV。')
         elif target=='logicx':
             dp=p
             if fmt(p)!='dawproject':
@@ -131,6 +138,7 @@ def transfer(p,parent,target,log):
                     experimental=True,readback_verified=True,host_open_verified=False,
                     output_directory=str(folder),project=str(dest),output_sha256=digest(dest),
                     source_counts=found,**counts(tracks),bpm=s.bpm,warnings=s.warnings)
+        if target=='flp':result.update(fl_version=fl_info['fl_version'],media=fl_info['media'],ppq=fl_info['ppq'])
         if target=='acep':result['ace_project']=str(dest)
         if target=='xml':result['xml']=str(dest)
         (folder/'转换结果.json').write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding='utf8')

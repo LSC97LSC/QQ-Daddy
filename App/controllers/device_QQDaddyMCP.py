@@ -1,6 +1,6 @@
 # name=QQ Daddy MCP
 # supportedDevices=QQ Daddy FL To DAW
-# QQ Daddy mixer adapter 1.4.64. Uses only the assigned controller ports.
+# QQ Daddy mixer adapter 1.4.66. Uses only the assigned controller ports.
 import json
 import time
 

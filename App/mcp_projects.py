@@ -22,7 +22,7 @@ TOOLS = {t['name']:t for t in [
     tool('project_formats','List supported local file formats separately from live DAW control.',{},[]),
     tool('project_summary','Read a saved project or .logicx package using an absolute local path, returning SHA256 and counts. '
          'Does not include unsaved changes.',dict(source=PATH),['source']),
-    tool('project_query','Read IDs, values and writable fields. Logic kinds: track, region, note, tempo, audio_region. 960 PPQ. Check native time units.',
+    tool('project_query','Read IDs, values and writable fields. FLP kinds: note, channel, playlist_item, tempo. Use selected_arrangement and file PPQ. Logic kinds: track, region, note, tempo, audio_region. 960 PPQ.',
          dict(source=PATH,track=TEXT,id=TEXT,kind=TEXT,parameter=TEXT,limit=dict(type='integer',minimum=1,maximum=100),
               offset=dict(type='integer',minimum=0,maximum=1000000000)),['source']),
     tool('project_apply_copy','Edit writable fields in a NEW same-format project. For Logic use a new .logicx directory. Supply source_sha256 '
@@ -45,8 +45,13 @@ def array_of(fields,limit,minimum=1):
                 items=dict(type='object',properties=fields,required=list(fields),additionalProperties=False))
 
 
-LOGIC_OPS = {'logic_create':'logic.create','logic_import':'logic.import','logic_edit_notes':'logic.notes'}
+CREATE_OPS = {'fl_create':'fl.create','logic_create':'logic.create','logic_import':'logic.import','logic_edit_notes':'logic.notes'}
 TOOLS.update({t['name']:t for t in [
+    tool('fl_create','Build a NEW native FL Studio .flp and companion WAV from notes. Experimental FL 20.8.4, fixed 4/4, 960 PPQ. '
+         'Use absolute ticks, BPM up to 3 decimals. Keep WAV alongside project. Check in FL. For WAV tracks use transfer_project.',
+         dict(destination=PATH,bpm=dict(type='number',minimum=20,maximum=360,default=120),
+              tracks=array_of(dict(name=dict(type='string',minLength=1,maxLength=100),notes=array_of(NOTE,250000)),500)),
+         ['destination','tracks'],True),
     tool('logic_create','Create a NEW experimental Logic Pro .logicx project from MIDI. 4/4, 960 PPQ. '
          'Use integer ticks from project start, velocity 1..127. No DAW or plugin loading. Verify in Logic.',
          dict(destination=PATH,bpm=dict(type='number',minimum=20,maximum=300,default=120),
@@ -102,13 +107,14 @@ def execute(name,args):
         if args['format'] not in outputs(p.suffix.lower()) or migration.digest(p)!=args['source_sha256']:
             raise ValueError('Unsupported target or source changed')
         return project_api.transfer_project(dict(op='transfer',source=str(p),format=args['format'],output_dir=str(parent)))
-    if name in LOGIC_OPS:
-        data=project_api.execute(dict(op=LOGIC_OPS[name],**args))
+    if name in CREATE_OPS:
+        data=project_api.execute(dict(op=CREATE_OPS[name],**args))
         return dict(data,scope='saved_file_copy' if name=='logic_edit_notes' else 'new_saved_project')
     if name=='project_formats':
         return dict(scope='saved_files',formats=[
             dict(suffix=ext,format=display,access='read_only' if ext in READ_ONLY else 'mapped_copy')
             for ext,display in FORMATS.items()],
+            fl_studio='fl_create for new FLP, transfer_project format flp for migration. FL 20.8.4 trial, keep WAV files.',
             exchange='Use .dawproject for DAWproject exports. No native access is implied by exchange support.')
     src=local_path(args['source'])
     if not (src.is_dir() if src.suffix.lower()=='.logicx' else src.is_file()):

@@ -45,6 +45,11 @@ def file_lock(path, cancel):
 
 def prepare(key, directory, cancel, progress):
     asset = ASSETS[key]
+    if getattr(sys, 'frozen', False):
+        from stem_location import root
+        base = root()
+        if directory == base/'Models'/'Song' and not (base/'Stem Engine/qq_stem_worker.py').is_file():
+            raise FileNotFoundError(f'请连接分轨资源盘或运行 Resources 安装程序 / Connect the resource drive or install Resources: {base}')
     directory.mkdir(parents=True, exist_ok=True)
     target = directory / asset['file']
     size = asset['bytes']
