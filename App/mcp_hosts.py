@@ -1,6 +1,7 @@
 """One local MCP server. Every live operation is explicitly addressed to a DAW."""
 import json
 import mcp_projects
+import mcp_instruments
 import mcp_render
 import mcp_mix
 import mcp_local_daw
@@ -31,6 +32,7 @@ def catalog():
                   inputSchema=dict(type='object',properties={},additionalProperties=False),
                   annotations=dict(readOnlyHint=True,destructiveHint=False,openWorldHint=False))]
     tools.extend(mcp_projects.TOOLS.values())
+    tools.extend(mcp_instruments.TOOLS.values())
     tools.extend(mcp_render.TOOLS.values())
     tools.append(dict(name='monitor_hosts',
                       description='List registered QQ Daddy VST3 host process names locally, without connecting '
@@ -71,7 +73,7 @@ def response(request):
         result=dict(protocolVersion=version if version in steinberg.VERSIONS else '2025-06-18',
                     serverInfo=dict(name='qq-daddy-daw',version=current.version),
                     capabilities={'tools':{}},
-                    instructions='For live control use list_hosts and host_status. For previews use render_sources. For saved .logicx use project_query and project_apply_copy. No host needed for either. '
+                    instructions='For unfamiliar instruments start with instrument_discover, instrument_probe, instrument_presets, instrument_load and instrument_audition. For live control use list_hosts and host_status. Cubase/Nuendo live MIDI clip insertion and .mid import are unavailable. Use project_query and project_apply_copy for existing saved note fields. For previews use render_sources. For saved .logicx use project_query and project_apply_copy. No host needed for either. '
                     'Use only the requested active DAW. Ask about ambiguous projects or channels. '
                     'Read before editing. Never retry timeouts automatically. Do not use screen control.')
     elif method=='tools/list':
@@ -83,9 +85,11 @@ def response(request):
             return failure(request,'Invalid tool or arguments')
         if name in mcp_render.TOOLS:
             return mcp_render.response(request)
-        if name in mcp_projects.TOOLS or name=='monitor_hosts':
+        if name in mcp_instruments.TOOLS or name in mcp_projects.TOOLS or name=='monitor_hosts':
             try:
-                if name=='monitor_hosts':
+                if name in mcp_instruments.TOOLS:
+                    data=mcp_instruments.invoke(name,arguments)
+                elif name=='monitor_hosts':
                     import live_audio
                     if arguments:
                         return failure(request,'No arguments expected')

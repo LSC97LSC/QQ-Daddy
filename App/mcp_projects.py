@@ -63,6 +63,13 @@ TOOLS.update({t['name']:t for t in [
 ]})
 
 
+from migration_in import INPUTS, OUTPUTS, outputs
+TOOLS['transfer_formats']=tool('transfer_formats','Saved-file cross-format routes, independent of live DAW access.',{},[])
+TOOLS['transfer_project']=tool('transfer_project','Convert saved tracks into a NEW output folder. Call transfer_formats first. MIDI/LMMS are notes only. Generic transfer omits effects, device state and automation. Recheck in the target DAW.',
+           dict(source=PATH,source_sha256=dict(type='string',pattern='^[0-9a-f]{64}$'),output_dir=PATH,
+                format=dict(type='string',enum=list(OUTPUTS))),['source','source_sha256','output_dir','format'],True)
+TOOLS['transfer_inspect']=tool('transfer_inspect','Read track and note counts, available target formats and source SHA before conversion.',dict(source=PATH),['source'])
+
 def local_path(raw):
     if not isinstance(raw,str) or not 0<len(raw)<=4096:
         raise ValueError('Expected a local path')
@@ -80,6 +87,21 @@ def execute(name,args):
     schema=TOOLS[name]['inputSchema']
     if set(args)-schema['properties'].keys() or set(schema['required'])-args.keys():
         raise ValueError('Missing or unexpected argument')
+    if name=='transfer_formats':
+        return dict(routes={x:outputs(x) for x in INPUTS},scope='saved_files',trial=True,notes_only=['mid','mmp','mmpz'],
+                    limits='WAV only in general XML output. No empty outputs. Check media, fixed tempo, instruments, routing and DAW compatibility.')
+    if name in ('transfer_inspect','transfer_project'):
+        import migration
+        p=Path(args['source'])
+        if not p.is_absolute() or p.as_posix().startswith('//') or p.is_symlink() or p.suffix.lower() not in INPUTS:
+            raise ValueError('Choose a supported local project')
+        if name=='transfer_inspect':return migration.inspect(p)
+        parent=Path(args['output_dir'])
+        if not parent.is_absolute() or parent.as_posix().startswith('//') or parent.is_symlink() or not parent.resolve().is_dir():
+            raise ValueError('Choose a local output directory')
+        if args['format'] not in outputs(p.suffix.lower()) or migration.digest(p)!=args['source_sha256']:
+            raise ValueError('Unsupported target or source changed')
+        return project_api.transfer_project(dict(op='transfer',source=str(p),format=args['format'],output_dir=str(parent)))
     if name in LOGIC_OPS:
         data=project_api.execute(dict(op=LOGIC_OPS[name],**args))
         return dict(data,scope='saved_file_copy' if name=='logic_edit_notes' else 'new_saved_project')

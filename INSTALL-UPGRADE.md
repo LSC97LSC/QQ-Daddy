@@ -2,9 +2,9 @@
 
 本体版本沿用产品号，基础分轨资源另用 1.0.0。Lite 仍为单包。请始终保留每个版本自己的安装说明、用户说明和「请把这个喂给agent.zip」。分轨资源只用于已有授权的交付渠道。
 
-- Windows 日常构建用 packaging/assemble-windows.ps1，省略 -BuildStemResources。packaging/stem_packages.py index 从经校验的 stems-windows-x64-1.0.0.json.gz 恢复清单，stem_include.py 为 windows.iss 生成校验与外部文件条目。无需引擎和权重。完整的初装目录在安装器旁放 StemResources。控制器扩展与音频转 MIDI 模型归本体。
+- Windows 日常构建用 packaging/assemble-windows.ps1，省略 -BuildStemResources。packaging/stem_packages.py index 从经校验的 stems-windows-x64-1.0.0.json.gz 恢复清单，stem_include.py 为 windows.iss 生成校验与外部文件条目。无需引擎和权重。首次交付给 Windows 用户两个安装程序。先安装本体，再运行独立的 QQ Daddy Resources 安装程序，旁边保留 StemResources。普通更新只需本体。两者读取共享的上次安装目录，兼容原有 Inno 安装位置，允许手动修改。资源安装器自动读取完整 ZIP 或同名 .001 与 .002 两个分卷，并对照原始哈希验证。控制器扩展与音频转 MIDI 模型归本体。
 - 仅当发布分轨变更时，在新的 staging 用 -BuildStemResources 和干净的 StemEngine、DrumModelDirectory、SongModels。保持用户目录隔离。更新资源号与固定清单，按组件 revision 复用未变的已有归档及其 SHA256。不要把历史版本的目录改作输出。管理器可执行 python packaging/stem_packages.py plan <stems.json> <安装目录> 读取待下载列表。缺少本地清单的旧版也按真实文件校验，绝不删除额外模型。
-- Mac 两架构分别执行 personal-package.sh。完整版只在签名后分离分轨专用文件。首次依次安装匹配分轨组件与本体，升级先按 .stems.json 的文件记录判断能否复用已有内容。独立组件安装保持原路径。原生构建机须验证 Apple Installer 合并、签名、两版切换及实际音频工作流。用户 Library 下的可选模型原样保留。旧的一体化包仅作历史参考。
+- Mac 最低为 macOS 14。Apple Silicon 与 Intel 共用 Universal 安装器。首次安装完整版只需 Complete。日常只更新本体，Resources 单独更新。两者共享上次的目录并可手动改选。Lite 使用自己的 Universal 单包。每种架构的 PKG 是内部材料，切勿直接分发。详见 [macOS 交接](packaging/macos/HANDOFF.md)。
 
 # QQ Daddy 安装与升级约定
 

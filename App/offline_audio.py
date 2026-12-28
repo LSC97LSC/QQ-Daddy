@@ -124,7 +124,7 @@ def execute_stage(spec,pcm,notes,rate,frames,start,bpm,edits,inspect=False):
     if not getattr(sys,'frozen',False) and os.environ.get('QQ_DADDY_INSTRUMENT_HOST'):
         binary=Path(os.environ['QQ_DADDY_INSTRUMENT_HOST'])
     try:
-        module=resolve_module(spec['cid'],None)
+        module=resolve_module(spec['cid'],spec.get('plugin_path'))
     except ValueError as exc:
         raise ValueError('No unique installed VST3 for '+spec['cid']+'. Check the local Steinberg plugin cache.') from exc
     need(module.is_absolute() and not module.as_posix().startswith('//'),'Requires a local VST3')
@@ -193,8 +193,8 @@ def material(path,track,first,count,rate,notes_limit=100000):
         if len(piece)<count:warnings.append('Source ended during the segment. Remainder padded with silence.')
         return audio,points,120.,warnings
     clock=Conductor(read_project_timing(path,include_map=True))
-    tracks,_=read_native_events(path,clock=clock)
     idx=int(track['track_id'].split('-')[1])
+    tracks,_=read_native_events(path,clock=clock,only_index=idx)
     src=next((t for t in tracks if t['_native_index']==idx),None)
     need(src,'Saved track could not be decoded')
     need(src['name']==track['name'],'Track selection changed')

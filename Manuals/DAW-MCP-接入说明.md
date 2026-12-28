@@ -1,4 +1,4 @@
-# QQ Daddy 1.4.63 · Windows DAW MCP 联调包
+# QQ Daddy 1.4.64 · Windows DAW MCP 联调包
 
 这个文件夹让能运行本地工具的 Agent 直接访问 DAW，或在 DAW 关闭时处理已保存的工程。两个版本使用相同的 MCP 功能。这里是独立接口包，保留原来的 QQ Daddy 安装。它不含主程序安装器、分轨权重、音色库或用户工程。
 
@@ -16,7 +16,7 @@
 
 ## 选择宿主
 
-- **Cubase、Nuendo**。本机 14 已配置 QQ Daddy MIDI Remote 和各自的两条 loopMIDI 总线。不要重新配置正在使用的宿主。其他机器先按指南在 QQ Daddy 实时 MIDI 连接页指定专用端口并载入 1.4.63 的脚本，也可以运行本目录 CLI 的 --setup-instrument-remote 后按主程序提示核对端口。需要双向回执。实时操作已有插件与加载新插件是两种能力。14 目前只能控制已加载实例，首次加载可通过新建测试工程的已保存音源模板和插入配置完成。
+- **Cubase、Nuendo**。本机 14 已配置 QQ Daddy MIDI Remote 和各自的两条 loopMIDI 总线。不要重新配置正在使用的宿主。其他机器先按指南在 QQ Daddy 实时 MIDI 连接页指定专用端口并载入 1.4.64 的脚本，也可以运行本目录 CLI 的 --setup-instrument-remote 后按主程序提示核对端口。需要双向回执。实时操作已有插件与加载新插件是两种能力。14 目前只能控制已加载实例，首次加载可通过新建测试工程的已保存音源模板和插入配置完成。
 - **Bitwig Studio**。如果已有兼容的 Bitwig MCP Bridge，直接试 host_status。否则将“宿主扩展/Bitwig Studio/bitwig-mcp.bwextension”复制到用户文档中 Bitwig Studio/Extensions。在控制器设置里添加 mxrd / MCP Bridge，启用后检查本机 8181。此包的扩展限制为 127.0.0.1，使用 Bitwig Extension API 18。请避免同时启用两个同名扩展。
 - **Ableton Live**。若已有兼容的 AbletonMCP Remote Script，先复用。否则将“宿主扩展/Ableton Live/AbletonMCP”整个文件夹放到实际 User Library/Remote Scripts 下。在 Live 控制表面选择 AbletonMCP，然后检查本机 9877。使用支持 Python 3 的 Live 版本。使用的是上游 1.5.0 包中的 Remote Script 1.9.0。
 - **FL Studio**。将“宿主扩展/FL Studio/QQDaddyMCP”放在用户数据目录 Settings/Hardware 下。创建独立端口 QQ Daddy FL To DAW、QQ Daddy FL From DAW。在 MIDI Settings 给前者选择 QQ Daddy MCP 控制脚本，后者设为输出，两者设相同的端口号。0 号索引为首条普通混音通道，排除 Master。

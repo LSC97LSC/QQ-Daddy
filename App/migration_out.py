@@ -1,0 +1,143 @@
+"""Build new project files from a timeline measured in seconds."""
+from pathlib import Path
+import struct,zipfile,zlib,json
+import xml.etree.ElementTree as E
+from native_events import need
+from product_edition import current
+
+
+def events(notes,bpm):
+    out=[]
+    scale=bpm*960/60
+    for n in notes:
+        a=round(n['start']*scale)
+        b=max(a+1,round((n['start']+n['duration'])*scale))
+        out.extend([(a,144,n['pitch'],n['velocity']),(b,128,n['pitch'],0)])
+    return sorted(out)
+
+def midi(dest,tracks,bpm):
+    from parameter_midi import packed
+    def chunk(data):
+        data+=b'\0\xff\x2f\0'
+        return b'MTrk'+struct.pack('>I',len(data))+data
+    with dest.open('xb') as f:
+        f.write(b'MThd'+struct.pack('>IHHH',6,1,len(tracks)+1,960))
+        f.write(chunk(b'\0\xff\x51\3'+round(60000000/bpm).to_bytes(3,'big')))
+        for t in tracks:
+            name=t['name'].encode()
+            buf=bytearray(b'\0\xff\3'+packed(len(name))+name)
+            prev=0
+            for tick,tag,key,v in events(t['notes'],bpm):
+                buf+=packed(tick-prev)+bytes([tag,key,v])
+                prev=tick
+            f.write(chunk(buf))
+
+def ace(dest,tracks,bpm):
+    from ace_file import save_project
+    from ace_writer import new_track,new_id
+    d=json.loads((Path(__file__).parent/'templates/ace-empty.json').read_text('utf8'))
+    d['tempos'][0]['bpm']=bpm
+    d.update(tracks=[],videoTracks=[],markerTracks=[],minBpm=min(bpm,60.),maxBpm=max(bpm,180.))
+    longest=0
+    def clip(name):
+        fade=dict(length=0.,shape=dict(offsetX=0.,offsetY=0.))
+        return dict(name=name,enabled=True,color='',uuid=new_id(),fadeIn=fade,fadeOut=dict(fade,crossfade=False),extraInfo={})
+    for t in tracks:
+        tr=new_track(t['type'],t['name'])
+        d['tracks'].append(tr)
+        if t['type']=='midi':
+            ns=[dict(pos=round(n['start']*8*bpm),dur=max(1,round(n['duration']*8*bpm)),pitch=n['pitch'],
+                  velocity=n['velocity'],uuid=new_id(),lyric='',extraInfo={}) for n in t['notes']]
+            dur=max(n['pos']+n['dur'] for n in ns)
+            tr['patterns'].append(dict(clip(t['name']),pos=0,clipPos=0,dur=dur,clipDur=dur,notes=ns,timeUnit='tick'))
+            longest=max(longest,dur)
+        else:
+            import soundfile as sf
+            for a in t['events']:
+                tr['patterns'].append(dict(clip(a['name']),path=Path(a['path']).as_posix(),pos=a['start']-a['offset'],
+                      clipPos=a['offset'],clipDur=a['duration'],dur=sf.info(a['path']).duration,timeUnit='sec',gain=0.,isStreaming=False))
+                longest=max(longest,round((a['start']+a['duration'])*bpm*8))
+    d['duration']=max(d['duration'],longest+1920)
+    save_project(dest,d)
+
+def exchange(dest,tracks,bpm):
+    import soundfile as sf
+    node=E.SubElement
+    root=E.Element('Project',version='1.0')
+    node(root,'Application',name=current.name,version=current.version)
+    tr=node(root,'Transport')
+    node(tr,'Tempo',value=str(bpm),unit='bpm',id='tempo')
+    node(tr,'TimeSignature',numerator='4',denominator='4',id='meter')
+    structure=node(root,'Structure')
+    lanes=node(node(root,'Arrangement',id='arrangement'),'Lanes',timeUnit='beats')
+    media={}
+    beat=lambda v:format(v*bpm/60,'.12g')
+    for i,t in enumerate(tracks):
+        tid='track'+str(i)
+        typ='notes' if t['type']=='midi' else 'audio'
+        track=node(structure,'Track',id=tid,contentType=typ,name=t['name'])
+        node(track,'Channel',id='channel'+str(i),role='regular',audioChannels='2',destination='master')
+        clips=node(node(lanes,'Lanes',track=tid),'Clips',timeUnit='beats')
+        if typ=='notes':
+            end=max(n['start']+n['duration'] for n in t['notes'])
+            notes=node(node(clips,'Clip',time='0',duration=beat(end),name=t['name'],contentTimeUnit='beats'),'Notes')
+            for n in t['notes']:
+                node(notes,'Note',channel='0',key=str(n['pitch']),time=beat(n['start']),duration=beat(n['duration']),vel=str(n['velocity']/127))
+        else:
+            for a in t['events']:
+                path=a['path']
+                info=sf.info(path)
+                name=media.setdefault(path,'Audio/source-%04d.wav'%(len(media)+1))
+                dur=beat(a['duration'])
+                c=node(clips,'Clip',name=a['name'],time=beat(a['start']),duration=dur,contentTimeUnit='beats',playStart='0')
+                warp=node(c,'Warps',timeUnit='beats',contentTimeUnit='seconds')
+                audio=node(warp,'Audio',duration=str(info.duration),sampleRate=str(info.samplerate),channels=str(info.channels),algorithm='raw')
+                node(audio,'File',path=name,external='false')
+                node(warp,'Warp',time='0',contentTime=str(a['offset']))
+                node(warp,'Warp',time=dur,contentTime=str(a['offset']+a['duration']))
+    master=node(structure,'Track',id='out',name='Master',contentType='audio')
+    node(master,'Channel',id='master',role='master',audioChannels='2')
+    with zipfile.ZipFile(dest,'x',compression=zipfile.ZIP_DEFLATED,compresslevel=1) as z:
+        z.writestr('project.xml',E.tostring(root,encoding='utf-8',xml_declaration=True))
+        z.writestr('metadata.xml',b'<?xml version="1.0" encoding="UTF-8"?><MetaData/>')
+        for path,name in media.items():z.write(path,name)
+
+def rpp(dest,tracks,bpm):
+    def q(s):return '"'+s.replace('"',"'")+'"'
+    lines=['<REAPER_PROJECT 0.1 "7.0/x64" 0',f'  TEMPO {bpm} 4 4','  SAMPLERATE 48000 0 0']
+    for t in tracks:
+        lines.extend(['  <TRACK','    NAME '+q(t['name'])])
+        if t['type']=='midi':
+            points=events(t['notes'],bpm)
+            length=(points[-1][0]+1)*60/(bpm*960)
+            lines.extend(['    <ITEM','      POSITION 0',f'      LENGTH {length}','      LOOP 0','      NAME '+q(t['name']),
+                          '      <SOURCE MIDI','        HASDATA 1 960 QN'])
+            prev=0
+            for tick,tag,key,vel in points:
+                lines.append(f'        E {tick-prev} {tag:02x} {key:02x} {vel:02x}')
+                prev=tick
+            lines.extend(['        E 1 b0 7b 00','      >','    >'])
+        for a in t.get('events',[]):
+            need(not any(v in a['path'] for v in ('\n','\r','"')),'Unsupported audio filename')
+            lines.extend(['    <ITEM','      POSITION '+str(a['start']),'      LENGTH '+str(a['duration']),'      LOOP 0',
+                          '      NAME '+q(a['name']),'      SOFFS '+str(a['offset']),'      <SOURCE WAVE',
+                          '        FILE '+q(a['path']),'      >','    >'])
+        lines.append('  >')
+    lines.append('>')
+    dest.write_text('\n'.join(lines)+'\n',encoding='utf8')
+
+def lmms(dest,tracks,bpm):
+    root=E.Element('lmms-project',type='song',version='1.0',creator='LMMS',creatorversion='1.2.2')
+    node=E.SubElement
+    node(root,'head',bpm=str(bpm),timesig_numerator='4',timesig_denominator='4',mastervol='100',masterpitch='0')
+    container=node(node(root,'song'),'trackcontainer',type='song')
+    for t in tracks:
+        track=node(container,'track',type='0',name=t['name'],muted='0',solo='0')
+        inst=node(track,'instrumenttrack',vol='100',pan='0',pitch='0',basenote='57')
+        node(node(inst,'instrument',name='tripleoscillator'),'tripleoscillator')
+        patt=node(track,'pattern',type='1',name=t['name'],pos='0',muted='0')
+        for n in t['notes']:
+            node(patt,'note',pos=str(round(n['start']*bpm*.8)),key=str(n['pitch']-12),
+                 len=str(max(1,round(n['duration']*bpm*.8))),vol=str(max(1,round(n['velocity']/1.27))),pan='0')
+    data=E.tostring(root,encoding='utf-8',xml_declaration=True)
+    dest.write_bytes(data if dest.suffix=='.mmp' else struct.pack('>I',len(data))+zlib.compress(data))

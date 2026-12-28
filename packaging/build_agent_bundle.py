@@ -132,7 +132,24 @@ def build(cli, lite):
     if not {"Melody.cpr", "读取音符.json", "request.json"} <= keep.keys():
         raise ValueError("Missing CPR fixture")
     portable = logic_app(index)
-    entries = {AGENT_GUIDE_FILENAME: guide.encode("utf8"),
+    index['create_from_scratch'] = dict(start='00-先读我.md', script='create_and_verify.py', score='score.json',
+        command='python create_and_verify.py score.json Demo.cpr', outputs=['.cpr', '.npr', '.logicx'],
+        requires=dict(cpr='QQ Daddy CLI', npr='QQ Daddy CLI', logicx='bundled QQ Daddy Logic.pyz'),
+        example=dict(bpm=100, tracks_with_notes=2, notes=5, verified=True))
+    index['instrument_workflow'] = dict(script='audition_instrument.py',
+        offline='instrument_discover instrument_probe instrument_presets instrument_load saved_instrument_parameters set_saved_instrument_parameters instrument_audition compare_renders listen_render release_render'.split(),
+        live='live_instrument_discover instrument_parameters set_instrument_parameter load_live_instrument_program'.split(),
+        scopes='Offline ParamID and live tag/index are distinct. Live programs require a verifiable public selector.')
+    index['transfer'] = dict(steps=['transfer_formats','transfer_inspect','transfer_project'],verify='Read warnings and check the file in its destination DAW.')
+    extras = {'audition_instrument.py': (HERE/'audition_instrument.py').read_bytes(),
+              '00-先读我.md': ('# ' + edition.name + ' ' + edition.version + ' · 新建工程\n\n' +
+              guide.split('### 从零创建工程，先看这里\n\n')[1].split('### 先选任务')[0] +
+              '\n其他任务及完整接口说明请读《' + AGENT_GUIDE_FILENAME + '》。\n').encode('utf8'),
+              'create_and_verify.py': (HERE/'create_and_verify.py').read_bytes(),
+              'score.json': (HERE/'score.json').read_bytes()}
+    for name in extras:
+        keep.pop(name, None)
+    entries = {**extras, AGENT_GUIDE_FILENAME: guide.encode("utf8"),
                INDEX: json.dumps(index, ensure_ascii=False, indent=2).encode("utf8"),
                **keep, SAMPLE: fixture(), LOGIC_APP: portable, LOGIC_CREATE: logic_example(),
                LOGIC_LICENSE: (HERE.parent/'App'/LOGIC_LICENSE).read_bytes()}

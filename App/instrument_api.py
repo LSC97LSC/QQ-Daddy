@@ -99,12 +99,15 @@ def resolve_module(identity, explicit):
             if path.exists() and path.suffix.lower()=='.vst3':
                 bundle = next((p for p in path.parents if p.suffix.lower()=='.vst3'),path)
                 matches.add(bundle.resolve())
+    if not matches:
+        from instrument_catalog import inventory
+        matches={Path(r['plugin_path']) for r in inventory() if r['cid']==identity}
     if len(matches)!=1:
         raise ValueError('Choose the installed plugin_path for this CID. Found: '+str(sorted(map(str,matches))))
     return matches.pop()
 
 
-def run_host(folder, module, state, edits=()):
+def run_host(folder, module, state, edits=(), *, identity=None, snapshot=False, programs=False):
     name = 'QQDaddyInstrument.exe' if os.name == 'nt' else 'QQDaddyInstrument'
     binary = Path(getattr(sys, '_MEIPASS', Path(__file__).parent)) / 'instrument_host' / name
     if not getattr(sys, 'frozen', False) and os.environ.get('QQ_DADDY_INSTRUMENT_HOST'):
@@ -112,16 +115,28 @@ def run_host(folder, module, state, edits=()):
     if not binary.is_file():
         raise ValueError('VST3 parameter host is not installed for this platform')
     folder.mkdir()
-    (folder/'input.vstpreset').write_bytes(state)
+    if state is None:
+        identity=cid(identity)
+        (folder/'default').touch()
+    else:
+        identity=parse_preset(state)[0]
+        (folder/'input.vstpreset').write_bytes(state)
+    if snapshot:(folder/'snapshot').touch()
+    if programs:(folder/'programs').touch()
     (folder/'changes.txt').write_text(''.join(f'{pid} {v:.17g}\n' for pid,v in edits), encoding='ascii')
-    process = subprocess.run([str(binary),str(folder),str(module),parse_preset(state)[0]],
+    process = subprocess.run([str(binary),str(folder),str(module),identity],
                              stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=180,
                              creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
     if process.returncode:
         error = folder/'error.txt'
         raise ValueError(error.read_text(encoding='utf8',errors='replace') if error.exists()
                          else f'Isolated plugin process failed ({process.returncode})')
-    return json.loads((folder/'result.json').read_bytes())
+    data=json.loads((folder/'result.json').read_bytes())
+    need(data['cid']==identity,'Plugin identity mismatch')
+    for row in data['rows']:
+        row.update(writable=not (row['read_only'] or row['hidden']),normalized_range=[0,1],
+                   step=1/row['steps'] if row['steps']>0 else None,identifier_type='VST3_ParamID')
+    return data
 
 
 def write_exclusive(destination, producer):
@@ -175,13 +190,21 @@ def write_result(source, dest, track, original_hash, state):
 
 def execute(q):
     op=q['op']
+    if op in ('instrument.discover','instrument.probe','instrument.presets','instrument.load','instrument.audition'):
+        from mcp_instruments import invoke
+        return invoke(op.replace('.','_'),{k:v for k,v in q.items() if k!='op'},False)
     if op=='instrument.help':
         return dict(schema=1, transport='saved_file', units='normalized 0..1',
-                    operations={'instrument.list':['source'],
-                                'instrument.parameters':['source','track_id','optional: name, offset, limit, all, plugin_path'],
-                                'instrument.set':['source','track_id','source_sha256','cid','changes:[{id,value}]','destination','optional: plugin_path']},
+                    operations={'instrument.discover':['optional: source, query, exact, vendor, plugin, cid, offset, limit'],
+                                'instrument.probe':['cid'],
+                                'instrument.presets':['optional: query, exact, vendor, plugin, cid, library, category, directory, programs, origin, offset, limit'],
+                                'instrument.load':['preset_id','destination','optional for project: target, target_track_id, target_sha256'],
+                                'instrument.audition':['source','source_sha256','track_id','cid','notes:[{pitch,velocity,start,duration}]','seconds','optional: changes, bpm, preroll, destination WAV'],
+                                'instrument.list':['source'],
+                                'instrument.parameters':['source','track_id','optional: name, exact, id, offset, limit, all, plugin_path'],
+                                'instrument.set':['source','track_id','source_sha256','cid','changes:[{id,name,unit,before,value}]','destination','optional: plugin_path']},
                     source_formats=['cpr','npr','vstpreset'],write_formats=['same native project','vstpreset'],
-                    live_operations=['instrument.live.ports','instrument.live.configure','instrument.live.status','instrument.live.login','instrument.live.parameters','instrument.live.set'],
+                    live_operations=['instrument.live.discover','instrument.live.load_program','instrument.live.ports','instrument.live.configure','instrument.live.status','instrument.live.login','instrument.live.parameters','instrument.live.set'],
                     guidance='Discover again after a track, preset or plugin change. Hidden panel widgets may have no VST3 ParamID.')
     need(op in ('instrument.list','instrument.parameters','instrument.set'),'Unknown instrument operation')
     source=Path(q['source']).resolve(strict=True)
@@ -203,11 +226,14 @@ def execute(q):
                       and not (r['name'].startswith('#') and r['name'][1:].strip().isdigit())]
             needle=q.get('name','').casefold()
             rows=[r for r in rows if needle in r['name'].casefold()]
+            if q.get('exact'):rows=[r for r in rows if r['name'].casefold()==needle]
+            if 'id' in q:rows=[r for r in rows if r['id']==q['id']]
             start=q.get('offset',0)
             size=q.get('limit',50)
             need(type(start) is int and start>=0 and type(size) is int and 1<=size<=500,'Invalid page')
             return dict(**base,plugin=data['plugin'],total=len(rows),parameters=rows[start:start+size],
                         next_offset=start+size if start+size<len(rows) else None)
+        need(not Path(q['destination']).is_symlink(),'Do not write through a symbolic link')
         dest=Path(q['destination']).resolve()
         need(not dest.exists() and dest.parent.is_dir(),'Choose a new destination')
         params={r['id']:r for r in rows}
@@ -220,6 +246,10 @@ def execute(q):
             need(type(pid) is int and pid in params and pid not in edits,'Unknown or repeated VST3 ParamID')
             need(not params[pid]['read_only'] and not params[pid]['hidden'],'Hidden or read-only parameter')
             need(type(val) in (float,int) and math.isfinite(val) and 0<=val<=1,'Expected normalized value in 0..1')
+            need(not params[pid].get('program_change'),'Use instrument.load for programs')
+            if 'name' in c:need(c['name']==params[pid]['name'],'Parameter name changed')
+            if 'unit' in c:need(c['unit']==params[pid]['unit'],'Parameter units changed')
+            if 'before' in c:need(type(c['before']) in (float,int) and abs(c['before']-params[pid]['value'])<1e-6,'Parameter value changed')
             edits[pid]=val
         run_host(folder/'edit',module,state,edits.items())
         changed=(folder/'edit'/'edited.vstpreset').read_bytes()
@@ -233,10 +263,10 @@ def execute(q):
         for pid,value in edits.items():
             actual=after[pid]
             expected=round(value*actual['steps'])/actual['steps'] if actual['steps']>0 else value
-            need(actual['name']==params[pid]['name'] and abs(actual['value']-expected)<1e-4,
+            need(actual['name']==params[pid]['name'] and actual['unit']==params[pid]['unit'] and abs(actual['value']-expected)<1e-4,
                  f'Parameter {pid} did not retain the requested value after reload')
-            receipt.append(dict(id=pid,name=actual['name'],before=params[pid]['value'],requested=value,readback=actual['value']))
+            receipt.append(dict(id=pid,name=actual['name'],before=params[pid]['value'],requested=value,readback=actual['value'],display=actual['display'],unit=actual['unit']))
         need(digest(source.read_bytes())==sha,'Source changed during edit')
         write_result(source,dest,instance['track_id'],sha,changed)
-        return dict(**base,destination=str(dest),verified=True,changes=receipt)
+        return dict(**base,destination=str(dest),destination_sha256=digest(dest.read_bytes()),verified=True,changes=receipt)
 

@@ -3,6 +3,7 @@
 #include "public.sdk/source/vst/hosting/eventlist.h"
 #include "pluginterfaces/vst/ivstprocesscontext.h"
 #include <cstdio>
+#include <cstdlib>
 #include <cstdint>
 #include <cstring>
 #include <future>
@@ -20,6 +21,12 @@ template<class T> T take() {
     T v{};
     check(std::fread(&v, sizeof(v), 1, stdin)==1, "Incomplete render input");
     return v;
+}
+static void renderStage(const char* stage) {
+    if (std::getenv("QQ_DADDY_RENDER_TRACE")) {
+        std::fprintf(stderr,"QD render: %s\n",stage);
+        std::fflush(stderr);
+    }
 }
 struct NotePoint { uint32_t at, pitch, velocity, id, channel; };
 struct Change { ParamID id; double value; std::string name; };
@@ -55,6 +62,7 @@ void renderOffline(FILE* pipe, const fs::path& modulePath, const std::string& ci
     std::vector<float> audio(2*frames,0.f);
     if (!isSynth && !inspect) check(std::fread(audio.data(),sizeof(float),audio.size(),stdin)==audio.size(),"Incomplete audio");
     std::string why;
+    renderStage("module");
     auto module=VST3::Hosting::Module::create(modulePath.u8string(),why);
     if (!module) throw std::runtime_error("VST3 load failed: "+why);
     auto host=owned(new HostApplication);
@@ -64,14 +72,25 @@ void renderOffline(FILE* pipe, const fs::path& modulePath, const std::string& ci
     for (const auto& info:factory.classInfos()) {
         if (info.category()!=kVstAudioEffectClass || info.ID().toString()!=cid) continue;
         PlugProvider provider(factory,info,true);
+        renderStage("initialize");
         check(provider.initialize(),"Failed to initialize VST3");
         auto c=owned(provider.getComponent()); auto ctrl=owned(provider.getController());
         check(c && ctrl,"VST3 component/controller unavailable");
         FUnknownPtr<IAudioProcessor> proc(c.get());
         check(bool(proc) && proc->canProcessSampleSize(kSample32)==kResultTrue,"VST3 lacks float32 processing");
+        // Configure the sampler before restoring a bank. Reconfiguring
+        // during asynchronous sample loading can block the controller.
+        const int32 size=512;
+        const auto mode=isSynth?kRealtime:kOffline;
+        ProcessSetup setup{mode,kSample32,size,double(rate)};
+        if (!inspect && isSynth) {
+            renderStage("synth setup");
+            check(proc->setupProcessing(setup)==kResultOk,"VST3 rejected instrument processing");
+        }
         if (!data.empty()) {
             MemoryStream preset(data.data(),data.size());
             auto uid=FUID::fromTUID(info.ID().data());
+            renderStage("load preset");
             check(PresetFile::loadPreset(&preset,uid,c,ctrl),"VST3 rejected saved state");
             pump(isSynth?700:60);
         }
@@ -102,11 +121,8 @@ void renderOffline(FILE* pipe, const fs::path& modulePath, const std::string& ci
             check(std::fwrite(json.data(),1,json.size(),pipe)==json.size(),"Output pipe unavailable");
             return;
         }
-        const int32 size=512;
-        // Sample-based instruments need wall-clock time for streaming. No physical output.
-        const auto mode=isSynth?kRealtime:kOffline;
-        ProcessSetup setup{mode,kSample32,size,double(rate)};
-        check(proc->setupProcessing(setup)==kResultOk,"VST3 rejected offline processing");
+        renderStage("bus setup");
+        if (!isSynth) check(proc->setupProcessing(setup)==kResultOk,"VST3 rejected offline processing");
         for (auto dir:{kInput,kOutput}) {
             auto num=c->getBusCount(kAudio,dir);
             check(num>=0 && num<=256,"Unexpected bus count");
@@ -116,6 +132,7 @@ void renderOffline(FILE* pipe, const fs::path& modulePath, const std::string& ci
             check(c->getBusCount(kEvent,kInput)>0,"No VST3 note input");
             c->activateBus(kEvent,kInput,0,true);
         }
+        renderStage("buffers");
         HostProcessData block;
         check(block.prepare(*c,size,kSample32),"Cannot allocate VST3 audio buffers");
         check(block.numOutputs>=1 && block.outputs[0].numChannels==2 &&
@@ -131,6 +148,7 @@ void renderOffline(FILE* pipe, const fs::path& modulePath, const std::string& ci
         ParameterChanges parameters(int32(changes.size()+1)),outParams(256);
         block.inputEvents=&events; block.outputEvents=&outEvents;
         block.inputParameterChanges=&parameters; block.outputParameterChanges=&outParams;
+        renderStage("activate");
         check(c->setActive(true)==kResultOk,"VST3 activation failed");
         proc->setProcessing(true);
         try {
@@ -149,7 +167,15 @@ void renderOffline(FILE* pipe, const fs::path& modulePath, const std::string& ci
                 auto queue=parameters.addParameterData(change.id,index);
                 check(queue && queue->addPoint(0,change.value,index)==kResultOk,"Parameter queue failed");
             }
-            if(isSynth) pump(4800);
+            renderStage("streaming");
+            if(isSynth) {
+                // Large samplers can read the bank asynchronously even after activation.
+                // Do not mistake an early, silent attack for the requested patch.
+                const auto& name=info.name();
+                const bool streaming=name.rfind("Kontakt",0)==0 || stateBytes>=2u*1024u*1024u;
+                pump(streaming ? 14000 : 4800);
+            }
+            renderStage("audio");
             const uint32_t delay=proc->getLatencySamples();
             check(delay<=rate*5,"VST3 latency exceeds five seconds");
             // Keep the main thread available for sampler loading and controller messages.
@@ -204,6 +230,7 @@ void renderOffline(FILE* pipe, const fs::path& modulePath, const std::string& ci
             });
             while(processing.wait_for(std::chrono::milliseconds(3))!=std::future_status::ready) pump(4);
             processing.get();
+            renderStage("output");
             check(proc->getLatencySamples()==delay,"VST3 latency changed during render");
             check(std::fwrite("QDR1",1,4,pipe)==4 && std::fwrite(&delay,4,1,pipe)==1 &&
                   std::fwrite(audio.data(),sizeof(float),audio.size(),pipe)==audio.size() &&
@@ -213,6 +240,7 @@ void renderOffline(FILE* pipe, const fs::path& modulePath, const std::string& ci
         }
         proc->setProcessing(false); c->setActive(false);
         block.unprepare();
+        renderStage("unload");
         return;
     }
     throw std::runtime_error("No matching VST3 class");
@@ -234,6 +262,7 @@ static int pipeRender(const fs::path& module,const std::string& cid) {
     try {
         check(pipe!=nullptr,"Missing pipe");
         renderOffline(pipe,module,cid);
+        renderStage("finished");
     } catch(const std::exception& e) {
         std::fprintf(stderr,"Render failed: %s\n",e.what());
         result=1;

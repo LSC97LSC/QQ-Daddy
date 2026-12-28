@@ -217,6 +217,10 @@ def execute(q):
     need(host in HOSTS,'Choose host: Cubase or Nuendo')
     if op == 'status':
         return live_status(host)
+    if op in ('discover','load_program'):
+        import daw_mcp
+        name='live_instrument_discover' if op=='discover' else 'load_live_instrument_program'
+        return daw_mcp.call(host,name,{k:v for k,v in q.items() if k not in ('op','host')})
     if op=='configure':
         return configure(host,q)
     need(op in ('parameters','set'),'Unknown live operation')

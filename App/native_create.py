@@ -420,7 +420,7 @@ def _prepare(layout):
                     velocity = number(n.get('velocity', 96), 1, 127, True)
                     current['notes'].append(dict(start_s=start, end_s=start+length, pitch_midi=pitch, volume=velocity/127))
                     duration = max(duration, start+length)
-                current['notes'].sort(key=lambda n: n['start_s'])
+                current['notes'].sort(key=lambda n: (n['start_s'], n['pitch_midi'], n['end_s'], n['volume']))
             else:
                 raise ValueError('Supported track types are audio, midi, instrument and folder')
             result.append(current)

@@ -254,8 +254,8 @@ def transfer_project(q):
     extra = q.keys() - fields
     if extra:
         raise ValueError('Unknown transfer field: ' + ', '.join(sorted(extra)))
-    if q.get('format') not in ('acep', 'cpr', 'npr', 'xml'):
-        raise ValueError('Expected format: acep, cpr, npr or xml')
+    from migration_in import OUTPUTS
+    if q.get('format') not in OUTPUTS:raise ValueError('Expected: '+', '.join(OUTPUTS))
     for field in ('source', 'output_dir', 'reuse_media_map'):
         if field == 'source' or field in q:
             if not isinstance(q.get(field), str) or not q[field].strip():

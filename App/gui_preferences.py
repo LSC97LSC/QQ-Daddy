@@ -43,7 +43,7 @@ def valid(name,value):
         from stem_catalog import MODELS, REPLACEMENTS
         return value in MODELS or value in REPLACEMENTS
     return ((name in CHECKBOXES and type(value) is bool) or
-            (name=='output_format' and value in ('acep','npr','cpr','xml')) or
+            (name=='output_format' and value in ('acep','npr','cpr','xml','dawproject','logicx','rpp','mid','mmp','mmpz')) or
             (name=='language' and value in ('zh','en')) or
             (name=='appearance' and value in ('dark','light')) or
             (name=='inference_device' and value in ('auto','cpu','gpu')) or

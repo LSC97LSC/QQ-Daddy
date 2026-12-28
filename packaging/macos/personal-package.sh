@@ -75,7 +75,7 @@ import plistlib,sys
 from pathlib import Path
 p=Path(sys.argv[1])/'Contents/Info.plist'
 name='QQ Daddy Lite' if (p.parent/'Resources/edition-lite').exists() else 'QQ Daddy'
-p.write_bytes(plistlib.dumps(dict(CFBundleIdentifier='com.qingaudio.qqdaddy',CFBundleName='QQ Daddy',CFBundleDisplayName=name,CFBundleExecutable='QQ Daddy',CFBundlePackageType='APPL',CFBundleIconFile='QQDaddy',CFBundleShortVersionString='1.4.63',CFBundleVersion='1.4.63',LSMinimumSystemVersion='14.0',CFBundleDevelopmentRegion='zh_CN',CFBundleLocalizations=['zh_CN','en'],NSHighResolutionCapable=True)))
+p.write_bytes(plistlib.dumps(dict(CFBundleIdentifier='com.qingaudio.qqdaddy',CFBundleName='QQ Daddy',CFBundleDisplayName=name,CFBundleExecutable='QQ Daddy',CFBundlePackageType='APPL',CFBundleIconFile='QQDaddy',CFBundleShortVersionString='1.4.64',CFBundleVersion='1.4.64',LSMinimumSystemVersion='14.0',CFBundleDevelopmentRegion='zh_CN',CFBundleLocalizations=['zh_CN','en'],NSHighResolutionCapable=True)))
 PY
 icons="$work/QQDaddy.iconset"; mkdir "$icons"
 for z in 16 32 128 256 512; do
@@ -99,20 +99,27 @@ if [[ "${QQ_EDITION:-full}" == lite ]]; then
   "$py" -c 'import json,sys; from pathlib import Path; assert "QQ Daddy Lite" in Path(sys.argv[1]).read_text()' "$work/runtime.json"
 fi
 "$py" -B "$root/packaging/macos/functional-check.py" "$mac/QQ Daddy CLI" "$work"
-"$py" -B "$root/packaging/edition_docs.py" "${QQ_EDITION:-full}" 1.4.63 installer "$res/Manuals"
+"$py" -B "$root/packaging/edition_docs.py" "${QQ_EDITION:-full}" 1.4.64 installer "$res/Manuals"
 cp "$root/packaging/agent-kits/${QQ_EDITION:-full}/请把这个喂给agent.zip" "$res/Manuals/"
+# Exercise the exact user kit with the bundled CLI, outside the application.
+sample="$work/agent-first-run"
+"$py" -m zipfile -e "$res/Manuals/请把这个喂给agent.zip" "$sample"
+for ext in cpr npr logicx; do
+  "$py" "$sample/create_and_verify.py" "$sample/score.json" "$sample/新建.$ext" --cli "$mac/QQ Daddy CLI"
+done
+"$py" "$sample/create_and_verify.py" "$sample/score.json" "$sample/Portable.logicx"
 "$py" -B "$root/packaging/check_ui_text.py" --window
 for scale in 1.5 2.0; do "$py" -B "$root/packaging/check_ui_text.py" --window --tk-scaling "$scale"; done
 python3 "$root/packaging/macos/check_minimum.py" "$work/payload" "$arch" "$MACOSX_DEPLOYMENT_TARGET"
 codesign --force --deep --sign - "$app"
 codesign --verify --deep --strict "$app"
 codesign --verify --strict "$vst"; codesign --verify --strict "$au"
-pkg="$work/out/QQ-Daddy-1.4.63-macOS-$arch-personal.pkg"
+pkg="$work/out/QQ-Daddy-1.4.64-macOS-$arch-personal.pkg"
 echo "Available space and size of this build before pkgbuild:"
 df -h "$work"
 du -sh "$work/payload" "$work/test-home" "$work/temporary"
 if [[ "${QQ_EDITION:-full}" == lite ]]; then
-  pkg="$work/out/QQ-Daddy-Lite-1.4.63-macOS-$arch.pkg"
+  pkg="$work/out/QQ-Daddy-Lite-1.4.64-macOS-$arch.pkg"
   python3 "$root/packaging/macos/lite-component.py" "$work/payload" "$pkg"
 else
   python3 "$root/packaging/macos/split_components.py" "$work" "$pkg" "$arch"

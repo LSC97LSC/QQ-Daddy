@@ -99,3 +99,7 @@ if ($BuildStemResources) {
 if ($LASTEXITCODE) {throw 'Invalid stem resource catalog'}
 & $Iscc "/DPayload=$Frozen" "/DAraBundle=$bundle" "/DDestination=$Destination" "/DStemInclude=$stage" "/DStemIndex=$index" (Join-Path $PSScriptRoot 'windows.iss')
 if($LASTEXITCODE){throw "ISCC failed with $LASTEXITCODE"}
+if ($BuildStemResources) {
+    & $Iscc "/DDestination=$Destination" "/DStemInclude=$stage" "/DStemIndex=$index" (Join-Path $PSScriptRoot 'windows-resources.iss')
+    if ($LASTEXITCODE) { throw "Resources installer failed with $LASTEXITCODE" }
+}

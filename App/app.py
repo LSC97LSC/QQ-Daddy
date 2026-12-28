@@ -7,6 +7,7 @@ from ace_writer import convert_to_ace
 from archive_reader import Archive
 from product_edition import current as edition
 
+from migration_in import INPUTS, OUTPUTS, outputs
 DEFAULT_OUTPUT=Path.home()
 
 def convert(source, parent, log=print, reuse_file=None, intermediate=False, *, compatible=False):
@@ -103,6 +104,9 @@ def convert(source, parent, log=print, reuse_file=None, intermediate=False, *, c
 
 TARGETS = {'Nuendo 工程 (.npr)': 'npr', 'Cubase 工程 (.cpr)': 'cpr', 'Steinberg 轨道存档 (.xml)': 'xml', 'ACE Studio 工程 (.acep)': 'acep'}
 
+TARGETS.update({'DAWproject (.dawproject)':'dawproject','Logic Pro (.logicx)':'logicx',
+                'REAPER (.rpp)':'rpp','MIDI (.mid)':'mid','LMMS (.mmp)':'mmp','LMMS (.mmpz)':'mmpz'})
+
 @contextmanager
 def conversion_slot():
     if os.name != 'nt':
@@ -141,6 +145,9 @@ def conversion_slot():
 def transfer(source, parent, target, log=print, bake_fades=False, static_only=True, reuse_file=None,load_plugins=True):
     from native_projects import PROJECT_TYPES, read_native, write_native
     ext = Path(source).suffix.lower()
+    import migration
+    if migration.needs_general(Path(source),target):
+        return migration.transfer(source,parent,target,log)
     if target == 'acep':
         if ext in PROJECT_TYPES:
             return read_native(source, parent, log, bake_fades, static_only,load_plugins=load_plugins)
@@ -155,7 +162,9 @@ def inspect_source(source, bake_fades=False, static_only=True):
     if Path(source).suffix.lower() in ('.npr', '.cpr'):
         from native_projects import inspect_native
         return inspect_native(source,bake_fades,static_only)
-    return Archive(source,bake_fades,static_only).report()
+    if Path(source).suffix.lower() == '.xml':return Archive(source,bake_fades,static_only).report()
+    from migration import inspect
+    return inspect(source)
 
 def gui(initial_files=()):
     import tkinter as tk
@@ -248,7 +257,7 @@ def gui(initial_files=()):
     target_labels['inspect']='读取原生工程（只读）'
     formats=tuple(TARGETS.values())
     labels_to_codes=dict(TARGETS)
-    labels_to_codes.update({EN[label]:code for label,code in TARGETS.items()})
+    labels_to_codes.update({EN.get(label,label):code for label,code in TARGETS.items()})
     labels_to_codes.update({target_labels['inspect']:'inspect',EN[target_labels['inspect']]:'inspect'})
     def format_code():return labels_to_codes[target.get()]
     target=tk.StringVar(value=tr(target_labels[preferences.get('output_format','xml')]))
@@ -261,6 +270,7 @@ def gui(initial_files=()):
                  '.npr':'Nuendo 工程 (.npr)', '.xml':'Steinberg 轨道存档 (.xml)',
                  '.song':'Studio One / Fender Studio Pro (.song)', '.bwproject':'Bitwig Studio (.bwproject)',
                  'session':'Fender Studio 会话文件', 'folder':'工程文件夹（只读检查）'}
+    input_types.update({ext:f'{name} ({ext})' for ext,name in INPUTS.items() if ext not in input_types})
     selected_input='auto'
     ttk.Label(targetbar,text='输入格式').grid(row=0,column=0,padx=(0,12),pady=(0,6))
     input_choice=ttk.Combobox(targetbar,name='input_format',state='readonly')
@@ -289,7 +299,7 @@ def gui(initial_files=()):
         output.set(str(project.parent))
         state.pop('read_report',None)
         report_button.grid_remove()
-        kind='folder' if project.is_dir() else project.suffix.lower()
+        kind='folder' if project.is_dir() and project.suffix.lower()!='.logicx' else project.suffix.lower()
         update_input(kind if kind in input_types else 'session' if kind in session_extensions else 'auto')
         update_outputs(kind, project)
         set_status('点击「检查源工程」查看轨道和音符。' if formats==('inspect',) else '已选择工程 · 可开始转换')
@@ -308,23 +318,22 @@ def gui(initial_files=()):
         nonlocal selected_input
         selected_input=code
         input_choice.set(tr(input_types[code]))
-        b1.configure(text=tr('选择工程文件夹…' if code=='folder' else '选择工程文件…'))
+        b1.configure(text=tr('选择工程文件夹…' if code in ('folder','.logicx') else '选择工程文件…'))
 
     def update_outputs(code,project=None):
         nonlocal formats
         if code=='auto':
             formats=tuple(TARGETS.values()) if project is None else ('inspect',)
-        elif code=='.acep':
-            returning=available_native_format(project) if project is not None else None
-            formats=tuple(dict.fromkeys([returning or 'xml','npr','cpr','xml']))
-        elif code in ('.cpr','.npr','.xml'):
-            formats=('acep',)
-        else:
-            formats=('inspect',)
+        elif code in INPUTS:
+            preferred_code='acep' if code in ('.cpr','.npr','.xml') else 'cpr'
+            if code=='.acep':preferred_code=(available_native_format(project) if project else None) or 'xml'
+            formats=tuple(dict.fromkeys([preferred_code,*outputs(code)]))
+            if code in ('.song','.bwproject'):formats+=('inspect',)
+        else:formats=('inspect',)
         choice.configure(values=[tr(target_labels[c]) for c in formats])
         preferred=preferences.get('output_format')
         target.set(tr(target_labels[preferred if preferred in formats else formats[0]]))
-        go.configure(state='disabled' if formats==('inspect',) else 'normal')
+        go.configure(state='disabled' if format_code()=='inspect' else 'normal')
 
     def input_selected(event):
         code=tuple(input_types)[input_choice.current()]
@@ -337,11 +346,11 @@ def gui(initial_files=()):
             clear_log()
             set_status('请选择支持的工程文件或轨道存档。')
         update_input(code)
-        actual='folder' if project and project.is_dir() else project.suffix.lower() if project else code
+        actual='folder' if project and project.is_dir() and project.suffix.lower()!='.logicx' else project.suffix.lower() if project else code
         update_outputs(actual,project)
 
     def browse_source():
-        if selected_input=='folder':
+        if selected_input in ('folder','.logicx'):
             path=filedialog.askdirectory(parent=root,title=tr('选择工程文件夹…'))
         else:
             patterns=' '.join('*'+ext for ext in input_types if ext.startswith('.'))
@@ -375,27 +384,34 @@ def gui(initial_files=()):
             'cpr':'CPR 可直接在 Cubase 打开，含配乐轨道和剪辑。',
             'xml':'Studio One 用「文件 → 打开」读取此 XML。Fender Studio Pro 可在「Import Files」模板中导入。两者对淡化、标记颜色和 VST3 状态的还原仍待验证。',
             'acep':'ACEP 可直接在 ACE Studio 打开。原始 WAV 和视频保留在现有位置。'
-        }[fmt]
+        }.get(fmt,'')
+        if fmt!='inspect' and (selected_input not in ('.acep','.cpr','.npr','.xml','auto') or
+             fmt not in ('xml','cpr','npr','acep') or (selected_input in ('.cpr','.npr','.xml') and fmt!='acep')):
+            note={'mid':'仅迁徙 MIDI 音符，音频不会写入。','mmp':'仅迁徙 MIDI 音符，音频不会写入。',
+                  'mmpz':'仅迁徙 MIDI 音符，音频不会写入。','xml':'仅导出 WAV 片段。需要保留 MIDI 时，请选 CPR 或 NPR。'}.get(fmt,
+                  '试用迁徙 · 尽量保留音符与 WAV 片段。请查看转换报告并在目标软件打开核对。')
         note=tr(note)
-        if fmt in ('cpr','npr'):
+        if fmt in ('cpr','npr') and selected_input=='.acep':
             note+=tr(' 新建工程内含色盘；写回已有来源时按其色盘取色。')
         help_text.set(note)
+        if not state['running'] and state.get('go') is not None:
+            state['go'].configure(state='disabled' if fmt=='inspect' else 'normal')
     target.trace_add('write',describe_format)
     describe_format()
     ttk.Label(targetbar,textvariable=help_text,style='Muted.TLabel',wraplength=660,justify='left').grid(row=2,column=0,columnspan=2,sticky='w',pady=(5,0))
-    ttk.Label(frame,text='CPR / NPR 可直接打开。Cubase 和 Nuendo 可将 XML 轨道加入已有工程，并使用目标工程的色盘。Nuendo 可使用随附的自定义配色底板。',style='Muted.TLabel').grid(row=7,column=0,columnspan=2,sticky='w',pady=(14,10))
+    ttk.Label(frame,text='新文件写入独立目录，原工程保持不变。通用迁徙不还原音源、效果器、自动化与路由。',style='Muted.TLabel').grid(row=7,column=0,columnspan=2,sticky='w',pady=(14,10))
     row=ttk.Frame(frame);row.grid(row=11,column=0,columnspan=2,sticky='ew');row.columnconfigure(2,weight=1)
     q=queue.Queue()
     def start():
         if state['running']:return
         if not source.get().strip():
-            dialog('showerror','请选择文件','请选择已保存的 .acep、.npr、.cpr 或轨道存档 .xml。')
+            dialog('showerror','请选择文件','请选择支持的工程文件或轨道存档。')
             return
         if not apply_typed_source():return
-        if not Path(source.get()).is_file():dialog('showerror','请选择文件','请选择已保存的 .acep、.npr、.cpr 或轨道存档 .xml。');return
         src=source.get();dst=output.get();fmt=format_code()
-        allowed=('.xml','.cpr','.npr') if fmt=='acep' else ('.acep',)
-        if Path(src).suffix.lower() not in allowed:dialog('showerror','方向不匹配','此输出格式需要以下源文件：'+' / '.join(allowed));return
+        if fmt=='inspect':return inspect()
+        if fmt not in outputs(Path(src).suffix.lower()):
+            dialog('showerror','方向不匹配','请重新选择输入和输出格式。');return
         state['running']=True
         for w in [e1,e2,b1,b2,go,choice,input_choice,check_button]:w.configure(state='disabled')
         set_status('正在转换…');clear_log()
@@ -408,8 +424,20 @@ def gui(initial_files=()):
         threading.Thread(target=worker,daemon=True).start()
         root.after(100,poll)
     go=ttk.Button(row,text='开始转换',style='Accent.TButton',command=start);go.grid(row=0,column=0,sticky='w')
+    state['go']=go
     def inspect():
         if not apply_typed_source() or state['running']:
+            return
+        if Path(source.get()).suffix.lower() in INPUTS and Path(source.get()).suffix.lower() not in ('.xml','.cpr','.npr') and format_code()!='inspect':
+            path=source.get()
+            state['running']=True
+            for w in [e1,e2,b1,b2,go,choice,input_choice,check_button]:w.configure(state='disabled')
+            clear_log();set_status('正在读取原生工程…')
+            def read_timeline():
+                try:q.put(('timeline',inspect_source(path)))
+                except Exception as exc:q.put(('error',str(exc)))
+            threading.Thread(target=read_timeline,daemon=True).start()
+            root.after(100,poll)
             return
         if format_code()=='inspect':
             from native_probe import probe
@@ -490,7 +518,7 @@ def gui(initial_files=()):
         body = ttk.Frame(popup, padding=(20, 16))
         body.pack(fill='both', expand=True)
         text_width = max(220, min(455, root.winfo_width()-80, screen_w-72))
-        for message in ('在 ACE Studio 与 Cubase、Nuendo 之间迁移工程时，将已保存的工程拖入此窗口，选择输出格式，再点击「开始转换」。',
+        for message in ('将已保存的工程拖入窗口，选择输出格式。Logic 请拖入整个 .logicx 文件夹。试用方向请先检查音符、片段与媒体。',
                         '把 ACE 工程转给 Studio One 或 Fender Studio Pro 时，输出格式选「Steinberg 轨道存档 (.xml)」。两款软件都支持导入这种 XML。',
                         '也可以把源工程路径和目标格式交给 Agent。Agent 能在后台迁移工程或读写已保存的工程参数，无需打开此窗口。'):
             ttk.Label(body, text=tr(message), wraplength=text_width, justify='left').pack(anchor='w', pady=(0, 12))
@@ -595,7 +623,7 @@ def gui(initial_files=()):
         selected=destination or page
         if selected=='home' and len(paths)==1:
             suffix=Path(paths[0]).suffix.casefold()
-            if Path(paths[0]).is_dir() or suffix in ('.acep','.cpr','.npr','.xml','.song','.bwproject','.session','.fendersession','.fenderstudio'):selected='transfer'
+            if Path(paths[0]).is_dir() or (suffix in INPUTS and suffix!='.wav') or suffix in session_extensions:selected='transfer'
             elif suffix=='.qqscore':selected='prism'
             elif suffix in ('.wav','.wave') and drums_page:selected='drums'
             elif not edition.has_stems and suffix in ('.wav','.wave','.aif','.aiff','.mp3','.flac'):selected='prism'
@@ -696,7 +724,10 @@ def gui(initial_files=()):
                     for w in [e1,e2,b1,b2,go,check_button]:w.configure(state='normal')
                     choice.configure(state='readonly')
                     input_choice.configure(state='readonly')
-                    if kind in ('inspection','inspection_error'):
+                    if kind=='timeline':
+                        append_log('\n'.join(value['tracks']+value['warnings']))
+                        set_status(f"MIDI · {value['midi_notes']}    WAV · {value['audio_events']}    {value['bpm']:g} BPM")
+                    elif kind in ('inspection','inspection_error'):
                         go.configure(state='disabled')
                         if kind=='inspection_error':
                             set_status('检查未完成')
@@ -720,7 +751,7 @@ def gui(initial_files=()):
                             set_status('检查完成')
                     elif kind=='done':
                         state['folder']=value.get('output_directory') or str(Path(value['xml']).parent);ob.configure(state='normal')
-                        set_status(f'完成 · {value["audio_tracks"]} 条音轨 / {value["audio_events"]} 个片段')
+                        set_status(tr('完成')+f' · MIDI {value.get("midi_notes",0)}   WAV {value["audio_events"]}')
                     elif kind=='xml_fallback':
                         xml,reason=value
                         state['folder']=str(xml.parent);ob.configure(state='normal')
@@ -765,7 +796,7 @@ def main(*, allow_gui=True):
     parser=argparse.ArgumentParser(
         description='Transfer saved ACE Studio, Cubase and Nuendo projects.',
         epilog='Agents can also send --project-api request.json or --project-api - for UTF-8 JSON on stdin.')
-    parser.add_argument('--source',help='saved .acep, .cpr, .npr or track archive .xml')
+    parser.add_argument('--source',help='saved project, .logicx folder, MIDI or WAV')
     parser.add_argument('--output',help='output folder (default: source folder)')
     parser.add_argument('--reuse-media-map');parser.add_argument('--result-file');parser.add_argument('--check-runtime',action='store_true')
     parser.add_argument('--direction',choices=['auto','to-ace','to-steinberg'],default='auto');parser.add_argument('--bake-fades',action='store_true');parser.add_argument('--check-source',action='store_true')
@@ -774,7 +805,7 @@ def main(*, allow_gui=True):
     compatibility.add_argument('--strict',dest='static_only',action='store_false',help='严格检查可选参数兼容性')
     parser.set_defaults(static_only=True)
     parser.add_argument('--presets-only',action='store_true')
-    parser.add_argument('--format',choices=['xml','npr','cpr','acep'],help='输出格式；未指定时沿用原命令行默认值')
+    parser.add_argument('--format',choices=OUTPUTS,help='输出格式；未指定时沿用原命令行默认值')
     if allow_gui:
         parser.add_argument('files', nargs='*', metavar='工程文件', help='在图形界面中打开源文件')
     args=parser.parse_args()

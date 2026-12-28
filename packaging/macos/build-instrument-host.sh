@@ -4,12 +4,23 @@ arch="$1"; work="$2"; product="$3"
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 sdk="$work/instrument-sdk"
 commit=3cdf9ca5d1f5b1b21e0a86832aa4abe55607bd96
+archive="$work/../native-transfer/instrument-sdk.zip"
+if test -f "$archive"; then
+  test "$(shasum -a 256 "$archive" | cut -d' ' -f1)" = 6cdb58554680735a388ac3b5c1e29f2dc368e21b0d1fb9277312ff03c7b23ca2
+  python3 -m zipfile -e "$archive" "$sdk"
+else
 git init -q "$sdk"
 git -C "$sdk" remote add origin https://github.com/steinbergmedia/vst3sdk.git
 git -C "$sdk" fetch -q --depth 1 origin "$commit"
 git -C "$sdk" checkout -q --detach FETCH_HEAD
 git -C "$sdk" submodule update --init --depth 1 base cmake pluginterfaces public.sdk
-cmp "$sdk/LICENSE.txt" "$product/Steinberg-MIT.txt"
+fi
+python3 - "$sdk/LICENSE.txt" "$product/Steinberg-MIT.txt" <<'PY'
+from pathlib import Path
+import sys
+if Path(sys.argv[1]).read_text(encoding="utf8") != Path(sys.argv[2]).read_text(encoding="utf8"):
+    raise ValueError("VST3 SDK license mismatch")
+PY
 cmake_bin="$(command -v cmake || true)"
 if [[ -z "$cmake_bin" ]]; then
     py="$work/payload/Applications/QQ Daddy.app/Contents/Resources/Stem Engine/bin/python3"

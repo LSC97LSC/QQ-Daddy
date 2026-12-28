@@ -10,20 +10,26 @@
 [Setup]
 AppId={{82903194-D52C-4127-ACA4-CC925EC33C11}
 AppName=QQ Daddy
-AppVersion=1.4.63
+AppVersion=1.4.64
 AppPublisher=Qing Audio
-VersionInfoVersion=1.4.63.0
-DefaultDirName=D:\Program Files\QQ Daddy
+VersionInfoVersion=1.4.64.0
+DefaultDirName={code:PreviousLocation}
+AppendDefaultDirName=no
 DisableDirPage=no
-UsePreviousAppDir=yes
+UsePreviousAppDir=no
 DefaultGroupName=QQ Daddy
 UsePreviousGroup=no
 UninstallDisplayIcon={app}\QQ Daddy.exe
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
+#ifdef PairTest
+PrivilegesRequired=lowest
+Uninstallable=no
+#else
 PrivilegesRequired=admin
+#endif
 OutputDir={#Destination}
-OutputBaseFilename=QQ-Daddy-1.4.63-Windows-x64-Setup
+OutputBaseFilename=QQ-Daddy-1.4.64-Windows-x64-Setup
 Compression=lzma2/fast
 SolidCompression=no
 ArchiveExtraction=full
@@ -40,10 +46,16 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 [CustomMessages]
 chinesesimplified.CheckingStems=正在检查分轨资源
 english.CheckingStems=Checking stem resources
-chinesesimplified.KeepStems=检查完成后会复用已有的兼容资源。大文件校验可能需要几分钟。
-english.KeepStems=Compatible resources will be reused. Checking large files may take a few minutes.
+chinesesimplified.KeepStems=将复用兼容的分轨资源。首次安装请将本体和 Resources 安装到同一目录。
+english.KeepStems=Compatible resources will be reused. Install both components in the same folder.
+chinesesimplified.CannotPrepare=无法在目标目录准备资源，请检查目录权限和可用空间。
+english.CannotPrepare=Check free space and write permission in the installation folder.
 chinesesimplified.MissingParts=分轨资源缺失或校验失败。请把以下文件放入安装器旁的 StemResources 文件夹，再继续。升级时请先确认选择了原安装目录。
 english.MissingParts=Missing or damaged stem resources. Check the install location or put these files in StemResources beside Setup before continuing.
+chinesesimplified.BodyOnly=QQ Daddy 本体已安装。请接着运行 QQ Daddy Resources 安装程序，并使用同一安装目录。资源安装完成后即可使用分轨。
+english.BodyOnly=The app is installed. Run QQ Daddy Resources Setup in this same folder to enable stem separation.
+chinesesimplified.ResourcesOnly=分轨资源已安装。请将 QQ Daddy 本体安装到同一目录。
+english.ResourcesOnly=Resources installed. Install the QQ Daddy app in this same folder.
 chinesesimplified.HostBusy=请先保存工程，退出正在运行的 DAW 或 QQ Daddy，再继续安装。
 english.HostBusy=Save your project and close the running DAW or QQ Daddy before continuing.
 chinesesimplified.RuntimeFailed=QQ Daddy 未通过运行检查。
@@ -57,8 +69,9 @@ Name: "{app}\Scores"; Permissions: users-modify; Flags: uninsneveruninstall
 Name: "{app}\Models\Song"; Permissions: users-modify
 [Files]
 Source: "{#StemInclude}\qqd-verify.txt"; Flags: dontcopy
-#include AddBackslash(StemInclude) + "stem-files.iss"
+
 Source: "{#Payload}\*"; DestDir: "{app}"; Excludes: "\Models\DrumSep5\*,\Models\DrumSep6\*,\Models\Song\*,\Stem Engine\*"; Flags: ignoreversion recursesubdirs createallsubdirs
+#ifndef PairTest
 Source: "{#AraBundle}\Contents\x86_64-win\QQ Daddy.vst3"; DestDir: "{commoncf64}\VST3\QQ Daddy.vst3\Contents\x86_64-win"; Flags: ignoreversion
 Source: "{#AraBundle}\Contents\Resources\moduleinfo.json"; DestDir: "{commoncf64}\VST3\QQ Daddy.vst3\Contents\Resources"; Flags: ignoreversion
 [Icons]
@@ -70,8 +83,10 @@ Root: HKA; Subkey: "Software\Classes\.qqscore\OpenWithProgids"; ValueType: strin
 Root: HKA; Subkey: "Software\Classes\.qqscore"; ValueType: string; ValueData: "QingAudio.QQScore"; Flags: createvalueifdoesntexist uninsdeletevalue
 Root: HKA; Subkey: "Software\Classes\QingAudio.QQScore"; ValueType: string; ValueData: "QQ Daddy Score"; Flags: uninsdeletekey
 Root: HKA; Subkey: "Software\Classes\QingAudio.QQScore\shell\open\command"; ValueType: string; ValueData: """{app}\QQ Score Editor.exe"" ""%1"""
+#endif
 [Code]
-#include AddBackslash(StemInclude) + "stem-code.iss"
+#include "windows-location.iss"
+#include AddBackslash(StemInclude) + "stem-scan.iss"
 function DesktopFolder(Param: String): String;
 begin
   { Upgrade an existing personal link in place. }
@@ -93,12 +108,18 @@ var
   WMI, Jobs: Variant;
 begin
   Result := '';
+  Log('QQ Daddy chosen directory = ' + WizardDirValue);
+#ifdef PairTest
+  if Pos('{#PairTest}\', WizardDirValue) <> 1 then begin Result := 'Destination outside isolated test directory'; Exit; end;
+#else
   WMI := CreateOleObject('WbemScripting.SWbemLocator');
   WMI := WMI.ConnectServer('.', 'root\CIMV2');
   Jobs := WMI.ExecQuery('SELECT Name FROM Win32_Process WHERE Name LIKE ''Cubase%.exe'' OR Name LIKE ''Nuendo%.exe'' OR Name LIKE ''QQ Host%.exe'' OR Name LIKE ''QQHost%.exe'' OR Name LIKE ''Studio One%.exe'' OR Name LIKE ''ACE Studio%.exe'' OR Name LIKE ''REAPER%.exe'' OR Name LIKE ''Ableton Live%.exe'' OR Name LIKE ''Bitwig%.exe'' OR Name=''FL64.exe'' OR Name=''PluginDoctor.exe'' OR Name=''QQ AI Daddy.exe'' OR Name=''QQ AI Daddy CLI.exe'' OR Name=''QQ Daddy.exe'' OR Name=''QQ Daddy CLI.exe'' OR Name=''ACE-DAW-Transfer.exe'' OR Name=''ACE-DAW-CLI.exe'' OR Name=''QQ Score Editor.exe'' OR Name=''PrismBridgeWorker.exe''');
   if Jobs.Count > 0 then
     Result := CustomMessage('HostBusy')
-  else begin
+  else
+#endif
+  begin
     StemProgress.Show;
     try
       StemProgress.Animate;
@@ -116,10 +137,19 @@ var
 begin
   if CurStep <> ssPostInstall then Exit;
   CLI := ExpandConstant('{app}\QQ Daddy CLI.exe');
+  if HaveResources then begin
+    if not Exec(CLI, '--check-runtime', '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
+      RaiseException(CustomMessage('RuntimeFailed'));
+  end else begin
+    Log('Resources are not yet installed in this folder. Install QQ Daddy Resources separately.');
+    if not SaveStringToFile(ExpandConstant('{tmp}\body-check.json'), '{"op":"instrument.help"}',False) then
+      RaiseException(CustomMessage('RuntimeFailed'));
+    if not Exec(CLI, ExpandConstant('--project-api "{tmp}\body-check.json"'), '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
+      RaiseException(CustomMessage('RuntimeFailed'));
+  end;
+#ifndef PairTest
   if not ExecAsOriginalUser(CLI, '--setup-instrument-remote', '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
     Log('MIDI Remote setup deferred. Run QQ Daddy CLI --setup-instrument-remote under the DAW user account.');
-  if not Exec(CLI, '--check-runtime', '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
-    RaiseException(CustomMessage('RuntimeFailed'));
   if not ExecAsOriginalUser(CLI, '--retire-registered-ace', '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
     RaiseException(CustomMessage('LegacyMsiFailed'));
   if not Exec(CLI, '--finish-legacy-upgrade', '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
@@ -145,4 +175,12 @@ begin
   DeleteFile(ExpandConstant('{autoprograms}\QQ AI Daddy\QQ AI Daddy.lnk'));
   DeleteFile(ExpandConstant('{autoprograms}\QQ AI Daddy\QQ Score Editor.lnk'));
   RemoveDir(ExpandConstant('{autoprograms}\QQ AI Daddy'));
+#endif
+  RememberLocation;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if (CurPageID = wpFinished) and not HaveResources then
+    WizardForm.FinishedLabel.Caption := CustomMessage('BodyOnly');
 end;

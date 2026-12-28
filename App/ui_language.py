@@ -2,6 +2,13 @@
 import re
 
 EN = {
+    '请重新选择输入和输出格式。':'Choose the input and output formats again.',
+    '将已保存的工程拖入窗口，选择输出格式。Logic 请拖入整个 .logicx 文件夹。试用方向请先检查音符、片段与媒体。':'Drop a saved project or the entire .logicx folder. Choose the output format. Check notes, clips and files.',
+    '新文件写入独立目录，原工程保持不变。通用迁徙不还原音源、效果器、自动化与路由。':'New folder, original untouched. Generic transfers omit instruments, FX, automation and routing.',
+    '试用迁徙 · 尽量保留音符与 WAV 片段。请查看转换报告并在目标软件打开核对。':'Experimental transfer of notes and WAV clips. Check the report and open the result in your DAW.',
+    '仅导出 WAV 片段。需要保留 MIDI 时，请选 CPR 或 NPR。':'WAV clips only. Choose CPR or NPR to keep MIDI.',
+    '仅迁徙 MIDI 音符，音频不会写入。':'MIDI notes only. Audio will be omitted.',
+    '完成':'Done',
     '输入格式':'Input format', '自动识别':'Auto-detect',
     '工程文件夹（只读检查）':'Project folder (inspect only)',
     '选择工程文件夹…':'Choose project folder…', '选择工程文件…':'Choose project file…',

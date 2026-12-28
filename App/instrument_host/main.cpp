@@ -14,6 +14,9 @@
 #include <codecvt>
 #include <locale>
 #endif
+#include "pluginterfaces/vst/ivstunits.h"
+#include "public.sdk/source/vst/hosting/eventlist.h"
+#include "pluginterfaces/vst/ivstprocesscontext.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -79,15 +82,20 @@ static void sendChanges(IComponent& component, IEditController& controller,
                         const std::map<ParamID, double>& edits) {
     FUnknownPtr<IAudioProcessor> proc(&component);
     check(bool(proc), "No VST3 audio processor");
-    ProcessSetup setup{kRealtime, kSample32, 64, 44100};
+    constexpr int32 frames = 256;
+    ProcessSetup setup{kRealtime, kSample32, frames, 48000};
     check(proc->setupProcessing(setup) == kResultOk, "Plugin rejected processing setup");
+    for (auto dir : {kInput,kOutput})
+        for (int32 b=0; b<component.getBusCount(kAudio,dir); ++b)
+            component.activateBus(kAudio,dir,b,b==0);
+    if (component.getBusCount(kEvent,kInput)>0) component.activateBus(kEvent,kInput,0,true);
     HostProcessData block;
-    check(block.prepare(component, 64, kSample32), "Cannot allocate plugin buffers");
-    block.numSamples = 64;
+    check(block.prepare(component, frames, kSample32), "Cannot allocate plugin buffers");
+    block.numSamples = frames;
     block.processMode = kRealtime;
     for (int b = 0; b < block.numInputs; ++b) {
         auto& bus = block.inputs[b];
-        for (int ch = 0; ch < bus.numChannels; ++ch) std::fill_n(bus.channelBuffers32[ch], 64, 0.f);
+        for (int ch = 0; ch < bus.numChannels; ++ch) std::fill_n(bus.channelBuffers32[ch], frames, 0.f);
     }
     check(component.setActive(true) == kResultOk, "Could not activate processor");
     proc->setProcessing(true);
@@ -99,7 +107,24 @@ static void sendChanges(IComponent& component, IEditController& controller,
         check(queue && queue->addPoint(0, value, index) == kResultOk, "Cannot queue parameter change");
     }
     block.inputParameterChanges = &changes;
-    auto status = proc->process(block);
+    // Not a sleep. A controller can acknowledge an edit before its processor commits state.
+    EventList empty(8), responses(128);
+    ParameterChanges outgoing(128);
+    ProcessContext context{};
+    context.sampleRate=setup.sampleRate;
+    context.tempo=120;
+    context.state=ProcessContext::kTempoValid|ProcessContext::kProjectTimeMusicValid;
+    block.inputEvents=&empty; block.outputEvents=&responses;
+    block.outputParameterChanges=&outgoing; block.processContext=&context;
+    tresult status=kResultOk;
+    for (int i=0;i<40 && status==kResultOk;++i) {
+        context.projectTimeSamples=i*frames;
+        context.projectTimeMusic=i*frames/24000.;
+        responses.clear(); outgoing.clearQueue();
+        status=proc->process(block);
+        block.inputParameterChanges=nullptr;
+        if (i%8==7) pump(4);
+    }
     block.inputParameterChanges = nullptr;
     proc->setProcessing(false);
     component.setActive(false);
@@ -127,7 +152,7 @@ static void run(const fs::path& dir, const fs::path& modulePath, const std::stri
         std::vector<char> data{std::istreambuf_iterator<char>(input), {}};
         auto uid = FUID::fromTUID(info.ID().data());
         MemoryStream source(data.data(), data.size());
-        check(!data.empty() && PresetFile::loadPreset(&source, uid, component, controller),
+        if (!fs::exists(dir / "default")) check(!data.empty() && PresetFile::loadPreset(&source, uid, component, controller),
               "Plugin rejected the saved preset state");
         pump(180);
         std::map<ParamID,double> edits;
@@ -151,8 +176,8 @@ static void run(const fs::path& dir, const fs::path& modulePath, const std::stri
             check(it != params.end() && !(it->second.flags & ParameterInfo::kIsReadOnly) &&
                   !(it->second.flags & ParameterInfo::kIsHidden), "Parameter unavailable or read-only");
         }
-        if (!edits.empty()) {
-            sendChanges(*component, *controller, edits);
+        if (!edits.empty()) sendChanges(*component, *controller, edits);
+        if (!edits.empty() || fs::exists(dir / "snapshot")) {
             MemoryStream target;
             check(PresetFile::savePreset(&target, uid, component, controller), "Could not save plugin state");
             std::ofstream f(dir / "edited.vstpreset", std::ios::binary);
@@ -160,7 +185,40 @@ static void run(const fs::path& dir, const fs::path& modulePath, const std::stri
             check(f.good(), "Could not write plugin state");
         }
         std::ofstream out(dir / "result.json", std::ios::binary);
-        out << "{\"plugin\":" << quote(info.name()) << ",\"cid\":" << quote(cid) << ",\"rows\":[";
+        out << "{\"plugin\":" << quote(info.name()) << ",\"cid\":" << quote(cid)
+            << ",\"vendor\":" << quote(info.vendor()) << ",\"version\":" << quote(info.version())
+            << ",\"programs\":[";
+        FUnknownPtr<IUnitInfo> units(controller.get());
+        bool comma=false;
+        int shown=0;
+        if (units && fs::exists(dir / "programs")) {
+            auto count=units->getProgramListCount();
+            check(count>=0 && count<=1024,"Invalid program list count");
+            for(int32 li=0;li<count;++li) {
+                ProgramListInfo list{};
+                if(units->getProgramListInfo(li,list)!=kResultOk) continue;
+                check(list.programCount>=0 && list.programCount<=65536,"Invalid program count");
+                int64 selector=-1;
+                for (const auto& [pid,p] : params) {
+                    if (!(p.flags & ParameterInfo::kIsProgramChange)) continue;
+                    for(int32 k=0;k<units->getUnitCount() && k<4096;++k){
+                        UnitInfo u{};
+                        if(units->getUnitInfo(k,u)==kResultOk && u.id==p.unitId && u.programListId==list.id &&
+                           p.stepCount==list.programCount-1) selector=selector==-1 ? int64(pid) : -2;
+                    }
+                }
+                for(int32 pi=0;pi<list.programCount && shown<65536;pi++) {
+                    String128 name{};
+                    if(units->getProgramName(list.id,pi,name)!=kResultOk) continue;
+                    if(comma) out << ',';
+                    comma=true; ++shown;
+                    out << "{\"bank\":" << quote(utf8(list.name,128)) << ",\"list_id\":" << list.id
+                        << ",\"index\":" << pi << ",\"count\":" << list.programCount
+                        << ",\"selector\":" << selector << ",\"name\":" << quote(utf8(name,128)) << "}";
+                }
+            }
+        }
+        out << "],\"rows\":[";
         bool first = true;
         for (const auto& [pid,p] : params) {
             auto current = controller->getParamNormalized(pid);
@@ -173,6 +231,8 @@ static void run(const fs::path& dir, const fs::path& modulePath, const std::stri
                 << ",\"unit\":" << quote(utf8(p.units,128)) << ",\"unit_id\":" << p.unitId
                 << ",\"value\":" << std::setprecision(17) << current
                 << ",\"display\":" << quote(utf8(display,128)) << ",\"steps\":" << p.stepCount
+                << ",\"program_change\":" << ((p.flags & ParameterInfo::kIsProgramChange)?"true":"false")
+                << ",\"default\":" << (std::isfinite(p.defaultNormalizedValue)?p.defaultNormalizedValue:0)
                 << ",\"read_only\":" << ((p.flags & ParameterInfo::kIsReadOnly)?"true":"false")
                 << ",\"hidden\":" << ((p.flags & ParameterInfo::kIsHidden)?"true":"false")
                 << ",\"automatable\":" << ((p.flags & ParameterInfo::kCanAutomate)?"true":"false") << "}";

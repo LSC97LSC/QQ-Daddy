@@ -444,7 +444,7 @@ def time_factor(mode,period,bpm):
     return period
 
 
-def read_native_events(path, media_paths=None, *, clock=None):
+def read_native_events(path, media_paths=None, *, clock=None, only_index=None):
     """Return transferable arrangement tracks and a list of explicit sound/layout limitations."""
     bpm = 60/clock.rows[0][0] if clock else read_project_timing(path)['bpm']
     warnings, tracks, omitted = [], [], []
@@ -459,6 +459,7 @@ def read_native_events(path, media_paths=None, *, clock=None):
                 warnings.append('有颜色属性的结构无法识别，沿用目标默认颜色。')
                 return {}
         for idx,(kind,name,base,end,attrs,node_end,ancestors) in enumerate(record.track_rows()):
+            if only_index is not None and idx!=only_index:continue
             if clock and kind in ('MMidiTrackEvent','MInstrumentTrackEvent'):
                 from parameter_native import midi_part
                 _, name, attrs, node_end = record.archive.node(base,end)

@@ -58,6 +58,9 @@ tool('select_channel', 'Select the mixer channel using fresh read_channel values
      dict(index=INDEX,name=TEXT,target=TEXT,before=NUMBER,revision=REV),write=True)
 PARAM = dict(index=OFFSET,tag={'type':'integer','minimum':-2147483648,'maximum':4294967295},
              name=TEXT,plugin=TEXT,track=TEXT,**BEFORE)
+tool('live_instrument_discover','Inspect the currently selected instrument. Check CID, object identity, first parameter page and live capabilities. Does not load files.')
+tool('load_live_instrument_program','Experimental. Select a uniquely exposed VST3 public bank program only. Copy a program preset_id from instrument_presets and the live selector identity, display and before from instrument_parameters. Not for file or private presets.',
+     dict(**{k:v for k,v in PARAM.items() if k!='value'},display=TEXT,preset_id=dict(type='string',minLength=6,maxLength=8192)),write=True)
 for prefix, props in [('insert',dict(slot=SLOT)),('instrument',{})]:
     tool(prefix+'_parameters', 'Read the selected '+prefix+' VST3 instance directly, including parameter tag, '
          'normalized value and display text. Five per page. These are exposed host parameters only. '
@@ -108,7 +111,7 @@ def validate(name, args):
         if rule['type']=='array':
             ok=isinstance(value,list) and len(value)<=8 and all(type(i) is int and 0<=i<=65535 for i in value)
         elif rule['type'] == 'string':
-            ok = isinstance(value,str) and rule.get('minLength',0) <= len(value) <= 256 and value in rule.get('enum',[value])
+            ok = isinstance(value,str) and rule.get('minLength',0) <= len(value) <= rule.get('maxLength',256) and value in rule.get('enum',[value])
         else:
             ok = (type(value) is int or (type(value) is float and rule['type'] == 'number')) and (
                 rule['minimum'] <= value <= rule.get('maximum', 2**53-1))
@@ -165,6 +168,9 @@ def plugin_parameter(request, status, tool_name, args):
                 not re.fullmatch(r'[0-9a-fA-F]{32}-[0-9]+',page['kind'])):
             raise ValueError('No verified VST3 instance on this channel. Inspect the slot and read again.')
         page['plugin']=page['title']
+        page['cid']=page['kind'].split('-')[0].upper()
+        for row in page['parameters']:
+            row.update(identifier_type='live_index_and_tag',normalized_range=[0,1],steps=None,writable='unverified')
         page['path']=path
         if not instrument:
             page['slot']=args['slot']
@@ -265,6 +271,11 @@ def call(host, tool_name, args):
                 channel['values']['selected']['value']!=1):
             raise ValueError('Selection unverified. Check the selected track before editing')
         return dict(verified=True,channel=channel)
+    if tool_name in ('live_instrument_discover','load_live_instrument_program'):
+        if not status.get('direct') or not status.get('selected'):
+            raise ValueError('Select an instrument channel with DirectAccess')
+        from instrument_live_program import execute
+        return execute(tool_name,args,status,lambda n,a:plugin_parameter(request,status,n,a))
     if tool_name in ('insert_parameters','instrument_parameters','set_instrument_parameter','set_insert_parameter'):
         if not status.get('object_write') or not status.get('direct') or not status.get('selected'):
             raise ValueError('Update the adapter and select a mixer channel with DirectAccess')
@@ -319,7 +330,7 @@ def call(host, tool_name, args):
 
 
 def response(host, request):
-    import mcp_render
+    import mcp_render,mcp_instruments
     if not isinstance(request,dict) or request.get('jsonrpc')!='2.0' or not isinstance(request.get('method'),str):
         return {'jsonrpc':'2.0','id':None,'error':dict(code=-32600,message='Invalid Request')}
     if 'id' not in request:
@@ -336,14 +347,16 @@ def response(host, request):
     elif method=='ping':
         result['result']={}
     elif method=='tools/list':
-        result['result']=dict(tools=list(TOOLS.values())+list(mcp_render.TOOLS.values()))
+        result['result']=dict(tools=list(TOOLS.values())+list(mcp_render.TOOLS.values())+list(mcp_instruments.TOOLS.values()))
     elif method=='tools/call':
         if isinstance(params.get('name'),str) and params['name'] in mcp_render.TOOLS:
             return mcp_render.response(request)
         try:
             with redirect_stdout(sys.stderr):
                 name, args = params.get('name'), params.get('arguments',{})
-                if name in ('listen_audio','measure_audio','list_audio_taps'):
+                if name in mcp_instruments.TOOLS:
+                    data,media=mcp_instruments.invoke(name,args),[]
+                elif name in ('listen_audio','measure_audio','list_audio_taps'):
                     validate(name,args)
                     data,media=capture(host,name,args)
                 else:

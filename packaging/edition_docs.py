@@ -31,6 +31,7 @@ def optional_downloads():
 def user_manual(lite, product, version):
     doc = (TEMPLATES / 'user-guide.html').read_text(encoding='utf-8')
     doc = doc.replace('{{daw_tools}}', (TEMPLATES / 'daw-tools.html').read_text(encoding='utf8'))
+    doc = doc.replace('{{daw_matrix}}', (TEMPLATES / 'daw-matrix.html').read_text(encoding='utf8'))
     doc = re.sub(r'{{full}}(.*?){{/full}}', lambda m: '' if lite else m[1], doc, flags=re.S)
     if not lite:
         doc = doc.replace('{{model_rows}}', optional_downloads())
@@ -90,23 +91,37 @@ def install_guide(kind, product, version):
             'Choose an application directory with sufficient space. Open ' + product + '.exe from that directory. The system plug-in uses the standard VST3 location.',
             'Open the illustrated user guide in this folder to try the examples.']
     if kind == 'installer':
-        zh += ['macOS 用户在“关于本机”查看芯片，Apple 芯片选 Apple Silicon，Intel 处理器选 Intel。打开对应的 PKG。分卷交付时，将同一架构的所有分卷与 Mac 安装助手放入同一文件夹，解压并运行助手。',
-               'Mac 将所选版本装入 /Applications/QQ Daddy.app。完整版与 Lite 共用此应用位置，使用前请退出音频宿主。']
-        en += ['On macOS, check About This Mac and choose Apple Silicon or Intel. Open the matching PKG. For a split package, keep all parts together, unzip the Mac installer helper and run it.',
-               'macOS installs the selected edition in /Applications/QQ Daddy.app. Both editions use this application path. Quit your audio host before installing.']
+        zh += ['macOS 14 或更高版本的 Apple 芯片和 Intel Mac 使用同一个 Universal 包。先退出所有音频宿主，解压 Lite 版 ZIP，双击 Install QQ Daddy Lite。确认安装文件夹，点「安装」。如需更改上次的目录，点「更改」。',
+               '安装后在所选目录打开 QQ Daddy.app。完整版和 Lite 使用同一个应用名称，安装到相同目录会替换原版本。安装器采用本地签名，未经 Apple 公证。']
+        en += ['On macOS 14 or later use one Universal ZIP for both Apple silicon and Intel. Close all audio hosts, unzip Lite, open Install QQ Daddy Lite and click Install. Use Change to choose a different folder.',
+               'Open QQ Daddy.app in the selected folder. Both editions use this application name and replace one another in the same folder. The installer is ad hoc signed and has not been notarized by Apple.']
         if product == 'QQ Daddy':
-            zh[1:1] = ['Windows 首次安装需同时取得本体安装器和 StemResources 文件夹。把两者放在同一目录，保持文件夹内的 ZIP 原样。将两者复制到离线电脑也可以安装。',
-                        '更新完整版先只下载本体，选择原目录，不要卸载旧版。兼容的资源会自动复用。提示缺件时，只取列出的文件放到安装器旁的 StemResources 文件夹，再重试。可选模型从「拆分分轨」单独下载。']
-            en[1:1] = ['For the first Windows install, keep Setup beside the entire StemResources folder. Leave the ZIPs intact. Both can be copied to an offline computer.',
-                        'To update Full, get only the application and reuse the original folder without uninstalling. Fetch only missing files listed by Setup into the adjacent StemResources folder. Optional models are available from Stem Separation.']
-            zh[0] = '保存工程并退出 DAW、QQ Host 及 QQ Daddy。'
-            zh[3] = '运行 Windows 本体安装程序。' + zh[3]
-            en[0] = 'Save projects and quit the DAW, QQ Host and QQ Daddy.'
-            en[3] = 'Run the Windows application installer. ' + en[3]
-            zh.append('如使用分开交付的 Mac 完整版，首次安装先打开对应架构的分轨资源 PKG，再打开本体 PKG。升级时先安装本体，已有资源通过检查即可复用。')
-            en.append('For a two-part Mac Full release, install the matching stem package before the app on first use. On updates start with the app. Compatible resources are reused.')
+            zh = ['保存工程并退出 DAW、QQ Host 及 QQ Daddy。请按自己的操作系统选择下方步骤。',
+                  'Windows 首次安装分两步。① 运行 QQ Daddy 本体安装程序（文件名带产品版本号），选择安装目录。② 运行 QQ Daddy Resources 安装程序，确认目录与本体一致。两个安装程序都会记住上次选择的文件夹，也能点「浏览」修改。',
+                  '请保留 Resources 安装程序旁的 StemResources 数据文件夹。安装程序会自动读取、合并和校验文件，不必手动解压或运行脚本。建议在安装盘预留至少 15 GB 可用空间。',
+                  'Windows 日常升级只需运行本体安装程序，保留原目录。只有首次安装、分轨资源更新或缺失时，才需要运行 Resources。不要先卸载旧版。自己下载的模型留在原处。',
+                  'macOS 14 及以上的 Apple 芯片和 Intel Mac 共用 Universal 包。首次安装请优先解压文件名带 Complete 的 ZIP，双击 Install QQ Daddy Complete，确认目录后点「安装」。本体、插件和分轨资源会一起装好，无需再装更新包。',
+                  '如果拿到的是分开的本体和 Resources，请把两个 ZIP 解压到同一个文件夹。若附带 StemResources 文件夹，请把它留在安装器旁。双击 Install QQ Daddy。若只提示「已准备好」，再运行另一个安装器。两步都选同一安装目录。找不到配套数据时，点「选择安装数据」指定另一个解压后的安装器或 StemResources 文件夹。',
+                  '更新 Mac 本体时只下载普通 Universal 本体包。保留上次的目录，点「安装」即可复用兼容资源。点「更改」可另选目录。只有资源缺失或有新版本时才需要 Resources。安装完成后，从所选位置打开 QQ Daddy.app。安装器采用本地签名，未经 Apple 公证。',
+                  '打开 QQ Daddy，在「拆分分轨」中选择基础模型，即可使用。可选模型在软件内按需下载。']
+            en = ['Save projects and quit the DAW, QQ Host and QQ Daddy. Follow the instructions for your platform.',
+                  'On Windows, first run the QQ Daddy application installer. Then run QQ Daddy Resources Setup in the same directory. Both installers remember the previous destination. Use Browse to change it.',
+                  'Keep the StemResources data folder next to Resources Setup. The installer joins and checks the files automatically. Leave at least 15 GB free on the installation drive.',
+                  'For normal Windows updates, install only the application in the existing directory. Run Resources on first installation, for a resource update or to replace missing data. Do not uninstall first. Your own optional models stay in place.',
+                  'On macOS 14 or later the Universal installer selects Apple silicon or Intel automatically. For a first installation, unzip Complete and open Install QQ Daddy Complete. Confirm the folder and click Install. The application, plug-ins and stem resources install together.',
+                  'With separate downloads, extract both the app and Resources ZIPs to the same folder. Keep StemResources beside them if supplied. Open Install QQ Daddy. If only one part was staged, run the other installer in the same destination. Use Locate installer data to select the companion installer or StemResources folder.',
+                  'For an application update, download only the Universal app installer. Keep the previous folder to reuse compatible resources or use Change to select a new one. Obtain Resources only if missing or updated. Launch QQ Daddy.app from the chosen folder. The installer is ad hoc signed and has not been notarized by Apple.',
+                  'Open QQ Daddy and choose a base model in Stem Separation. Optional models can be downloaded as needed.']
     def steps(rows):
-        return '<ol>' + ''.join('<li>' + escape(r) + '</li>' for r in rows) + '</ol>'
+        def numbered(items):
+            return '<ol>' + ''.join('<li>' + escape(r) + '</li>' for r in items) + '</ol>'
+        if kind != 'installer':
+            return numbered(rows)
+        full = product == 'QQ Daddy'
+        start = ('<p>' + escape(rows[0]) + '</p>') if full else ''
+        boundary = 4 if full else 3
+        return (start + '<h2>macOS · Universal</h2>' + numbered(rows[boundary:])
+                + '<h2>Windows</h2>' + numbered(rows[1 if full else 0:boundary]))
     bundle = '<strong>' + escape(AGENT_BUNDLE_FILENAME) + '</strong>'
     edition_folder = 'Lite版' if product == 'QQ Daddy Lite' else '完整版'
     zh_agent = (f'<h2>把 QQ Daddy 交给 Agent 使用</h2><p>打开下载资料中的「{edition_folder}」文件夹，'
@@ -154,7 +169,7 @@ def agent_guide(lite, product, version):
     edition = ('Lite 支持工程迁徙、音频转 MIDI、后台读写、实时 MCP、独立渲染和监听。Lite 不含拆分分轨。'
                if lite else '完整版支持工程迁徙、音频转 MIDI、后台读写、实时 MCP、独立渲染和监听。安装对应模型后可用 CLI 的 `stems.models` 和 `stems.split` 拆分分轨。')
     first, rest = purpose.split('\n', 1)
-    return f'# {product} · Agent 使用指南\n\n{first}\n\nWindows {version}。{edition}\n{rest}\n\n' + '\n\n'.join(content) + '\n'
+    return f'# {product} · Agent 使用指南\n\n{first}\n\nWindows / macOS {version}。{edition}\n{rest}\n\n' + '\n\n'.join(content) + '\n'
 
 
 def write_docs(edition, version, kind, destination):
