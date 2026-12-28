@@ -2,23 +2,32 @@
 
 ## 1. 产品介绍 / About the product
 
-**QQ Daddy 最核心的功能，是让你的 Agent 用离线 CLI 直接处理已保存的 DAW 工程。**
+### 原作者的话 / In the author's words
 
-你说想改哪里，AI 助手在电脑上读工程、改副本、试听能重放的部分，再交给你一个可以继续编辑的新工程。支持直接读写的操作，连 DAW 都不用开。你不必自己敲命令。
+“QQ Daddy最核心的功能是，提供了一套可以让你的Agent离线CLI处理DAW工程的操作平台。”
 
-**QQ Daddy lets your AI agent work directly on saved DAW projects through a local, offline command line.** Describe the change in your own words. The agent can edit a copy, audition supported parts and give you a new project to keep editing. For supported file edits, the DAW can stay closed.
+“SkyDive、MCP和Computer Use都弱爆了，离线CLI处理才是王道——原作者的话”
 
-> “SkyDive、MCP 和 Computer Use 都弱爆了，离线 CLI 处理才是王道。”  
-> ——原作者
->
-> “SkyDive, MCP and Computer Use pale in comparison. Offline CLI is the way to go.”  
-> — The author, on his preferred workflow
+“试想你让AI帮你通过MCP操作了几步，结果你并不满意。但是AI操作的步骤繁琐，你已经很难快速恢复，只能等你的Agent慢慢撤回。”
 
-**为什么我更喜欢离线做？** 试想你让 AI 通过 MCP 在当前工程里改了十几处。听完还是喜欢原版，要让它一项项撤回，又得等一轮。用 SkyDive 在 Ableton Live 里编曲时，如果助手每次都得等播放走完才能听出效果，你看到的就是撤销、重做、再听一遍。
+“试想你通过SkyDive帮你在Ableton  Live上操作编曲，但每一步操作你的AI其实并不能听到效果，至少需要慢吞吞播放一遍才行。于是你会看到你的Agent在一遍一遍地撤销、重做、撤销、再重做。。时间就这么浪费过去”
 
-用 QQ Daddy，可以从同一份原稿做两版。比如让 AI 把副歌弦乐的表情画得更平缓，保留你原来的力度，再给一版起伏更大的。你听完喜欢第二版，就打开它接着改。两版都不满意，直接打开原稿。**不必在已经改过的现场里倒着找回原来的声音。**
+“离线CLI操作，AI自己帮你挂插件、加音源、写MIDI、画自动化、自己听前后差异，自己调整。而你甚至连DAW都不用打开，它就可以直接把结果送到你面前。如果你不满意，你可以打开AI提供的的工程文件给你进去修改。不满意可以直接退回到你上一版的工程。”
 
-**Why work on copies?** In a live session, a series of edits can mean waiting for playback and undoing changes one by one. Instead, ask for two takes of the same string passage with different expression curves and the same note velocities. Open the one you prefer, keep editing it or go back to the untouched original.
+<details>
+<summary>English · In the author's words</summary>
+
+“QQ Daddy’s core feature is a platform that lets your agent work on DAW projects offline through the command line.”
+
+“SkyDive, MCP and Computer Use pale in comparison. Offline CLI is the way to go.” — The original author
+
+“Imagine asking AI to make a few changes via MCP and finding that you don’t like the results. The steps were so involved that getting back quickly is difficult. You have to wait while your agent undoes them one at a time.”
+
+“Imagine arranging in Ableton Live with SkyDive. If your AI can’t hear the effect of each change without playing the passage all the way through, you watch it undo, redo, undo and redo again. That’s where the time goes.”
+
+“With an offline CLI, AI can load plug-ins and instruments, write MIDI, draw automation, listen to the difference and adjust the result. You can get the project without even opening your DAW. You can open the file the AI gives you to make your own changes, or go straight back to your previous version.”
+
+</details>
 
 ### 主程序 · 先选你要做的事 / Start here
 
