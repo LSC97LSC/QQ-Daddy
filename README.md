@@ -27,17 +27,9 @@
 
 </details>
 
-### 主程序 · 先选你要做的事 / Start here
+### 让 Agent 离线处理工程 / Work on saved projects with your agent
 
-![QQ Daddy 完整版主界面，音频转 MIDI、迁徙工程、拆分分轨](Manuals/editions/images/1.5.44/main.png)
-
-**Lite 版**有音频转 MIDI 和工程迁徙，也能交给 Agent 处理工程。**完整版**多了分轨，需要配套分轨资源。两版都有 Windows 和 macOS 版本。自己操作可从主界面开始，交给 Agent 做时可以关闭主窗口。
-
-**Lite** includes audio-to-MIDI, project transfer and agent workflows. **Full** adds separation with matching resources. Both editions run on Windows and macOS. The main window can stay closed during offline agent work.
-
-### 让 Agent 帮忙编曲和混音 / Arrange and compare takes
-
-选好版本号相同、完整版或 Lite 对应的 **Agent ZIP**，整包交给能在你电脑上运行程序的 AI 助手。让它先读包里的「00-先读我」。第一次可以这样试。
+装好 QQ Daddy，按你装的完整版或 Lite 版，把同版本的 **「请把这个喂给agent.zip」** 交给能在你电脑上运行程序的 AI 助手。让它先读「00-先读我」，再把已保存的工程交给它。能直接改工程文件的任务，无须先接通 MCP。
 
 > 只改副歌的弦乐。先检查能不能读取现有音色。保留音符和力度，把表情曲线改得平缓一点。用同一段 MIDI 连续试听修改前后，给我两段试听和一份新工程。不要覆盖原稿。做不到的部分告诉我。
 
@@ -57,7 +49,25 @@ Give your local tool-capable assistant the matching **Agent ZIP**. Ask it to sta
 *上图是效果器画面示例。独立试听反映保存的设置。要看正在混音的现场，需另行连接相应插件。*  
 *The example shows a plug-in display. Offline playback uses saved settings. Live readings require a connection to the active instance.*
 
-### 音频转 MIDI · 从录音里取音符 / Audio to MIDI
+### 我的 DAW 能做什么？ / What works in my DAW?
+
+按 QQ 管理器 **1.5.44** 支持表整理。第二列看关掉 DAW 后能做的事，第三列看哪些需要开软件、另接控制器或手动核实。**实时 MCP 仍属试用。** 文件写出后能读回来，只说明文件检查通过。
+
+
+### 桌面工具与界面截图 / Desktop tools and screenshots
+
+<details>
+<summary>主程序、音频转 MIDI、拆分分轨和迁徙工程 · 查看截图与用法 / View the desktop tools</summary>
+
+#### 主程序 / Desktop app
+
+![QQ Daddy 完整版主界面，音频转 MIDI、迁徙工程、拆分分轨](Manuals/editions/images/1.5.44/main.png)
+
+**Lite 版**有音频转 MIDI 和工程迁徙，也能交给 Agent 处理工程。**完整版**多了分轨，需要配套分轨资源。两版都有 Windows 和 macOS 版本。Agent 离线处理工程时，可以关闭这个窗口。
+
+**Lite** includes audio-to-MIDI, project transfer and agent workflows. **Full** adds separation with matching resources. Both editions run on Windows and macOS. The main window can stay closed during offline agent work.
+
+#### 音频转 MIDI · 从录音里取音符 / Audio to MIDI
 
 ![QQ Daddy 卷帘中的原音波形、识别音符、力度与钢琴导听](Manuals/editions/images/score.png)
 
@@ -67,7 +77,7 @@ Give your local tool-capable assistant the matching **Agent ZIP**. Ask it to sta
 
 Drop in a recording, compare the original with the piano preview and correct notes, timing and velocity. Try automatic, polyphonic, bass or piano mode. Drag out or save MIDI, reopen a saved `.qqscore`, or analyze an event through ARA in a compatible host. Isolate the part first if several instruments overlap. MIDI captures the notes. Use your own instrument for playback.
 
-### 拆分分轨 · 完整版 / Stem separation · Full
+#### 拆分分轨 · 完整版 / Stem separation · Full
 
 ![完整版拆分分轨界面，鼓分轨、模型、运算设备、WAV 和 MP3 输出选择](Manuals/editions/images/1.5.44/stems.png)
 
@@ -77,7 +87,7 @@ Drop in a recording, compare the original with the piano preview and correct not
 
 Choose vocals and backing, karaoke with harmonies, individual drums, multitrack, dialogue and effects, de-reverb or noise reduction. Output follows WAV or MP3 input by default. Choose WAV for further mixing. Install the required model before working offline. Check a dense passage for bleed first.
 
-### 迁徙工程 · 换一个软件接着做 / Project transfer
+#### 迁徙工程 · 换一个软件接着做 / Project transfer
 
 ![迁徙工程界面，选择输入输出格式、检查源工程、查看转换结果](Manuals/editions/images/1.5.44/transfer.png)
 
@@ -87,10 +97,7 @@ Choose vocals and backing, karaoke with harmonies, individual drums, multitrack,
 
 Drop in a saved project, choose the target format and inspect the source before converting. Output goes into a separate folder. For example, a Logic-to-Nuendo handoff may preserve notes, bends, controllers, tempo and audio placement. Check skipped tracks, mutes, MIDI channels, instruments and outputs. Include the media folder. Plug-ins, routing, automation and fades can need rebuilding. Reopen and listen in the destination DAW.
 
-### 我的 DAW 能做什么？ / What works in my DAW?
-
-按 QQ 管理器 **1.5.44** 支持表整理。第二列看关掉 DAW 后能做的事，第三列看哪些需要开软件、另接控制器或手动核实。**实时 MCP 仍属试用。** 文件写出后能读回来，只说明文件检查通过。
-
+</details>
 | 软件或文件 | 保存后能改什么、能带走什么 | 现场控制与需要复查的地方 |
 |---|---|---|
 | **Cubase** | 在 CPR 副本上加轨、改名，写音符、踏板、弯音、速度和部分自动化。可从模板使用音源。 | 14.0.41 已测选轨、推子及部分参数。12 的 MCP 只诊断连接。15、16 待实测。 |
