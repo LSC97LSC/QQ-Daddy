@@ -74,7 +74,7 @@ Drop the entire ZIP into an agent chat and ask it to check what QQ Daddy can do.
 
 </details>
 
-### 让 Agent 离线处理工程 / Work on saved projects with your agent
+### 离线 CLI · 让 Agent 在后台处理工程 / Offline CLI
 
 > 只改副歌的弦乐。先检查能不能读取现有音色。保留音符和力度，把表情曲线改得平缓一点。用同一段 MIDI 连续试听修改前后，给我两段试听和一份新工程。不要覆盖原稿。做不到的部分告诉我。
 
@@ -117,6 +117,106 @@ QQ Daddy让Agent在后台离线处理的同时，既能听到处理前后的声�
 An agent can hear the same passage before and after processing, inspect a supported plug-in’s display and repeat the comparison after changing a parameter. In Windows tests with QQ Daddy 1.5.44, each screenshot came from the same isolated four-second preview as the returned audio for that plug-in.
 
 With permission, QQ ChainScope can share retained spectra, waveforms and loudness. Single-band QQ Super Compression, QQ Host and DB-5035 also expose instance-specific data. Reusing measurements can save analysis and tokens. The savings depend on the task. If there is no retained history, a fresh preview can demonstrate the saved settings. It cannot show unsaved changes from an earlier pass.
+
+</details>
+
+**工程迁徙、音频转 MIDI、独立分轨，这三件事你都可以自己操作，也可以直接交给 Agent 在后台完成。**
+
+自己做，打开 QQ Daddy，点下图中对应的按钮。交给 Agent，告诉它要处理哪个文件、结果放在哪儿就行。下面每个例子都可以直接发给它。
+
+下图是完整版的主界面。Lite 版有「迁徙工程」和「音频转MIDI」。完整版多了「拆分分轨」，用哪个模型就先装好对应的分轨资源。Windows 和 macOS 都有这两个版本。
+
+![QQ Daddy 完整版主界面，有音频转MIDI、迁徙工程和拆分分轨三个入口](Manuals/editions/images/1.5.44/main.png)
+
+*You can use the app yourself or ask your agent to run these tasks in the background. Both editions include project transfer and audio-to-MIDI on Windows and macOS. The Full edition adds stem separation with separately installed models.*
+
+### 工程迁徙 · 换一个 DAW 接着做 / Project transfer
+
+你用 Logic Pro 编曲，接手混音的朋友用 Nuendo。想让他还能改音符、挪片段，可以先把编曲转成他能打开的工程。
+
+**交给 Agent**
+
+> 用 QQ Daddy 把这份 Logic 工程转成 Nuendo 工程，放进新文件夹。帮我对一下各轨的音符、弯音和音频位置，哪些没转过去、哪些要重新挂音源，单独列给我。
+
+**自己操作**　点「迁徙工程」，拖入已保存的工程，选输出格式和位置。点「检查源工程」，确认能转到想用的格式，再点「开始转换」。完成后点「打开结果目录」查看新工程和转换报告。
+
+![迁徙工程界面，选择输入输出格式和输出位置，检查源工程并开始转换](Manuals/editions/images/1.5.44/transfer.png)
+
+不同格式能带走的内容各有差别，反过来转也可能不同。**发给对方时记得带上音频素材。** 插件音色、路由、自动化和淡化可能要重新设置。看完报告，再用目标 DAW 打开听一遍，尤其留意静音、MIDI 通道和输出。
+
+<details>
+<summary>English · Move an arrangement between DAWs</summary>
+
+Ask your agent to convert a saved Logic Pro project to Nuendo in a new folder, compare notes, pitch bends and audio positions, and list any skipped items or instruments to reassign. In the app, choose Project Transfer, drop in the project, choose a format and folder, inspect the source, then convert it. Send the media with the project. Support varies by direction. Check plug-ins, routing, automation, fades and playback in the destination DAW.
+
+</details>
+
+### 音频转 MIDI · 把录音变成能改的音符 / Audio to MIDI
+
+录了一段钢琴，想换个音色，或者只想改其中几个音，可以先把它转成 MIDI。
+
+**交给 Agent**
+
+> 用 QQ Daddy 把这段钢琴录音转成 MIDI。尽量保留原来的力度变化，给我一份 MIDI 和一份还能继续修改的谱面。听不准的地方标出时间，我来听。
+
+**自己操作**　点「音频转MIDI」，拖入录音。可以先用「自动」，也可以按声部选「通用复音」「贝斯」或「钢琴」。切换「原音」和「钢琴导听」，对着波形改音高、起点、时值和力度。改好后点「拖出 MIDI」或「保存 MIDI」。
+
+![音频转 MIDI 界面，上方是录音波形，中间是识别出的音符，下方是力度，左侧可以切换原音和钢琴导听](Manuals/editions/images/score.png)
+
+识别出来的音符可以继续改，保存的 `.qqscore` 谱面也能重新打开。多件乐器叠在一起时容易多音、漏音，先分出要扒的声部会更好听辨。MIDI 不带原乐器的音色。用 Cubase、Nuendo 等兼容宿主时，也可以通过 ARA 直接分析音频事件。
+
+#### 习惯用 Prism 的话，能不能接着用？
+
+QQ Daddy 的音频转 MIDI 编辑器，操作上主要参考了 Prism 的用法。**QQ Daddy 有自己独立的音频转 MIDI 识别算法。** 电脑里没装 Prism，也能直接扒谱、改音符、导出 MIDI。
+
+**已经有 Prism 的用户，可以在 QQ Daddy 里切换两套算法的识别结果。** 在 Windows 上装好并授权原版 Prism VST3 后，打开同一段录音，点卷帘下方的「生成 Prism 参照」。QQ Daddy 会在独立进程里调用本机的 Prism 来识别。完成后点同一个按钮，就能来回切换。
+
+- **A · Prism**　听原版 Prism 识别出的音符。
+- **B · QQ Daddy**　听 QQ Daddy 自己识别出的音符。
+
+两页用同一套快捷键，各自保留修改。你可以在 A 页改一个音，切到 B 页听一遍，再切回来接着改。拖出或保存 MIDI 时，导出的是当前页改过的音符。
+
+**作者的使用感受**
+
+> 我们的操作快捷键等比Prism的操作更加丝滑。
+
+比如，按住 Ctrl 或 Shift 拖动音符就能微调位置，按住 Ctrl + Shift 上下拖动能改力度。选中几个音一起拖，力度可以一起改。按 F 就能回到全览。
+
+**Windows 上保存后再打开工程**　按作者反馈，在部分 DAW 里直接挂载 Prism，保存工程后下次打开可能会崩溃。作者使用 QQ Daddy 时没有遇到同样的问题。用 QQ Daddy 独立编辑器处理完、只把 MIDI 拖回 DAW，工程重开时就不需要为这段 MIDI 加载 Prism。[Prism 1.3 的更新记录](https://aurallysound.com/pages/release-notes-prism)也提到修复了工程恢复时可能发生的崩溃。
+
+**QQ Daddy 不提供 Prism 的下载和安装。** 1.5.44 的 Windows 版附带生成参照的工具，Mac 版没有附带这个工具。
+
+<details>
+<summary>English · Turn a recording into editable notes</summary>
+
+Ask your agent for a MIDI file and an editable score from a piano recording. In the app, drop in the audio and try automatic, polyphonic, bass or piano mode. Compare the original and the piano preview, adjust pitch, timing and velocity, then drag out or save MIDI. You can reopen the `.qqscore` file. Check for missing and extra notes, especially in a busy mix. Choose an instrument for playback. ARA can analyze an audio event in compatible DAWs.
+
+The editor takes its workflow cues from Prism. QQ Daddy has its own transcription algorithm and runs without Prism. If you have installed and authorized the original Prism VST3 on Windows, choose **Generate Prism A**. It runs in a separate process. Switch between **A · Prism** and **B · QQ Daddy**, edit them independently with the same shortcuts, and export the active take.
+
+The author prefers QQ Daddy’s editing shortcuts and has encountered crashes reopening some Windows DAW projects with Prism loaded directly. The author has not encountered the same issue in QQ Daddy. Moving only the MIDI from the standalone editor into the DAW avoids needing Prism for that part. [Prism 1.3 release notes](https://aurallysound.com/pages/release-notes-prism) also describe a fix for potential crashes during project restoration.
+
+QQ Daddy does not supply or install Prism. Version 1.5.44 includes the reference capture helper on Windows only.
+
+</details>
+
+### 独立音频分轨 · 仅完整版 / Stem separation · Full only
+
+想要一份伴奏，或者想把鼓里的底鼓、军鼓单独拿出来调，直接给 QQ Daddy 一份 WAV 或 MP3 就行，不用先建 DAW 工程。
+
+**交给 Agent**
+
+> 用 QQ Daddy 看看本机装了哪些鼓分轨模型。能拆五轨的话，把这段鼓拆成底鼓、军鼓、通鼓、踩镲和镲片，每轨另存一份 WAV。保留原录音。
+
+**自己操作**　点「拆分分轨」，选分轨类型和模型。下图选的是「鼓分轨」里的「MDX23C 五轨」。拖入音频，选输出格式，再点「开始」。
+
+![完整版独立分轨界面，选择鼓分轨和 MDX23C 五轨模型，可设置运算设备和输出格式](Manuals/editions/images/1.5.44/stems.png)
+
+做纯伴奏可以选「人声与纯伴奏」，想保留和声可以试「卡拉 OK」。还有整曲多轨、影视对白与音效、去混响和降噪等选项。**输出默认跟随输入**，也可以自己选 WAV 或 MP3。打算接着混音，建议选 WAV。分出来的声部可能有串音，先试乐器最密的那一段。
+
+<details>
+<summary>English · Separate a recording without opening a DAW</summary>
+
+Ask your agent to check the local models and split a drum recording into five WAV files. In the Full app, choose the task and model, drop in a WAV or MP3, choose the output format and start. The five-way drum model separates kick, snare, toms, hi-hat and cymbals. Other options include vocals and backing, karaoke, multitrack, dialogue and effects, de-reverb and noise reduction. Output follows the input format by default. Choose WAV for mixing and check a dense passage for bleed.
 
 </details>
 
@@ -218,51 +318,6 @@ The middle column covers saved files. The last column covers live control and wh
 | **DAWproject** | Edit notes, track names, clips, static mix settings, markers and selected automation points. | Native support varies. Check fades and media after import. |
 
 A Windows Cubase 14 Stereo Out export matched a manual reference sample for sample. It requires a working mapping, an empty queue and a verifiable export window. Mac coverage is limited to simulations and file checks. REAPER can render through its own background process. Both require the corresponding DAW.
-
-</details>
-
-### 桌面工具与界面截图 / Desktop tools and screenshots
-
-<details>
-<summary>主程序、音频转 MIDI、拆分分轨和迁徙工程 · 查看截图与用法 / View the desktop tools</summary>
-
-#### 主程序 / Desktop app
-
-![QQ Daddy 完整版主界面，音频转 MIDI、迁徙工程、拆分分轨](Manuals/editions/images/1.5.44/main.png)
-
-**Lite 版**有音频转 MIDI 和工程迁徙，也能交给 Agent 处理工程。**完整版**多了分轨，需要配套分轨资源。两版都有 Windows 和 macOS 版本。Agent 离线处理工程时，可以关闭这个窗口。
-
-**Lite** includes audio-to-MIDI, project transfer and agent workflows. **Full** adds separation with matching resources. Both editions run on Windows and macOS. The main window can stay closed during offline agent work.
-
-#### 音频转 MIDI · 从录音里取音符 / Audio to MIDI
-
-![QQ Daddy 卷帘中的原音波形、识别音符、力度与钢琴导听](Manuals/editions/images/score.png)
-
-拖入一段钢琴、吉他或贝斯录音，先听原音，再打开钢琴导听，对着波形找漏音、错音和多出来的音。可试用自动、通用复音、贝斯或钢琴模式，改音高、起点、时值和力度。改完拖出 MIDI，或保存为 MIDI 文件。独立编辑器还可继续打开已存的 `.qqscore`。
-
-在 Cubase、Nuendo 等兼容环境里，也可以用 ARA 在音频事件上分析。整首混音里多种乐器重叠时，先取出想听的声部通常更好核对。识别结果是供你修改的音符初稿，原乐器的音色不会随 MIDI 带走。
-
-Drop in a recording, compare the original with the piano preview and correct notes, timing and velocity. Try automatic, polyphonic, bass or piano mode. Drag out or save MIDI, reopen a saved `.qqscore`, or analyze an event through ARA in a compatible host. Isolate the part first if several instruments overlap. MIDI captures the notes. Use your own instrument for playback.
-
-#### 拆分分轨 · 完整版 / Stem separation · Full
-
-![完整版拆分分轨界面，鼓分轨、模型、运算设备、WAV 和 MP3 输出选择](Manuals/editions/images/1.5.44/stems.png)
-
-想做伴奏，可以选「人声与纯伴奏」。要保留和声，可以试「卡拉 OK」。想单独调底鼓和军鼓，选「鼓分轨」。图中的五轨模型还会分出通鼓、踩镲和镲片。另有整曲多轨、影视对白与音效、去混响和降噪等用途。
-
-拖入 **WAV 或 MP3**，输出默认跟随输入，也能指定 WAV 或 MP3。打算继续混音建议选 WAV。第一次用某个模型前要准备对应资源，已就绪的模型可以在本机离线运行。分离后的声部有时会有串音，先用最密的一段试听再处理全曲。
-
-Choose vocals and backing, karaoke with harmonies, individual drums, multitrack, dialogue and effects, de-reverb or noise reduction. Output follows WAV or MP3 input by default. Choose WAV for further mixing. Install the required model before working offline. Check a dense passage for bleed first.
-
-#### 迁徙工程 · 换一个软件接着做 / Project transfer
-
-![迁徙工程界面，选择输入输出格式、检查源工程、查看转换结果](Manuals/editions/images/1.5.44/transfer.png)
-
-拖入已保存的工程，选目标格式，点 **检查源工程** 再转换。新文件写进单独目录。例如，把 Logic 的编曲送给 Nuendo 用户，可以先带走能识别的音符、弯音、控制器、速度和音频位置，再看报告里有哪些轨道需要重新指定音源。如果对方听不到声音，先查静音、MIDI 通道、音源和输出。
-
-同一对软件来回转换，能保留的项目也可能不同。**交付时请带齐媒体目录。** 插件音色、复杂路由、自动化、淡化曲线可能需要手工复原。把转换报告、目标软件重新打开的结果和实际试听分开核对。
-
-Drop in a saved project, choose the target format and inspect the source before converting. Output goes into a separate folder. For example, a Logic-to-Nuendo handoff may preserve notes, bends, controllers, tempo and audio placement. Check skipped tracks, mutes, MIDI channels, instruments and outputs. Include the media folder. Plug-ins, routing, automation and fades can need rebuilding. Reopen and listen in the destination DAW.
 
 </details>
 
