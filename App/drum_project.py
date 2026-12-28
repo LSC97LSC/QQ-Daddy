@@ -18,6 +18,8 @@ def attach(req):
     directory = Path(req.get('stems_dir', ''))
     need(directory.is_absolute() and directory.is_dir(), 'Supply the existing drum separation directory')
     found = {item.stem for item in directory.glob('*.wav')}
+    if not found and any(directory.glob('*.mp3')):
+        raise ValueError('鼓轨回填需要 WAV，请重新分轨时选择 WAV / For drums.attach use output_format=wav when splitting')
     layouts = [layout for layout in (STEMS, SIX_STEMS) if set(layout).issubset(found)]
     need(len(layouts) == 1, 'Choose a complete five- or six-stem drum separation')
     paths = {name: (directory/(name+'.wav')).resolve(strict=True) for name in layouts[0]}

@@ -92,7 +92,7 @@ def logic_app(index):
         if tool['name']=='project_summary':
             tool['description']='Read a saved native .logicx summary or fingerprint a .dawproject for import.'
         elif tool['name']=='project_query':
-            tool['description']='Read saved .logicx tracks, regions, notes, tempo or audio_region in 960 PPQ.'
+            tool['description']='Read saved .logicx tracks, regions, notes, tempo, audio_region, cc and pitch_bend in 960 PPQ, d109 program and meter or read-only au metadata. Mixed events are read-only.'
     index['logic_portable'] = dict(program=LOGIC_APP,requires="Python 3.10+",args=['--daw-mcp'],
                                    tools=sorted(names),scope="Logic offline only, DAWproject hash and import")
     with zipfile.ZipFile(data,'w') as archive:
@@ -102,7 +102,7 @@ def logic_app(index):
             archive.writestr(item,b)
         add('__main__.py',(HERE/'logic_portable.py').read_bytes())
         add('tools.json',json.dumps(dict(version=index['version'],tools=tools)).encode())
-        for file in ['logic_project.py','logic_import.py',LOGIC_LICENSE]:
+        for file in ['logic_project.py','logic_import.py','logic_reader.py','logic_au.py','logic_controls.py','logic_audit.py','logic_target.py',LOGIC_LICENSE]:
             add(file,(app/file).read_bytes())
         for pkg,folder in [('logicx','data'),('daw2logic','fixtures')]:
             paths = list((app/pkg).glob('*.py'))+list((app/pkg/folder).rglob('*'))
@@ -258,6 +258,15 @@ def build(cli, lite):
         mcp_offline='instrument_discover instrument_probe instrument_presets instrument_load saved_instrument_parameters set_saved_instrument_parameters instrument_audition compare_renders listen_render release_render'.split(),
         live='live_instrument_discover instrument_parameters set_instrument_parameter load_live_instrument_program'.split(),
         scopes='Offline ParamID and live tag/index are distinct. Live programs require a verifiable public selector.')
+    index['instrument_workflow']['continuous_preview'] = dict(
+        op='instrument.audition', helper='check_instrument.py', seconds='Pick the full phrase including release in one call',
+        explicit='notes plus optional cc [{time,controller,value,channel}]. Seconds, channels 1..16. CC requires VST3 mapping.',
+        saved='from_track=true, optional track_start in seconds, CPR/NPR. Omit notes, cc, bpm.',
+        check=['continuous_instance','frames','cc_points','cc_by_controller','warnings','metrics'],
+        scope='Independent instrument. Inspect sound, not just counts. Use CLI destination for long WAVs.')
+    if edition.has_stems:
+        index['stem_formats']=dict(ops=['stems.split','drums.split'],inputs=['wav','wave','mp3'],
+            output_format=['auto','wav','mp3'],default='auto',attachment='drums.attach requires wav')
     index['instrument_workflow']['offline'] = index['instrument_workflow']['mcp_offline']
     index['transfer'] = dict(steps=['transfer_formats','transfer_inspect','transfer_project'],verify='Read warnings and check the file in its destination DAW.')
     index['transfer']['acep_dawproject'] = dict(bake_fades=False, rendered='Set bake_fades=true to print clip fades once into the WAVs. Do not add them again. Inspect result.dawproject_fades.events in seconds.', editable='Default clip fade metadata depends on the receiving DAW. Confirm in Studio One.')
@@ -434,15 +443,29 @@ def build(cli, lite):
     index['live_arrangement']=dict(guide=live_guide,script='live_arrangement_check.py',
         cli=['summary','query','apply','gaps','als.notes','als.markers','als.preview','transfer'],
         scope='saved arrangement only',host_verified=False,template='als_template',preview_limit_seconds=30)
+    logic_guide='19-Logic原生工程读取与复测.md'
+    index['logic_readback']=dict(guide=logic_guide,script='logic_recheck.py',
+        reader=LOGIC_APP,read_only_revision='d109',timebase=960,queries=['note','cc','program','pitch_bend','meter','region','audio_region','au'],
+        summary_checks=['parse_status','transfer_ready','gap_count','logic_arrangement','logic_diagnostics','warnings'],
+        transfer_cli_only=['cpr','npr'],native_roundtrip=['note','cc','pitch_bend'],controls_only_tracks=True,
+        mixed_events_editable=False,track_lookup='query kind=track by arrange_row or track_id, not name alone',
+        verify_existing=dict(op='logic.verify_transfer',fields=['source','target','source_sha256','target_sha256'],
+                             read_only=True,requires='d109 and an existing CPR/NPR',desktop='1.5.37+',
+                             kit='--logic PATH --previous JSON --target CPR_OR_NPR --cli CLI --out OUT',
+                             legacy_target_cli='1.5.32+',guide=logic_guide),
+        compare_prior='logic_recheck.py --logic PATH --previous JSON --out OUT',
+        transfer_scope='logic_transfer.counts and partial_reasons for d109 to CPR/NPR',host_open_verified=False,automatic_au_transfer=False)
     exchange_guide='17-工程迁徙与实时控制.md'
     index['cross_daw']=dict(guide=exchange_guide,script='daw_recheck.py',report='Feedback.json',default='offline transfer to new folder',
         reaper=dict(controls=['cc7','pitch_bend'],peers=['cpr','npr','mid','dawproject'],simple_automation_peer='dawproject'),
-        logic='Supported Logic arrangements to CPR/NPR. Stepped tempo and meter on eligible exports. No CC or bends on Logic output.',
+        logic='Supported Logic arrangements to CPR/NPR. Stepped tempo and meter on eligible exports. CPR/NPR to Logic and back retains supported notes, 7-bit CC and 14-bit bends including separate lanes. File readback only.',
         song='Host template required. Include Media for WAV imports. Portable SONG tool is notes-only for migration.',
         studio_live=dict(hosts=['Studio One','Fender Studio Pro'],tools=['host_status','studio_transport','studio_channel'],
                          protocol='Mackie Control',verification='simulated feedback only',max_channels=8,requires_user_confirmation=True))
     extras = {**song_bundle.entries(index),
               exchange_guide:(HERE.parent/'Manuals'/exchange_guide).read_bytes(),
+              logic_guide:(HERE.parent/'Manuals'/logic_guide).read_bytes(),
+              'logic_recheck.py':(HERE/'logic_recheck.py').read_bytes(),
               live_guide:(HERE.parent/'Manuals'/live_guide).read_bytes(),
               'live_arrangement_check.py':(HERE/'live_arrangement_check.py').read_bytes(),
               'daw_recheck.py':(HERE/'daw_recheck.py').read_bytes(),
@@ -474,6 +497,8 @@ def build(cli, lite):
               'audition_instrument.py': (HERE/'audition_instrument.py').read_bytes(),
               '00-先读我.md': ('# ' + edition.name + ' ' + edition.version + ' · 开始使用\n\n' +
               '这份 ZIP 帮你把音乐人的要求变成能交付、能复查的工程。默认用 QQ Daddy 离线 CLI，实时 MCP 仅供试用。下表列出每种任务的第一步和验收方法。\n\n' +
+              '长音和 CC 试听先读《03-Cubase 离线音源与效果器.md》。按整句选秒数。已有音符和 CC 用 check_instrument.py --from-track 配合 --seconds，一次渲染后分段听。\n\n' +
+              ('拆分分轨先查 stems.models，所有模型默认跟随 WAV 或 MP3 输入。要回填鼓轨请指定 output_format 为 wav。\n\n' if edition.has_stems else '') +
               guide[start:end] + '## 其他任务\n\n' +
               '要把 ACE 交给 Pro Tools 或从 Pro Tools 转出音频，请读《02-Pro Tools AAF.md》。用 ptx_inspect 检查原生 PTX 音频剪辑和缺失素材。可从含音频的工程新建 PTX，交付 Project.ptx 和 Audio Files。Pro Tools 12.5 打开待验，ACEP / WAV 也可生成 AAF 备用。\n\n'
               '## 要操作正在运行的 Ableton Live？\n\n先读 [01-Ableton Live 首次连接.md](01-Ableton%20Live%20首次连接.md)。'
@@ -510,6 +535,8 @@ def build(cli, lite):
         if not all(term in entries[page].decode('utf8') for term in
                    (saved_topic.replace(' ','%20'),'reaper.render','reaper_render','kind=pattern','patterns_skipped')):
             raise ValueError('Missing saved native project instructions in '+page)
+        if '('+logic_guide+')' not in entries[page].decode('utf8'):
+            raise ValueError('Missing Logic readback guide in '+page)
         if '('+exchange_guide+')' not in entries[page].decode('utf8'):
             raise ValueError('Missing migration and live control guide in '+page)
         if '(15-Studio%20One%20原生工程.md)' not in entries[page].decode('utf8'):

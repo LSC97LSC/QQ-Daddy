@@ -116,7 +116,8 @@ def note_values(v):
 
 
 class Session:
-    def __init__(self, raw):
+    def __init__(self, raw, root=None):
+        self.arrangement = None
         self.pd = PD.parse(raw)
         self.sha = digest(raw)
         self.rows = {}
@@ -131,6 +132,11 @@ class Session:
         if not self.known:
             self.warnings.append('Unverified ProjectData revision. Recognized fields are read-only.')
         self._tempo()
+        if not self.known:
+            import logic_reader as arrangement
+            if arrangement.extended(raw,self.pd):
+                arrangement.populate(self,arrangement.decode(root,raw,self.pd))
+                return
         channels = _arrange_channel_order(self.pd)
         mapped = defaultdict(list)
         for rec in recs:
@@ -176,6 +182,7 @@ class Session:
     def _regions(self,mapped,channels):
         aq = PD._arrange_audio_evsq(self.pd.records)
         if aq is None:
+            self.incomplete_midi = True
             self.warnings.append('Arrange sequence not recognized.')
             return
         buf = self.pd.records[aq].raw[36:]
@@ -184,15 +191,18 @@ class Session:
             event = buf[off:off+80]
             kind = u32(event,0)
             if kind not in (0x20,0x24):
+                self.incomplete_midi = True
                 self.warnings.append('Unsupported arrange event. Later regions omitted.')
                 break
             # Audio +0x10 is not the channel. Resolve the 1-based arrange row.
             position = event[PD.PLACEMENT_TRACK_OFF]
             if not 1<=position<=len(channels):
+                self.incomplete_midi = True
                 self.warnings.append('Unrecognized track position. Region omitted.')
                 continue
             ch = channels[position-1]
             if kind==0x20 and ch!=u32(event,16)<<16:
+                self.incomplete_midi = True
                 self.warnings.append('MIDI region channel mismatch. Region omitted.')
                 continue
             start = u32(event,4)-PD.AUDIO_REGION_ORIGIN
@@ -204,22 +214,26 @@ class Session:
         for cluster,location_list in places.items():
             regs,seqs = mapped[b'qeSM',cluster],mapped[b'qSvE',cluster]
             if len(location_list)!=1 or len(regs)!=1 or len(seqs)!=1:
+                self.incomplete_midi = True
                 self.warnings.append(f'Shared or ambiguous MIDI region {cluster:x} omitted.')
                 continue
             ch,start = location_list[0]
             if ch not in self.tracks or start<0:
+                self.incomplete_midi = True
                 self.warnings.append(f'No unique track for MIDI region {cluster:x}.')
                 continue
             tid,tname = self.tracks[ch]
             region,seq = regs[0],seqs[0]
             b = region.raw
             if b[4:8]!=bytes.fromhex('05001700') or seq.raw[4:8]!=bytes.fromhex('01001700') or len(b)<60:
+                self.incomplete_midi = True
                 self.warnings.append(f'Unsupported region schema {cluster:x}.')
                 continue
             title = label(b,52)
             size = struct.unpack_from('<H',b,52)[0]
             shift = size + size%2 - 6
             if len(b)<288+shift or u32(b,284+shift)!=start:
+                self.incomplete_midi = True
                 self.warnings.append(f'Unsupported region geometry {cluster:x}.')
                 continue
             span = u32(b,120+shift)
@@ -227,13 +241,17 @@ class Session:
             payload = seq.raw[36:]
             simple = (len(payload)%32==16 and payload[-16:]==PD.NOTE_QSVE_TAIL and span>0)
             blocks = [payload[i:i+32] for i in range(0,len(payload)-16,32)] if simple else []
-            simple = simple and all(e[:4]==b'\x90\0\0\0' and e[15]==(129 if i==len(blocks)-1 else 1)
+            simple = simple and all(0x90<=e[0]<=0x9f and e[1:4]==bytes(3) and e[23]==0x89 and e[15]==(129 if i==len(blocks)-1 else 1)
                                     and 0<=e[12]<=127 and 1<=e[11]<=127 and u32(e,4)>=38400 and u32(e,28)>0
                                     for i,e in enumerate(blocks))
             self.add(rid,'region',tname,dict(name=title,start_tick=start,duration_ticks=span),
                      ['name'] if title.isascii() else [],region,track_id=tid,
                      editable_notes=bool(simple and self.known))
             if not simple:
+                from logic_controls import attach
+                if self.known and attach(self,rid,tid,tname,start,span,payload):
+                    continue
+                self.incomplete_midi = True
                 self.warnings.append(rid+': mixed or unsupported MIDI events retained without note editing.')
                 continue
             self.regions[rid] = seq
@@ -241,10 +259,20 @@ class Session:
             for i,e in enumerate(blocks):
                 key = f'{rid}/note/{i}'
                 self.add(key,'note',tname,dict(start_tick=start+u32(e,4)-38400,duration_ticks=u32(e,28),
-                         pitch=e[12],velocity=e[11]),list(NOTE),e,track_id=tid,region_id=rid)
+                         pitch=e[12],velocity=e[11],channel=(e[0]&15)+1),list(NOTE),e,track_id=tid,region_id=rid)
 
     def report(self):
-        return dict(source_sha256=self.sha,hash_scope='Alternatives/000/ProjectData',
+        diag = {}
+        if getattr(self,'incomplete_midi',False):
+            diag.update(parse_status='partial',transfer_ready=False)
+        if self.arrangement:
+            from logic_reader import readiness, gaps
+            from logic_audit import describe
+            stats = self.arrangement[3]
+            diag['logic_diagnostics']=describe(self.arrangement[0],stats)
+            diag.update(logic_arrangement=stats,transfer_ready=readiness(stats),read_only=True,
+                        gap_count=gaps(stats),parse_status='partial' if gaps(stats) else 'read')
+        return dict(**diag,source_sha256=self.sha,hash_scope='Alternatives/000/ProjectData',
                     ppq=PPQ,alternative='000',counts=dict(Counter(r['kind'] for r in self.rows.values())),
                     warnings=self.warnings,format='Logic Pro',experimental=True,
                     projectdata_revision=self.pd.root_header[4:6].hex(),logic_open_verified=False)
@@ -280,7 +308,7 @@ class Session:
                     integer(v,*NOTE[k])
                     rid = row['region_id']
                     dirty.add(rid)
-                    replacements.setdefault(key,dict(row['values']))[k] = v
+                    replacements.setdefault(key,{a:row['values'][a] for a in NOTE})[k] = v
                 elif k=='bpm':
                     tempo = bpm_value(v)
                     song,ev = bytearray(self.pd.records[0].raw),bytearray(self.tempo_event.raw)
@@ -306,7 +334,7 @@ class Session:
             need(len(set(deletes))==len(deletes),'Duplicate note deletion')
             for key in deletes:
                 r = self.rows.get(key)
-                need(r and r['kind']=='note','Expected an existing note ID')
+                need(r and r['kind']=='note' and r['region_id'] in self.events,'Expected an editable note ID')
                 rid = r['region_id']
                 self.events[rid][int(key.rsplit('/',1)[1])] = None
                 dirty.add(rid)
@@ -378,9 +406,14 @@ def execute(q,version):
         return dict(version=version,result=generate(q))
     need(op in ('summary','query','apply','logic.notes'),'Use summary, query, apply or logic.notes for Logic')
     src = location(q['source'])
-    session = Session(main_data(src))
-    info = session.report()
     alternatives = [x.name for x in (src/'Alternatives').iterdir() if x.name.isdecimal()]
+    raw=main_data(src)
+    if op=='query' and q.get('kind')=='au':
+        check_fields(q,['source','id','track','kind','parameter','limit','offset'])
+        from logic_au import query
+        return query(raw,q,version,alternatives)
+    session = Session(raw,src)
+    info = session.report()
     if len(alternatives)>1:
         info['warnings'].append('Only alternative 000 is inspected. Multiple alternatives are read-only.')
         for r in session.rows.values():

@@ -154,7 +154,7 @@ def effects(extra):
     return result
 
 
-def execute_stage(spec,pcm,notes,rate,frames,start,bpm,edits,inspect=False,*,observer=None):
+def execute_stage(spec,pcm,notes,rate,frames,start,bpm,edits,inspect=False,*,observer=None,controls=(),consume=None):
     import numpy as np
     need(inspect or not spec.get('inspection_only'),'This plugin state was loaded for inspection only')
     name='QQDaddyInstrument.exe' if os.name=='nt' else 'QQDaddyInstrument'
@@ -176,15 +176,27 @@ def execute_stage(spec,pcm,notes,rate,frames,start,bpm,edits,inspect=False,*,obs
     need(magic is not None and (not synth or layout==(2,2)), 'Unsupported insert arrangement')
     if not inspect and not synth:
         need(pcm.shape==(frames,layout[0]), f"Slot {spec['slot']} needs {layout[0]} input channel(s)")
+    if consume is not None:
+        need(synth and not inspect and observer is None,'Streaming requires an instrument')
+        magic=b'QDS2'
+    else:
+        need(not controls,'Use continuous preview for MIDI CC')
     data=bytearray(struct.pack('<4s6I2d',b'QDP1' if inspect else magic,rate,frames,int(synth),
                                len(state),len(points),len(edits),bpm,start))
     data.extend(state)
     for event in points:
         data.extend(struct.pack('<5I',*event))
+    if consume is not None:
+        data.extend(struct.pack('<I',len(controls)))
+        for point in controls:
+            data.extend(struct.pack('<4I',*point))
     for edit in edits:
         label=edit['name'].encode('utf8')
         data.extend(struct.pack('<IdI',edit['id'],edit['value'],len(label)))
         data.extend(label)
+    if consume is not None:
+        from instrument_stream import run_stream
+        return run_stream(binary,module,spec,data,frames,rate,len(controls),consume)
     if not inspect and not synth:
         data.extend(memoryview(np.ascontiguousarray(pcm,dtype='<f4')).cast('B'))
     if observer is not None:

@@ -63,6 +63,7 @@ class Session:
         self.size=0
         self.with_cc=False
         self.rich=False
+        self.logic_controls=False
         self.skipped_cc=0
         self.media={}
     def warn(self,msg):
@@ -123,6 +124,8 @@ class Session:
         ext=fmt(p)
         cc_formats=('mid','dawproject','cpr','npr','rpp')
         self.with_cc=ext in cc_formats and (getattr(self,'target',None) in cc_formats or self.with_cc or getattr(self,'inspect_only',False))
+        if ext in ('cpr','npr') and getattr(self,'target',None)=='logicx':
+            self.logic_controls=self.with_cc=True
         self.rich=self.rich or (self.with_cc and ('rpp' in (ext,getattr(self,'target',None)) or getattr(self,'target',None)=='song'))
         need(p.suffix.lower() in INPUTS,'未支持的源文件格式。')
         if ext in ('cpr','npr','xml'):self.steinberg()
@@ -171,7 +174,7 @@ class Session:
                 self.logic_clock=(c,meta['meter_rows'])
                 self.bpm=round(60/c.rows[0][0],4)
             elif len(c.rows)>1:self.warn('已按源工程速度图换算绝对时间，目标使用首段拍速。')
-            tracks,warnings=read_native_events(self.path,clock=c,with_cc=self.with_cc,with_bends=self.rich)
+            tracks,warnings=read_native_events(self.path,clock=c,with_cc=self.with_cc,with_bends=self.rich or self.logic_controls or getattr(self,'inspect_only',False))
             if self.rich:
                 from native_mixer import read_native_mixer
                 channels,issues,_=read_native_mixer(self.path,static_only=True)
@@ -256,7 +259,10 @@ class Session:
             self.note((key,r.id.split('/')[0]),name or r.track,base+r.second,sec(v['end_tick'])-r.second,v['pitch'],v['velocity'],v['channel'])
     def logic(self):
         import logic_project as logic
-        sess=logic.Session(logic.main_data(self.path))
+        sess=logic.Session(logic.main_data(self.path),self.path)
+        if sess.arrangement:
+            from logic_arrangement import exchange
+            return exchange(self,sess.arrangement)
         tempi=sess.pd.get_tempo_map() if sess.known else []
         meters=sess.pd.get_meter_map() if sess.known else []
         keep=(getattr(self,'target',None) in ('cpr','npr') and tempi and meters and tempi[0][0]==meters[0][0]==0
@@ -266,22 +272,44 @@ class Session:
             self.from_logic=([(t/2,v) for t,v in tempi],[(t//2,n,d) for t,n,d in meters])
         else:
             sec=self.timing(((r['values']['start_tick'],r['values']['bpm']) for r in sess.rows.values() if r['kind']=='tempo'),logic.PPQ)
+        native=getattr(self,'target',None) in ('cpr','npr')
+        if native:
+            need(not getattr(sess,'incomplete_midi',False),'Logic 中有未识别的 MIDI 片段，已停止写入以防漏轨。')
+            self.logic_controls=self.with_cc=bool(keep)
+        elif getattr(self,'inspect_only',False):
+            self.with_cc=True
         for r in sess.rows.values():
-            if r['kind']=='note':
-                v=r['values']
-                a=v['start_tick']
-                self.note(r['track_id'],r['track'],sec(a),sec(a+v['duration_ticks'])-sec(a),v['pitch'],v['velocity'])
-                if keep:
-                    t=self.track(r['track_id'],r['track'],'midi')
-                    region=sess.rows[r['region_id']]['values']
-                    parts=t.setdefault('by_id',{})
-                    part=parts.setdefault(r['region_id'],dict(name=region['name'],start=region['start_tick']/2,
-                                                              span=region['duration_ticks']/2,events=[]))
-                    start=a/2-part['start']
-                    dur=v['duration_ticks']/2
-                    need(start>=0,'Ambiguous Logic note offset')
-                    part['span']=max(part['span'],start+dur)
-                    part['events'].append((start,'note',0,v['pitch'],v['velocity'],dur))
+            k=r['kind']
+            if k not in ('note','cc','pitch_bend'):continue
+            v=r['values']
+            tid,name=r['track_id'],r['track']
+            a,ch=v['start_tick'],v.get('channel',1)
+            dur=v.get('duration_ticks',0)/2
+            if k=='note':
+                x,y=v['pitch'],v['velocity']
+                self.note(tid,name,sec(a),sec(a+v['duration_ticks'])-sec(a),x,y,ch)
+            elif not self.with_cc:
+                need(not native,'无法可靠转换当前 Logic 速度图及 MIDI 控制点。')
+                self.warn('此目标未写入 Logic 的 MIDI 控制点。')
+                continue
+            elif k=='cc':
+                x,y=v['controller'],v['value']
+                self.control(tid,name,sec(a),x,y,ch)
+            else:
+                from rpp_transfer import bend
+                value=v['bend']+8192
+                x,y=value&127,value>>7
+                bend(self,tid,name,sec(a),ch,value)
+            if keep:
+                t=self.track(tid,name,'midi')
+                region=sess.rows[r['region_id']]['values']
+                parts=t.setdefault('by_id',{})
+                part=parts.setdefault(r['region_id'],dict(name=region['name'],start=region['start_tick']/2,
+                                                          span=region['duration_ticks']/2,events=[]))
+                start=a/2-part['start']
+                need(start>=0,'Ambiguous Logic event offset')
+                part['span']=max(part['span'],start+dur)
+                part['events'].append((start,k,ch-1,x,y,dur))
         if keep:
             for t in self.rows.values():
                 t['parts']=sorted(t.pop('by_id').values(),key=lambda v:v['start'])

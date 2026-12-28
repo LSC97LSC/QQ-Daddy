@@ -48,7 +48,7 @@ for package in ('cbor2','zstandard'):
     imports+=names
 excluded=['frida']
 if lite:
-    excluded+=['drum_ui','drum_stems','song_stems','stem_catalog','msst_assets','msst_inference',
+    excluded+=['drum_ui','drum_stems','song_stems','stem_catalog','stem_io','msst_assets','msst_inference',
                'vocal_trio','qq_bandit','qq_stem_worker','drum_project','torch','demucs','torchaudio']
 entry='qq_daddy_lite.py' if lite else 'qq_ai_daddy.py'
 a=Analysis([str(app/entry)],pathex=[str(app),str(prism),str(audio_runtime),str(midi_runtime)],binaries=binaries,

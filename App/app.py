@@ -668,9 +668,9 @@ def gui(initial_files=()):
         selected=destination or page
         if selected=='home' and len(paths)==1:
             suffix=Path(paths[0]).suffix.casefold()
-            if Path(paths[0]).is_dir() or (suffix in INPUTS and suffix!='.wav') or suffix in session_extensions:selected='transfer'
+            if Path(paths[0]).is_dir() or (suffix in INPUTS and suffix not in ('.wav','.wave','.mp3')) or suffix in session_extensions:selected='transfer'
             elif suffix=='.qqscore':selected='prism'
-            elif suffix in ('.wav','.wave') and drums_page:selected='drums'
+            elif suffix in ('.wav','.wave','.mp3') and drums_page:selected='drums'
             elif not edition.has_stems and suffix in ('.wav','.wave','.aif','.aiff','.mp3','.flac'):selected='prism'
         if selected=='prism':
             return len(paths)==1 and open_audio_editor(paths[0])
@@ -816,6 +816,10 @@ def gui(initial_files=()):
                             append_log(('Convert Pattern events to MIDI parts in a project copy, then retry.' if lang=='en'
                                         else '请在工程副本中把 Pattern 事件转为 MIDI 片段，再重新迁徙。')+'\n')
                             continue
+                        if value.get('logic_transfer'):
+                            from logic_audit import status_text
+                            set_status(status_text(value,lang))
+                            continue
                         if value.get('format')=='als' or value.get('live') and value.get('partial'):
                             set_status('Partial · check report and open in DAW' if lang=='en' else '部分迁徙 · 请查看报告并在目标宿主核对')
                             continue
@@ -831,7 +835,10 @@ def gui(initial_files=()):
                             set_status(('Partial · skipped CC ' if lang=='en' else '部分完成 · 未写入 CC ') + str(value['cc_skipped']))
                             continue
                         if value.get('partial'):
-                            set_status(('Partial · ' if lang=='en' else '部分完成 · ') + f"{value['ptx']['readable']} / {value['ptx']['clips']}")
+                            if value.get('ptx'):
+                                set_status(('Partial · ' if lang=='en' else '部分完成 · ') + f"{value['ptx']['readable']} / {value['ptx']['clips']}")
+                            else:
+                                set_status('Partial · check report' if lang=='en' else '部分迁徙 · 请查看报告')
                             continue
                         cc=f'   CC {value["midi_cc"]}' if 'cc_by_controller' in value else ''
                         set_status(tr('完成')+f' · MIDI {value.get("midi_notes",0)}{cc}   WAV {value["audio_events"]}')
@@ -855,7 +862,7 @@ def gui(initial_files=()):
         remember('main_window',f'{normal_size[0]}x{normal_size[1]}:{int(root.state()=="zoomed")}')
         root.destroy()
     if initial_files:
-        if drums_page and len(initial_files)==1 and Path(initial_files[0]).suffix.lower() in ('.wav','.wave'):
+        if drums_page and len(initial_files)==1 and Path(initial_files[0]).suffix.lower() in ('.wav','.wave','.mp3'):
             show_page('drums')
         accept_paths(initial_files)
     if not preferences.get('hide_transfer_help', False):

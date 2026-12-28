@@ -2,9 +2,11 @@
 
 如果鼓轨、MIDI 轨或乐器轨读到 Pattern，请先看 [第 16 篇 B](16-REAPER%20渲染与%20Cubase%20Pattern.md)。用 `query` 的 `kind=pattern` 查位置，独立核对普通音符与尚未展开的步进。
 
-这份指南让第一次接手的 Agent 在已有乐器轨或 MIDI 轨上写入、复制或移动片段，保留原工程，并在迁徙结果不一致时查清差异出现在哪一步。适用于 QQ Daddy 1.5.19 完整版和 Lite 的已保存 CPR / NPR。处理磁盘文件，不启动宿主，不需要 MIDI Remote、loopMIDI、桌面访问或实时连接。只收到资料时先等音乐人说明目标。
+这份指南让第一次接手的 Agent 在已有乐器轨或 MIDI 轨上写入、复制或移动片段，保留原工程，并在迁徙结果不一致时查清差异出现在哪一步。适用于本包对应的 QQ Daddy 完整版或 Lite 的已保存 CPR / NPR。处理磁盘文件，不启动宿主，不需要 MIDI Remote、loopMIDI、桌面访问或实时连接。只收到资料时先等音乐人说明目标。
 
 ## 先选一条路
+
+**整轨删除、重排和跨工程移轨先读[第 04 篇「录音工程整理」](04-已有工程离线操作.md)。** 查清首个 MIDI Part 的共享声明，再决定能否操作。逐轨核对禁用和隐藏的备份轨、和弦轨，片段编辑示例不能用于整轨删除。
 
 | 音乐人要做什么 | 第一步 | 成功的依据 |
 |---|---|---|
@@ -25,7 +27,7 @@
 {"op":"midi_parts","source":"D:/Music/A.cpr"}
 ```
 
-取本次返回的 `source_sha256`，在 `tracks` 中核对 `track_id`、`name`、`type` 和位置。同名时另读 `track_tree` 核对文件夹和顺序。`parts:[]` 是空轨，看到 `unavailable` 要停下来查原因。`write_preflight_done=false` 表示只完成盘点。`events` 包括其他 MIDI 事件，需要明细时用 `query` 分别读 `kind=note`、`kind=cc`，注意翻页。不要把音源实例 ID、实时通道编号当成轨道 ID。
+取本次返回的 `source_sha256`，在 `tracks` 中核对 `track_id`、`name`、`type` 和位置。同名时另读 `track_tree` 核对文件夹和顺序。`parts:[]` 只表示这次没有列出可识别的普通 MIDI Part。先核对读取范围、`patterns` 和 `query` 的 `kind=pattern`，再查 `gaps`、`unavailable` 和未展开的步进。不能据此判空或删轨，存在未解析内容就停下来核实。`write_preflight_done=false` 表示只完成盘点。`events` 包括其他 MIDI 事件，需要明细时用 `query` 分别读 `kind=note`、`kind=cc`，注意翻页。不要把音源实例 ID、实时通道编号当成轨道 ID。
 
 ## 2　按目标选操作，写到原目录里的新文件
 

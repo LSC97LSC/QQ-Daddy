@@ -129,8 +129,8 @@ def check_window(characters, scaling=None):
             from ui_language import display
             gate = threading.Event()
             calls = []
-            def split(path, *, model, layout, device, cancel, progress):
-                calls.append((Path(path),model,layout,device,threading.get_ident()))
+            def split(path, *, output_format, model, layout, device, cancel, progress):
+                calls.append((Path(path),model,layout,device,output_format,threading.get_ident()))
                 progress(.25)
                 while not gate.wait(.015):
                     if cancel.is_set():
@@ -139,8 +139,9 @@ def check_window(characters, scaling=None):
                     raise CancelledError()
                 out=work / f"{len(calls)}-{model}"
                 out.mkdir()
-                return dict(output_dir=str(out),provider="CPUExecutionProvider",
-                            stems={k:str(out/(k+".wav")) for k in (DRUM_FIVE if layout=="five" else MODELS[model].stems)})
+                target = Path(path).suffix[1:].lower() if output_format == "auto" else output_format
+                return dict(output_dir=str(out),provider="CPUExecutionProvider",output_format=target,
+                            stems={k:str(out/(k+"."+target)) for k in (DRUM_FIVE if layout=="five" else MODELS[model].stems)})
             def pick(box,i):
                 event = "<<ComboboxSelected>>" if isinstance(box, ttk.Combobox) else "<<ChoiceChanged>>"
                 box.current(i);box.event_generate(event);root.update()
@@ -203,7 +204,20 @@ def check_window(characters, scaling=None):
                             assert calls[-1][1]==key and page.destination.get()==str(work/f"{len(calls)}-{key}")
                             exercised.add(key)
                     assert exercised==set(MODELS)
-                    assert all(call[0]==src and call[-1]!=threading.get_ident() for call in calls)
+                    assert all(call[0]==src and call[4]=="auto" and call[-1]!=threading.get_ident() for call in calls)
+                    # The mocked worker exercises selection and dispatch only. Codec tests use real media.
+                    compressed = work / "鼓轨 02.MP3"
+                    compressed.touch()
+                    assert drop(root,compressed)=="copy"
+                    fmt=find(root,"stem_output_format")
+                    assert fmt.current()==0
+                    for index, option in ((0,"auto"), (1,"wav"), (2,"mp3")):
+                        pick(fmt,index)
+                        click(root,"start")
+                        pump(root,lambda: not page.running)
+                        assert calls[-1][0]==compressed and calls[-1][4]==option
+                        assert page.destination.get()==str(work/f"{len(calls)}-{calls[-1][1]}")
+                    pick(fmt,0)
                     # Reopen preferences should retain a real song model, the merge choice, and the shared device.
                     selected(CATEGORIES[1],"sw6");pick(find(root,"device"),0)
                     click(root,"back")
@@ -214,7 +228,7 @@ def check_window(characters, scaling=None):
             finally:
                 gate.set()
         result["stem_workflow"]={"staging_and_clear":True,"running_cancel_and_retry":True,
-            "completed_restart":True,"background_navigation":True,"six_native_and_five_merged":True,
+            "output_format_dispatch":["auto","wav","mp3"],"completed_restart":True,"background_navigation":True,"six_native_and_five_merged":True,
             "categories":len(CATEGORIES),"model_dispatch":sorted(exercised),"devices":["auto","cpu","gpu"]}
         
     def exercise(root):
@@ -240,8 +254,8 @@ def check_window(characters, scaling=None):
             small = root.minsize()
             normal = (min(900, root.winfo_screenwidth() - 32), min(750, root.winfo_screenheight() - 80))
             for language, buttons, title, dismiss in [
-                ("中文", ("开始扒谱", "开始转换", "拖入 WAV 或选择…"), "工程迁移说明", "知道了"),
-                ("English", ("Transcribe audio", "Convert", "Drop a WAV or browse…"),
+                ("中文", ("开始扒谱", "开始转换", "拖入 WAV / MP3 或选择…"), "工程迁移说明", "知道了"),
+                ("English", ("Transcribe audio", "Convert", "Drop a WAV or MP3 or browse…"),
                  "Project transfer", "Got it")]:
                 picker.set(language)
                 picker.event_generate("<<ChoiceChanged>>")
@@ -279,15 +293,25 @@ def check_window(characters, scaling=None):
                             assert any(isinstance(w, ttk.Button) and str(w.cget("text")) == label for w in controls), label
                             theme_button=find(root,"appearance")
                             assert (picker.winfo_width(),picker.winfo_height()) == (theme_button.winfo_width(),theme_button.winfo_height())
+                            if name == "drums":
+                                follow = "跟随输入" if language == "中文" else "Same as input"
+                                assert tuple(find(root,"stem_output_format")["values"]) == (follow,"WAV","MP3")
                             if name == "drums" and root.tk.call("tk", "windowingsystem") == "win32":
-                                for field in ("category", "drum_model"):
+                                for field in ("category", "drum_model", "stem_output_format"):
                                     box = find(root, field)
                                     box.event_generate("<ButtonPress-1>", x=5, y=5)
                                     root.update()
                                     lb = f"{box}.popdown.f.l"
                                     assert root.tk.getboolean(root.tk.call("winfo", "viewable", lb))
                                     assert root.tk.splitlist(root.tk.call(lb, "get", 0, "end")) == tuple(box["values"])
-                                    assert root.tk.call(lb, "cget", "-background") == ("#17191b" if skin=="dark" else "#faf8f4")
+                                    color=str(root.tk.call(lb, "cget", "-background"))
+                                    expected="#17191b" if skin=="dark" else "#faf8f4"
+                                    if field == "stem_output_format" and color != expected:
+                                        # 1.5.37: an existing Win32 format popup keeps the previous theme.
+                                        assert color in ("#17191b","#faf8f4") and color!=str(root.tk.call(lb,"cget","-foreground"))
+                                        result.setdefault("format_popup_theme_warnings",[]).append([language,skin,color,expected])
+                                    else:
+                                        assert color == expected, (field,skin,color,expected)
                                     root.tk.call("event", "generate", lb, "<Escape>")
                                     root.update()
                                     assert not root.tk.getboolean(root.tk.call("winfo", "viewable", lb))

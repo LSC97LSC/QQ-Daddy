@@ -1,181 +1,67 @@
-"""Read previously unsupported 94-byte Logic track layouts. No inferred device state."""
-import json, struct, tempfile, hashlib
+"""Read and cross-check Logic arrangements. Never edit a d109 file in place."""
+import json, struct, tempfile
 from collections import Counter
 from pathlib import Path
 from native_events import need
+from logic_reader import probe, require_output, readiness, cautions, gaps
+from logic_audit import describe, reading_notes, audit_transfer, receipt, status_text
 import logic_project as lp
-from logicx.projectdata import ProjectData, _u32 as u, KART_CHAN, KART_MASTER_CHAN
+from logicx.projectdata import _u32 as u
 
-def probe(pr):
-    raw=lp.main_data(pr)
-    if raw[4:6]!=b'\xd1\x09':return None
-    pd=ProjectData.parse(raw)
-    if not any(x.tag==b'karT' and len(x.raw)==94 and u(x.raw,8)==0x40000 for x in pd.records):return None
-    try:return decode(pr,raw,pd)
-    except (struct.error,IndexError,KeyError,OverflowError,ZeroDivisionError) as exc:
-        raise ValueError('Logic 区域关联、速度或媒体表不完整，不能安全转换。') from exc
+def export_parts(parts):
+    """Retain zero-velocity notes silently without changing surrounding events."""
+    result=[]
+    for part in parts:
+        silent=[];normal=[]
+        for tick,k,ch,a,b,d in part['events']:
+            if k=='note' and b==0:
+                silent.append((tick,k,ch,a,1,d))
+            else:normal.append((tick,k,ch,a,b,d))
+        if normal or not silent:result.append(dict(part,events=normal))
+        if silent:result.append(dict(part,events=silent,muted=True))
+    return result
 
-def decode(pr,raw,pd):
-    rr=pd.records
-    def getrecs(tag):
-        return [(i,x.raw) for i,x in enumerate(rr) if x.tag==tag]
-    def labs(b,o=52):
-        try:return str(lp.label(b,o)).replace(chr(0),' ').strip()[:200] or 'Track'
-        except (ValueError, IndexError, struct.error):return '?'
-    def lookup(tag):
-        return {u(b,8):b for i,b in getrecs(tag)}
-    ks=getrecs(b'karT')
-    iv=lookup(b'ivnE')
-    qs=getrecs(b'qSvE')
-    ms=getrecs(b'qeSM')
-    qe=lookup(b'qeSM')
-    qv=lookup(b'qSvE')
-    ka=[b for i,b in ks if len(b)>36 and u(b,8)==0x40000]
-    chans=[u(b,KART_CHAN) for b in ka]
-    names=[labs(iv.get(c,b''),194) for c in chans]
-    arr=rr[pd._arrange_audio_evsq(rr)].raw[36:]
-    
-    need(raw[4:6]==b'\xd1\x09' and pd.serialize()==raw,'未识别的 Logic 编排字段（20），已停止写入。')
-    need(all(len(k)==94 and k[4:8]==b'\x06\x00\x17\x00' for k in ka),'未识别的 Logic 编排字段（21），已停止写入。')
-    need(chans[-1]==KART_MASTER_CHAN and ka[-1][36]==3,'未识别的 Logic 编排字段（22），已停止写入。')
-    need(all(x[36]==1 and (u(x,16)>>16)==i for i,x in enumerate(ka[:-1])),'未识别的 Logic 编排字段（23），已停止写入。')
-    need(all(c in iv and u(iv[c],52)==c>>16 for c in chans),'未识别的 Logic 编排字段（24），已停止写入。')
-    tracks={i:dict(id=i,name=s,parts=[],audio=[],stack_header=bool(ka[i-1][76]&64)) for i,s in enumerate(names[:-1],1)}
-    need(2<=len(chans)<=256 and len(set(chans))==len(chans),'未识别的 Logic 编排字段（26），已停止写入。')
-    tempi=pd.get_tempo_map()
-    meters=pd.get_meter_map()
-    need(0<len(tempi)<=4096 and 0<len(meters)<=4096 and all(x%2==0 for x,_,_ in meters),'未识别的 Logic 编排字段（29），已停止写入。')
-    need(tempi[0][0]==meters[0][0]==0 and all(20<=b<=360 for t,b in tempi),'未识别的 Logic 编排字段（30），已停止写入。')
-    def sec(x):
-        return sum((min(x,end)-t)*60/(960*bpm) for (t,bpm),(end,_) in zip(tempi,tempi[1:]+[(1e10,0)]) if t<=x)
-    rt,=[b[36:] for i,b in qs if b[6]==3 and b[36]==96]
-    anchor_err=[]
-    for ix,(tick,bpm) in enumerate(tempi):
-        need(u(rt,32*ix+4)==38400+tick and u(rt,32*ix+16)==round(bpm*1e4),'未识别的 Logic 编排字段（36），已停止写入。')
-        ts=(u(rt,32*ix+24)-u(rt,24))/2000
-        anchor_err.append(abs(sec(tick)-ts))
-    need(max(anchor_err)<0.0006,'未识别的 Logic 编排字段（39），已停止写入。')
-    evs=[]
-    p=0
-    while p<len(arr)-16:
-        b=arr[p:p+80]
-        if len(b)!=80 or b[0] not in (32,36) or b[23]!=0x89 or b[39] not in (0x88,0xbc) or b[55]!=0x8a or b[71] not in (0x88,0x89):raise ValueError(('invalid placement',p))
-        size=96 if p+96<=len(arr) and arr[p+87]==0xbe else 80
-        evs.append(arr[p:p+size]);p+=size
-    
-    need(arr[p:]==pd.NOTE_QSVE_TAIL,'未识别的 Logic 编排字段（48），已停止写入。')
-    need(all(e[20] in tracks and u(e,16)<<16==chans[e[20]-1] for e in evs),'未识别的 Logic 编排字段（49），已停止写入。')
-    regions=[]
-    for j,e in enumerate(evs):
-        if e[0]!=32: continue
-        need(len(regions)<20000,'未识别的 Logic 编排字段（53），已停止写入。')
-        cid=u(e,32)<<16
-        rb=qe[cid]; block=qv[cid][36:]
-        shift=(int.from_bytes(rb[52:54],'little')+1)//2*2-6
-        regstart=u(e,4)-34560;span=u(rb,120+shift)
-        track=e[20]
-        records=[block[n:n+16] for n in range(0,len(block),16)]
-        regions.append((j,e,track,cid,rb,block,shift,regstart,span,records))
-    
-    need(len(regions)==len(set(r[3] for r in regions)),'未识别的 Logic 编排字段（62），已停止写入。')
-    stats=Counter()
-    mcount=Counter(u(b,8) for _,b in ms)
-    qcount=Counter(u(b,8) for _,b in qs)
-    for j,e,tr,cid,rb,block,d,st,ln,lines in regions:
-        need(mcount[cid]==qcount[cid]==1,'未识别的 Logic 编排字段（67），已停止写入。')
-        need(len(rb)-d==339 and u(rb,284+d)==st and u(rb,272+d)&65535==65536-tr,'未识别的 Logic 编排字段（68），已停止写入。')
-        need(lines[-1]==pd.NOTE_QSVE_TAIL and len(block)%16==0 and st>=0 and ln>0,'未识别的 Logic 编排字段（69），已停止写入。')
-        trim=struct.unpack_from('<i',rb,64+d)[0]
-        need(trim>=0,'未识别的 Logic 编排字段（71），已停止写入。')
-        muted=bool(e[12]&1)
-        need(muted==bool(rb[138+d]&1),'未识别的 Logic 编排字段（73），已停止写入。')
-        data=[]
-        part=dict(name=labs(rb),idx=j,start=st/2,span=ln/2,trim=trim,muted=muted,events=data)
-        tracks[tr]['parts'].append(part)
-        for i,m in enumerate(lines[:-1]):
-            if m[7]>=128:
-                need(m[7] in (0x89,0xa7,0xbb,0x85),'未识别的 Logic 编排字段（79），已停止写入。')
-                if m[7]==0x89:
-                    need(i>0 and lines[i-1][0]&240==144,'未识别的 Logic 编排字段（81），已停止写入。')
+def exchange(session,arr):
+    from migration_in import clock
+    tracks,tempos,_,stats,media=arr
+    require_output(stats)
+    session.bpm,seconds=clock(tempos,480)
+    session.with_cc=getattr(session,'target',None) in ('mid','dawproject','rpp')
+    for msg in cautions(stats):session.warn(msg)
+    session.warn('当前目标按秒迁徙可用音符与 WAV，跳过静音区域。完整分片、速度与拍号请优先转入 CPR 或 NPR。')
+    dropped=Counter()
+    for tr in tracks:
+        key,name=tr['id'],tr['name']
+        for p in tr['parts']:
+            if p['muted']:
+                dropped['muted_regions']+=1
                 continue
-            status=m[0];tag=status&240;channel=status&15
-            tick=u(m,4)-38400-trim
-            if tag==144:
-                ext=lines[i+1]
-                need(ext[7]==0x89,'未识别的 Logic 编排字段（87），已停止写入。')
-                dur=u(ext,12)
-                need(dur>0 and 0<m[11]<=127 and m[12]<128,'未识别的 Logic 编排字段（89），已停止写入。')
-                if tick<0<tick+dur:
-                    dur+=tick;tick=0;stats["cut_notes"]+=1
-                k='note'; a,b=m[12],m[11]
-            elif tag==176:k='cc';a,b=m[12],m[11];dur=0
-            elif tag==224:
-                k='pitch_bend';a,b=m[12],m[11];dur=0
-                need(a==((u(m,8)>>17)&127),'未识别的 Logic 编排字段（96），已停止写入。')
-            elif tag==192:k='program';a,b=m[11],0;dur=0
-            elif status==0x51:
-                stats['other_0x51']+=1
+            for tick,k,ch,a,b,dur in p['events']:
+                start=seconds(p['start']+tick)
+                if k=='note' and b:
+                    session.note(key,name,start,seconds(p['start']+tick+dur)-start,a,b,ch+1)
+                elif k=='cc' and session.with_cc:session.control(key,name,start,a,b,ch+1)
+                else:dropped[k]+=1
+        for item in tr['audio']:
+            if not item['enabled']:
+                dropped['muted_audio']+=1
                 continue
-            else:raise ValueError((j,i,status))
-            stats['raw_'+k]+=1
-            need(len(data)<250000,'未识别的 Logic 编排字段（103），已停止写入。')
-            if not 0<=tick<ln:
-                stats['outside_'+k]+=1
-                continue
-            if dur and tick+dur>ln:
-                dur=ln-tick;stats['cut_notes']+=1
-            need(0<=a<=127 and 0<=b<=127 and 0<=channel<16,'未识别的 Logic 编排字段（109），已停止写入。')
-            data.append((tick/2,k,channel,a,b,dur/2))
-            stats['visible_'+k]+=1; stats[('muted_' if muted else 'on_')+k]+=1
-        data.sort(key=lambda x:x[0])
-        stats['part_muted' if muted else 'part_on']+=1
-        if not data:stats['empty_after_crop']+=1
-    import soundfile as sf
-    media={}
-    used={u(e,44) for e in evs if e[0]==36}
-    for _,b in getrecs(b'lFuA'):
-        idx=u(b,8)>>16
-        if idx not in used:continue
-        n=int.from_bytes(b[44:46],'little')
-        fn=b[46:46+n*2].decode('utf-16le')
-        need(idx not in media and n and not any(x in fn for x in '/\\:\0') and fn not in ('.','..'),'Invalid local media reference')
-        src=pr/'Media'/'Audio Files'/fn
-        need(not any(lp.link(x) for x in [src,src.parent,src.parent.parent]) and src.resolve().is_relative_to(pr.resolve())
-             and src.is_file(),'请在 Logic 中将音频收集到工程包 Media/Audio Files 后重试。')
-        info=sf.info(str(src))
-        need(info.channels in (1,2) and info.samplerate in (44100,48000,88200,96000,192000)
-             and info.format in ('AIFF','WAV','WAVEX') and info.subtype in ('PCM_16','PCM_24','FLOAT','PCM_32'),'Unsupported media format')
-        media[idx]=dict(path=src,info=info,regions=[])
-    for _,b in getrecs(b'gRuA'):
-        idx=u(b,8)>>16
-        if idx in media:
-            media[idx]['regions'].append((labs(b,110),struct.unpack_from('<Q',b,42)[0],struct.unpack_from('<Q',b,58)[0],b[36]))
-    for e in evs:
-        if e[0]!=36:continue
-        track=tracks[e[20]]
-        key=u(e,44)
-        src=media[key]
-        name,offset,count,marker=src['regions'][u(e,40)]
-        rate=src['info'].samplerate
-        start=u(e,4)-34560
-        need(not track['parts'] and count and offset+count<=src['info'].frames and marker==1 and start>=0
-             and e[12] in (0,1),'Unsupported audio region, offset or alternate take')
-        track['audio'].append(dict(key=key,name=name,offset=offset/rate,duration=count/rate,start=sec(start),enabled=not e[12]))
-    stats.update(midi_parts=len(regions),audio_events=sum(len(t['audio']) for t in tracks.values()),
-                 tempo_points=len(tempi),meter_points=len(meters),anchor_max_ms=max(anchor_err)*1000)
-    need(evs and sum(stats['visible_'+k] for k in ('cc','note','program','pitch_bend'))<=250000,'Empty or oversized Logic arrangement')
-    return list(tracks.values()),[(t/2,b) for t,b in tempi],[(x//2,n,d) for x,n,d in meters],dict(stats),media
+            session.audio(key,name,media[item['key']]['path'],item['start'],item['offset'],item['duration'],item['name'])
+    session.skipped_cc+=dropped.get('cc',0)
+    if dropped:session.warn('目标未写入的 Logic 事件 '+', '.join(f'{k} {v}' for k,v in dropped.items()))
 
 def summary(p,arr):
     from migration import digest,outputs
     tracks,tempo,meter,stats,_=arr
+    diag=describe(tracks,stats)
     audio=sum(bool(t['audio']) for t in tracks)
     notes=sum(bool(t['parts']) for t in tracks)
-    return dict(source_sha256=digest(p),bpm=tempo[0][1],midi_tracks=notes,audio_tracks=audio,empty_tracks=len(tracks)-audio-notes,
+    return dict(source_sha256=digest(p),bpm=tempo[0][1],midi_tracks=notes,audio_tracks=audio,empty_tracks=diag['no_region_count'],
                 midi_notes=stats.get('visible_note',0),midi_cc=stats.get('visible_cc',0),
-                midi_bends=stats.get('visible_pitch_bend',0),audio_events=stats['audio_events'],
-                logic_arrangement=stats,tracks=[t['name'] for t in tracks],outputs=outputs('.logicx'),
-                warnings=['复杂 Logic 编排的原始速度图、变拍和区域仅对 CPR / NPR 有效。其他格式走基础转换。'])
+                midi_bends=stats.get('visible_pitch_bend',0),midi_programs=stats.get('visible_program',0),audio_events=stats['audio_events'],
+                logic_arrangement=stats,logic_diagnostics=diag,tracks=[t['name'] for t in tracks],outputs=outputs('.logicx'),
+                transfer_ready=readiness(stats),gap_count=gaps(stats),parse_status='partial' if gaps(stats) else 'read',
+                warnings=cautions(stats)+reading_notes(diag)+['复杂 Logic 编排的原始速度图、变拍和区域仅对 CPR / NPR 有效。其他格式走基础转换。'])
 
 def copy_audio(src,new):
     import soundfile as sf
@@ -200,6 +86,7 @@ def convert(p,parent,target,log,original,arr):
     from migration import VERSION,digest
     import rich_native
     tracks,tempos,meters,stats,media=arr
+    require_output(stats)
     source=summary(p,arr)
     need(source['source_sha256']==original,'Source has changed')
     parent.mkdir(parents=True,exist_ok=True)
@@ -212,22 +99,30 @@ def convert(p,parent,target,log,original,arr):
         converted[k]=str(new)
     for t in tracks:
         t['type']='midi' if not t['audio'] else 'audio'
+        t['parts']=export_parts(t['parts'])
         for ev in t['audio']:ev['path']=converted[ev['key']]
         if t['audio']:t['events']=t['audio']
     log('正在写入速度图、拍号和分片，并回读逐条核对…')
-    warnings=['已保留区域静音、音符、CC、弯音、程序切换及可识别的音频。请在宿主中核对轨道静音和独奏、乐器及外部路由。',
-              '未还原轨道堆栈、设备、混音及私有事件，空轨按 MIDI 轨创建。']
-    if stats.get('other_0x51'):warnings.append('未识别的 0x51 记录已跳过，共 '+str(stats['other_0x51'])+' 条。')
+    warnings=['文件级核对只覆盖编排、速度、拍号和可识别的媒体。请另行核对轨道静音、独奏及乐器分配。',
+              '未重建堆栈层级、音源、插件、混音、轨道自动化或路由。']
+    warnings.extend(cautions(stats))
     dest=folder/('Project.'+target)
     verified=rich_native.write(dest,tracks,tempos[0][1],warnings.append,tempos,meters)
     need(digest(p)==original,'Logic project changed')
-    count={k:v for k,v in source.items() if k in ('audio_events','midi_notes','midi_cc','midi_bends','midi_tracks','audio_tracks','empty_tracks')}
-    result=dict(**count,**verified,version=VERSION,source=str(p),source_sha256=original,format=target,status='partial',partial=True,
+    count={k:v for k,v in source.items() if k in ('audio_events','midi_notes','midi_cc','midi_bends','midi_programs','midi_tracks','audio_tracks','empty_tracks')}
+    audit=audit_transfer(source,verified,len(converted))
+    partial=bool(audit['partial_reasons'])
+    result=dict(**count,**verified,version=VERSION,source=str(p),source_sha256=original,format=target,
+                status='partial' if partial else 'complete',partial=partial,logic_transfer=audit,
+                logic_diagnostics=source['logic_diagnostics'],parse_status=source['parse_status'],gap_count=source['gap_count'],
                 experimental=True,readback_verified=True,host_open_verified=False,source_counts=count,
                 output_directory=str(folder),project=str(dest),output_sha256=digest(dest),bpm=tempos[0][1],warnings=warnings,
                 logic_arrangement=stats,pcm_verified=len(converted))
     (folder/'转换结果.json').write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding='utf8')
-    (folder/'迁徙说明.txt').write_text(f"QQ Daddy {VERSION} · {target.upper()} · 核对完成\n"+'\n'.join(warnings),encoding='utf8')
+    (folder/'迁徙说明.txt').write_text(receipt(result),encoding='utf8')
+    log(status_text(result))
+    for msg in reading_notes(result['logic_diagnostics']):log(msg)
+    log(f"已核对 {count['midi_notes']} 个音符、{count['midi_cc']} 个 CC、{count['midi_bends']} 个弯音和 {count['audio_events']} 个音频区域。详见迁徙说明.txt。")
     log('已回读 · '+str(dest))
     return result
 

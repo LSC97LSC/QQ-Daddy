@@ -37,7 +37,7 @@ class Case(unittest.TestCase):
                 validate_split(meta)
 
     def test_reject_stale_apps_and_unknown_components(self):
-        sample={k:{'name':'synthetic-1.5.32-macOS-'+k} for group in PAYLOADS.values() for k in group}
+        sample={k:{'name':'synthetic-1.5.37-macOS-'+k} for group in PAYLOADS.values() for k in group}
         validate_inputs(sample)
         with self.assertRaises(ValueError):
             validate_inputs(dict(sample,unknown={}))

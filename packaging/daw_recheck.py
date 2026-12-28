@@ -125,8 +125,8 @@ def main():
             stage['exit_code']=proc.returncode
             if proc.returncode or 'error' in j:raise ValueError(str(j.get('error','CLI stopped')))
             version=j['version']
-            if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+',version) or tuple(map(int,version.split('.')))<(1,5,32):
-                raise ValueError('Use QQ Daddy CLI 1.5.32 or newer')
+            if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+',version) or tuple(map(int,version.split('.')))<(1,5,37):
+                raise ValueError('Use QQ Daddy CLI 1.5.37 or newer')
             result['version']=version
             r=j['result']
             dest=Path(r['project']).resolve(strict=True)
@@ -137,6 +137,10 @@ def main():
                          partial=bool(r.get('partial')),warnings=len(r.get('warnings',[])))
             if not r.get('readback_verified') or actual!=[notes,cc,bends,audio]:
                 raise ValueError('Counts or readback differ')
+            if target=='logicx' or s.suffix.lower()=='.logicx':
+                stage['logic_events_verified']=bool(r.get('logic_midi',{}).get('readback_verified'))
+                if not stage['logic_events_verified'] or stage['partial']:
+                    raise ValueError('Logic event readback missing or partial')
             if target=='song' and (not r['song_audio'].get('pcm_verified') or len(list((dest.parent/'Media').glob('*.wav')))!=2):
                 raise ValueError('Media check failed')
             stage['ok']=True
@@ -152,8 +156,8 @@ def main():
         if not step:continue
         convert(step,'rpp',audio=n)
         if target=='cpr':
-            logic=convert(step,'logicx',cc=0,bends=0)
-            if logic:convert(logic,'npr',cc=0,bends=0)
+            logic=convert(step,'logicx')
+            if logic:convert(logic,'npr')
     if template:
         step=convert(source,'song',cc=0,bends=0)
         if step:

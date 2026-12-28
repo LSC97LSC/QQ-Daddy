@@ -1,4 +1,6 @@
-# QQ Daddy 1.5.32 User Guide
+# QQ Daddy 1.5.37 User Guide
+
+**Sustains and CC**　See Agent chapter 03. Use instrument.audition once for the complete phrase and its tail. Supply notes and CC or read a saved CPR / NPR instrument range. Check VST3 mappings and listen for the patch response.
 
 Edit track names, level, pan, notes, locators and audio clips in a saved Live Arrangement. Relink media and preview up to 30 seconds on one audio track. Export to ALS requires a fixed-tempo 4/4 template saved by Live with one unlooped clip per track and Warp off for audio. Include Samples. Preview applies clip gain and linear fades before devices, sends and mixing. Warp uses resampling. Session and Groove are excluded. File checks only. Reopen in Live to verify.
 
@@ -61,13 +63,13 @@ The host can receive its metronome, copy, paste and save shortcuts while you adj
 | --- | --- |
 | **Audio to MIDI** | Transcribe a WAV into MIDI, review it against the project beat grid or open a saved QQ score. QQ Daddy includes its own offline inference path. A computer without the original Prism software can analyze new recordings. |
 | **Project transfer** | Transfer saved ACE Studio, Cubase and Nuendo projects. This page is called **迁徙工程** in the Chinese interface. |
-| **Stem separation** | Split a drum recording, a full song or vocals into separate WAV files. |
+| **Stem separation** | Split a drum recording, a full song or vocals into separate WAV or MP3 files. |
 
 Each page returns to Home. The controls at the top right switch languages and themes.
 
 ## Separate a recording
 
-Choose a category and model, drop or browse for a WAV, then click **Start**. Use **Cancel** to stop a job in progress. **Auto** tries available acceleration and can fall back to CPU. Select **CPU** or **GPU** to explicitly request a device. If a forced GPU cannot run the model, select CPU.
+Choose a category and model, drop or browse for a WAV or MP3. The output defaults to Same as input. You can also select WAV or MP3. Then click **Start**. Use **Cancel** to stop a job in progress. **Auto** tries available acceleration and can fall back to CPU. Select **CPU** or **GPU** to explicitly request a device. If a forced GPU cannot run the model, select CPU.
 
 | Task | Model or workflow | Outputs |
 | --- | --- | --- |
@@ -78,13 +80,13 @@ Choose a category and model, drop or browse for a WAV, then click **Start**. Use
 | Film | BandIt+ | Dialogue, music and effects |
 | Other | Reverb, echo, noise, crowd, breaths, vocal timbres or stereo similarity | Choose a model and hover to see its outputs |
 
-All stems are 32-bit floating-point WAVs at the input sample rate, channel count and frame count. `2 Drums.wav` produces a sibling folder named `2 Drums` by default. Later runs use `2 Drums (2)`, `2 Drums (3)` and so on. Align both renders to the same starting position to audition their differences.
+All models offer 32-bit float WAV for editing or MP3 for sharing. MP3 is re-encoded and may use a different bit rate. Output is checked for matching sample rate, channel count and decoded frame count. `2 Drums.wav` produces a sibling folder named `2 Drums` by default. Later runs use `2 Drums (2)`, `2 Drums (3)` and so on. Align both renders to the same starting position to audition their differences.
 
 ## Arrange folder tracks and drum stems
 
 Use the background `track_tree` operation to read folders, track order, track IDs and recognized channel mute states. `create_project` accepts nested tracks such as `{"type":"folder","name":"Suno stems","children":[]}`. `arrange_tracks` moves existing tracks, orders the children, renames folders, and mutes audio channels. It saves a new project of the same native type. Use the IDs and SHA-256 from the current file to distinguish duplicate track names.
 
-An agent can call `drums.split` to separate a recording, then `drums.attach` to position those WAVs in a project. Identify the original drum track and the stem folder. QQ Daddy mutes that track and creates a sibling folder of the same name. The five or six new tracks follow the starts, source offsets and lengths of the original events. Keep the original and separated audio accessible to the project.
+Choose WAV for track attachment. An agent can call `drums.split` to separate a recording, then `drums.attach` to position those WAVs in a project. Identify the original drum track and the stem folder. QQ Daddy mutes that track and creates a sibling folder of the same name. The five or six new tracks follow the starts, source offsets and lengths of the original events. Keep the original and separated audio accessible to the project.
 
 ## Transfer a project yourself or ask an agent
 
@@ -101,7 +103,7 @@ CPR and NPR open directly in their DAW. In Cubase or Nuendo, choose **File → I
 
 ### Cross-DAW transfers and control
 
-RPP transfers to and from CPR, NPR, MIDI and DAWproject can carry supported channel data, 7-bit CC and pitch bends. Simple volume and pan automation transfers between RPP and DAWproject only. Eligible Logic projects can send arrangement, tempo, meters and local audio to CPR or NPR. The reverse path can preserve supported stepped tempos and meters but omits CC and bends. Review skipped items, reopen and audition in the target host.
+RPP transfers to and from CPR, NPR, MIDI and DAWproject can carry supported channel data, 7-bit CC and pitch bends. Simple volume and pan automation transfers between RPP and DAWproject only. Eligible Logic projects can send arrangement, tempo, meters and local audio to CPR or NPR. Read-only d109 support includes higher track indices and AU field inspection. Check unknown positions, channel mismatches and missing media before converting. Plugin sounds are not transferred automatically. CPR and NPR exports to Logic support eligible stepped tempos and meters. File round trips preserve supported notes, 7-bit CC, 14-bit pitch bends and channels, including control-only tracks. Mixed-event regions are read-only. For supported Logic arrangements exported to CPR or NPR, the report compares events inside regions with those read back from the target. Rows with no detected regions remain as placeholders for review. The bundled checker can compare a prior report from the same saved project. Use logic.verify_transfer to compare an existing CPR or NPR with the saved Logic arrangement. Check MIDI by row, audio timing, tempo and meter. See guide 19 in the Agent ZIP. Review skipped items, reopen and audition in the target host.
 
 Live control of Studio One and Fender Studio Pro is experimental. Follow chapter 17 in the Agent ZIP. Use a dedicated Mackie Control device receiving from QQ Daddy SO To DAW and sending to QQ Daddy SO From DAW. Check the project, active bank of eight, names and automation write state first. Only simulated feedback has been tested. File conversion needs no ports.
 

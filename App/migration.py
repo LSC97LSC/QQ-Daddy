@@ -76,16 +76,20 @@ def verify(dest,tracks,work,bpm,rich=False):
         import logic_project as lp
         cnt=lp.Session(lp.main_data(dest)).report()['counts']
         need(cnt.get('note',0)==expected['midi_notes'] and cnt.get('audio_region',0)==expected['audio_events'],'Logic region count mismatch')
+        need(cnt.get('cc',0)==expected['midi_cc'] and cnt.get('pitch_bend',0)==expected['midi_bends'],
+             'Logic CC or pitch bend count mismatch')
         return
     r=Session(dest,work)
     r.with_cc=kind in ('cpr','npr','mid','dawproject','rpp')
     r.rich=rich
+    r.logic_controls=kind in ('cpr','npr') and bool(expected['midi_bends'])
     r.read()
     got=counts(r.rows.values())
     need(all(expected[k]==got[k] for k in ('midi_notes','audio_events')),f'输出回读不一致 · {expected} / {got}')
     def score(rows):
         return sorted((n['pitch'],round(n['start'],7),n['duration']) for t in rows for n in t.get('notes',[]))
     tick=60/bpm/(48 if kind in ('mmp','mmpz') else 480)
+    if r.logic_controls:need(expected['midi_bends']==got['midi_bends'],'Pitch bend count mismatch')
     if rich:
         from rpp_transfer import verify as verify_extra
         verify_extra(tracks,r.rows.values(),tick+.0001)
@@ -140,7 +144,7 @@ def transfer(p,parent,target,log,*,bake_fades=False):
         s=Session(p,Path(a))
         if fmt(p)=='logicx' and target in ('cpr','npr'):
             import logic_arrangement
-            arr=logic_arrangement.probe(p)
+            arr=logic_arrangement.probe(p,original)
             if arr:return logic_arrangement.convert(p,parent,target,log,original,arr)
         s.target=target
         s.read()
@@ -162,6 +166,8 @@ def transfer(p,parent,target,log,*,bake_fades=False):
             if target=='dawproject':
                 from rpp_transfer import gain_audio
                 gain_audio(tracks,Path(a),s.warn)
+        elif s.logic_controls:
+            s.warn(f"已读取 {found['midi_cc']} 个 CC 和 {found['midi_bends']} 个弯音点，保留事件与通道。请在目标宿主核对音源、路由和播放效果。")
         elif s.with_cc:
             s.warn(f"已读取 {found['midi_cc']} 个 MIDI CC 点，按 7 位值和事件通道写入。未重建自动化曲线、音源、效果器、路由和特殊轨道。请在目标宿主核实 CC 数量。")
         elif not hasattr(s,'ptx'):s.warn('试用迁徙 · 请在目标 DAW 核对。仅重建可识别的音符和音频片段，未还原音源、效果器、CC、自动化、混音、路由和特殊轨道。')
@@ -221,7 +227,8 @@ def transfer(p,parent,target,log,*,bake_fades=False):
             if fmt(p)!='dawproject':
                 dp=Path(a)/'transfer.dawproject'
                 emit.exchange(dp,tracks,s.bpm)
-            data=logic_import.generate(dict(op='logic.import',source=str(dp),source_sha256=sha(dp),destination=str(dest)),native_clock=getattr(s,'logic_clock',None))
+            data=logic_import.generate(dict(op='logic.import',source=str(dp),source_sha256=sha(dp),destination=str(dest)),native_clock=getattr(s,'logic_clock',None),
+                                       native_tracks=tracks if s.logic_controls else None)
             for w in data.get('warnings',[]):s.warn(w)
         elif target=='xml':
             from app import convert
@@ -255,6 +262,9 @@ def transfer(p,parent,target,log,*,bake_fades=False):
         if hasattr(s,'live_report'):
             result['live']=s.live_report
             if any(s.live_report[k] for k in ('skipped','pitch_omitted','disabled')):result.update(partial=True,status='partial')
+        if s.logic_controls:
+            result['logic_midi']=dict(readback_verified=True,controls_only_tracks=sum(
+                1 for t in tracks if t['type']=='midi' and not t['notes'] and (t.get('cc') or t.get('bends'))))
         if hasattr(s,'from_logic'):result.update(tempo_points=len(s.from_logic[0]),meter_points=len(s.from_logic[1]))
         if hasattr(s,'logic_clock'):result.update(tempo_points=len(s.logic_clock[0].rows),meter_points=len(s.logic_clock[1]))
         if s.rich:

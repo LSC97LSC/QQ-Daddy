@@ -362,6 +362,9 @@ def execute(q):
     if op=='fl.create':
         from fl_project import create
         return create(q,VERSION)
+    if op=='logic.verify_transfer':
+        from logic_target import verify
+        return dict(version=VERSION,result=verify(q,index,records))
     if op in ('logic.create','logic.import','logic.notes') or (
             op in ('query','summary','apply') and isinstance(q.get('source'),str)
             and Path(q['source']).suffix.lower()=='.logicx'):
@@ -400,15 +403,15 @@ def execute(q):
                     models=[dict(id=k, category=v.category, name=v.label, stems=v.stems,
                     help_zh=NOTES[k][0], help_en=NOTES[k][1], model_bytes=ASSETS.get('duality' if k=='vocal_trio' else k,{}).get('bytes'))
                     for k,v in MODELS.items() if op == 'stems.models' or v.category == DRUM],
-                    devices=['auto','cpu','gpu'])
+                    devices=['auto','cpu','gpu'],input_formats=['wav','mp3'],output_formats=['auto','wav','mp3'],default_output_format='auto')
     if op in ('drums.split','stems.split'):
         from native_create import keys, path_value
-        from stem_catalog import separate
-        keys(q, 'op source model device layout output_parent')
+        from stem_io import separate
+        keys(q, 'op source model device layout output_parent output_format')
         model = q.get('model', 'mdx5')
         if op == 'drums.split' and model not in ('mdx5', 'mdx6'):
             raise ValueError('Use stems.split for song and vocal models')
-        return dict(version=VERSION, result=separate(path_value(q.get('source'), ('.wav','.wave')),
+        return dict(version=VERSION, result=separate(path_value(q.get('source'), ('.wav','.wave','.mp3')), output_format=q.get('output_format','auto'),
                     model=model, layout=q.get('layout','native'), device=q.get('device','auto'),
                     output_parent=q.get('output_parent')))
     if op == 'drums.attach':

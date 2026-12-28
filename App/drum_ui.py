@@ -11,7 +11,8 @@ from inference_device import device_label
 from stem_help import ModelTip, NOTES, STEM_LABELS
 from msst_assets import ASSETS, prepare
 from stem_location import optional_folder
-from stem_catalog import CATEGORIES, DRUM_FIVE, MODELS, REPLACEMENTS, separate
+from stem_catalog import CATEGORIES, DRUM_FIVE, MODELS, REPLACEMENTS
+from stem_io import separate
 
 
 class DrumPage(ScrollPage):
@@ -29,7 +30,7 @@ class DrumPage(ScrollPage):
         self.running = False
         self.folder = None
         self.cancel_event = None
-        self.phase, self.detail, self.percent = '等待选择 WAV', '', 0
+        self.phase, self.detail, self.percent = '等待选择 WAV / MP3', '', 0
         self.results = Queue()
         self.source = tk.StringVar(self)
         self.status = tk.StringVar(self)
@@ -50,13 +51,17 @@ class DrumPage(ScrollPage):
         place_selector(0, '分轨类型', self.category_box)
         place_selector(1, '分轨模型', self.model_box)
         place_selector(2, '运算设备', self.device_box)
+        self.format_index = 0
+        self.format_box = ttk.Combobox(selector, name='stem_output_format', state='readonly')
+        place_selector(3, '输出格式', self.format_box)
+        self.format_box.bind('<<ComboboxSelected>>', self.select_format)
         self.category_box.bind('<<ComboboxSelected>>', self.select_category)
         self.model_box.bind('<<ComboboxSelected>>', self.select_model)
         self.device_box.bind('<<ChoiceChanged>>', self.select_device)
         self.merge_box = ttk.Checkbutton(body, style='Lit.TCheckbutton', text='合并 Ride 和 Crash 为一条镲片轨', variable=self.merge,
                                          command=self.select_merge)
         self.merge_box.grid(row=1, column=0, sticky='w', pady=(0, 4))
-        self.dropzone = ttk.Button(body, name='choose_wav', text='拖入 WAV 或选择…',
+        self.dropzone = ttk.Button(body, name='choose_wav', text='拖入 WAV / MP3 或选择…',
                                    style='Module.TButton', command=self.choose)
         self.dropzone.grid(row=2, column=0, sticky='ew', pady=(3, 6))
         names = ttk.Label(body, textvariable=self.stem_names, style='Muted.TLabel', justify='left')
@@ -145,9 +150,13 @@ class DrumPage(ScrollPage):
         self.remember('merge_drum_cymbals', self.merge.get())
         self.refresh()
 
+    def select_format(self, event):
+        self.format_index = self.format_box.current()
+        self.refresh()
+
     def choose(self):
-        path = filedialog.askopenfilename(parent=self, title=self.tr('选择 WAV'),
-                                          filetypes=[('WAV', '*.wav *.wave *.WAV *.WAVE')])
+        path = filedialog.askopenfilename(parent=self, title=self.tr('选择 WAV / MP3'),
+                                          filetypes=[('WAV / MP3', '*.wav *.wave *.mp3 *.WAV *.WAVE *.MP3')])
         if path:
             self.accept([path])
 
@@ -155,16 +164,16 @@ class DrumPage(ScrollPage):
         if self.running:
             return False
         if len(paths) != 1:
-            self.phase, self.detail = '请一次选择一个 WAV 文件', ''
+            self.phase, self.detail = '请一次选择一个 WAV 或 MP3 文件', ''
             self.refresh()
             return False
         path = Path(paths[0]).expanduser().absolute()
-        if not path.is_file() or path.suffix.lower() not in ('.wav', '.wave'):
-            self.phase, self.detail = '请选择可读取的 WAV 文件', ''
+        if not path.is_file() or path.suffix.lower() not in ('.wav', '.wave', '.mp3'):
+            self.phase, self.detail = '请选择可读取的 WAV 或 MP3 文件', ''
             self.refresh()
             return False
         self.source.set(str(path))
-        self.phase, self.detail, self.percent = '已选择 WAV，点击开始拆分', '', 0
+        self.phase, self.detail, self.percent = '已选择音频，点击开始拆分', '', 0
         self.folder = None
         self.destination.set('')
         self.refresh()
@@ -173,6 +182,8 @@ class DrumPage(ScrollPage):
     def start(self):
         if self.running or not self.source.get():
             return
+        from stem_io import FORMATS
+        output_format = FORMATS[self.format_index]
         path, model, device = self.source.get(), self.model, self.device
         layout = 'five' if model == 'mdx6' and self.merge.get() else 'native'
         self.running = True
@@ -182,7 +193,7 @@ class DrumPage(ScrollPage):
         self.refresh()
         def work():
             try:
-                result = separate(path, model=model, layout=layout, device=device, cancel=event,
+                result = separate(path, output_format=output_format, model=model, layout=layout, device=device, cancel=event,
                                   progress=lambda fraction: self.results.put(('progress', fraction)))
                 self.results.put(('done', result))
             except CancelledError:
@@ -198,7 +209,7 @@ class DrumPage(ScrollPage):
             self.phase = '正在取消…'
         else:
             self.source.set('')
-            self.phase, self.detail, self.percent = '等待选择 WAV', '', 0
+            self.phase, self.detail, self.percent = '等待选择 WAV / MP3', '', 0
         self.refresh()
 
     def poll(self):
@@ -212,7 +223,7 @@ class DrumPage(ScrollPage):
                 self.cancel_event = None
                 if kind == 'done':
                     self.phase, self.percent = '分轨已保存', 100
-                    self.detail = device_label(value['provider'])
+                    self.detail = device_label(value['provider']) + ' · ' + value['output_format'].upper()
                     self.folder = Path(value['output_dir'])
                     self.destination.set(str(self.folder))
                 elif kind == 'downloaded':
@@ -231,6 +242,7 @@ class DrumPage(ScrollPage):
         spec = MODELS[self.model]
         self.model_keys = tuple(key for key, item in MODELS.items() if item.category == spec.category)
         for box, values, index in (
+            (self.format_box, ('跟随输入','WAV','MP3'), self.format_index),
             (self.category_box, CATEGORIES, CATEGORIES.index(spec.category)),
             (self.model_box, [MODELS[k].label for k in self.model_keys], self.model_keys.index(self.model)),
             (self.device_box, tuple(self.devices.values()), tuple(self.devices).index(self.device)),
@@ -242,7 +254,11 @@ class DrumPage(ScrollPage):
         else:
             self.merge_box.grid_remove()
         stems = DRUM_FIVE if self.model == 'mdx6' and self.merge.get() else spec.stems
-        self.stem_names.set(' · '.join(self.tr(STEM_LABELS.get(s,s)) for s in stems))
+        fmt = ('', 'WAV', 'MP3')[self.format_index]
+        if not fmt and self.source.get():
+            fmt = 'MP3' if Path(self.source.get()).suffix.lower()=='.mp3' else 'WAV'
+        self.stem_names.set(' · '.join(self.tr(STEM_LABELS.get(s,s)) for s in stems)
+                            + ('  ·  '+fmt if fmt else ''))
         self.dropzone.state(['disabled' if self.running else '!disabled'])
         self.merge_box.state(['disabled' if self.running else '!disabled'])
         asset = ASSETS.get(self.asset_key())

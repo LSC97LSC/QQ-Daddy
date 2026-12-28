@@ -2,9 +2,11 @@
 
 这份指南帮助 AI Agent 在后台创建、读取、修改并核对音乐工程。**默认用离线 CLI。** 新建 CPR、写 MIDI 或 CC、处理已保存的 Cubase / Nuendo 工程，直接用本机 QQ Daddy CLI 的 `--project-api`。不用打开宿主、接通 MCP、设置 loopMIDI 或挂监听插件。创作和混音取舍由音乐人决定。
 
-**音乐人只需把本版的 `请把这个喂给agent.zip` 拖给你，再说明目标。** 解压后先读本文件。ZIP 内有可核对的示例和调用说明，通用 CLI 在本机安装目录或配套的独立 CLI 目录中。只做 Logic 任务时也可以直接使用本包内的 Python 工具。若你只能读附件、没有本地工具权限，可以准备请求，明确告知哪些步骤还没执行。收到资料本身不代表用户要求你修改工程、回放或录音。
+**先核对本机 CLI 的版本和完整版／Lite 版别。音乐人给了匹配的新版指引包时先读它，否则优先取安装目录的同版指南与 ZIP。也可请音乐人把本版的 `请把这个喂给agent.zip` 拖给你，再说明目标。** 解压后先读本文件。ZIP 内有可核对的示例和调用说明，通用 CLI 在本机安装目录或配套的独立 CLI 目录中。只做 Logic 任务时也可以直接使用本包内的 Python 工具。若你只能读附件、没有本地工具权限，可以准备请求，明确告知哪些步骤还没执行。收到资料本身不代表用户要求你修改工程、回放或录音。
 
 ### 先选最短路径
+
+**编曲转录音工程、删轨、重排或跨工程移轨，先读[第 04 篇「录音工程整理」](04-已有工程离线操作.md)，再写 CPR。** `arrange_tracks` 要保留已有轨道，省略 ID 不能删轨。先查首个 MIDI Part 携带的共享声明和引用。无法确认时停在只读盘点，保留原件。禁用、隐藏的备份 MIDI 和和弦轨也要逐轨比对原件、写出副本、Cubase 打开后另存的文件。未做宿主验证要明说，发现丢失就停止交付。
 
 **遇到 `Configure the MIDI Remote adapter first`，先问自己是否真的需要操作正在运行的宿主。** 如果用户交来已保存的 CPR 或 NPR，直接用下表的文件命令，不要先要屏幕权限。只想试听保存的设置，可以使用本地离线渲染工具。完整 Stereo Out 要单独验证宿主导出。
 
@@ -19,6 +21,7 @@
 | 已保存的 REAPER 工程要导出立体声 WAV | [第 16 篇 A](16-REAPER%20渲染与%20Cubase%20Pattern.md)。CLI `reaper.render` 或 MCP `reaper_render`。先 check，核对新路径、来源、时间范围和工程哈希，再 render。需要已安装的 REAPER。 | 核对 verification、实际帧数和首尾听感。独立进程只看保存版。 |
 | Cubase 鼓轨、MIDI 轨或乐器轨有 Pattern | [第 16 篇 B](16-REAPER%20渲染与%20Cubase%20Pattern.md)。先看 summary.counts.pattern 和 query 的 kind=pattern，再查 midi_parts。 | 只能读片段位置，不能把 Pattern 算成已展开音符。迁徙检查 patterns_skipped。如需完整演奏，用工程副本转 MIDI 后重查。 |
 | Cubase / Nuendo 编排段落和点标记 | [第 04 篇](04-已有工程离线操作.md)。先查 track_tree、arranger_section、arranger_chain 与 marker。增删或改名点标记用离线 CLI 的 edit_markers。 | 用新文件回读段落、标记与非目标轨。空播放链也能有段落。宿主验证另记。 |
+| Logic 工程读取、Logic 转 Cubase / Nuendo 或 AU 清单 | 先读 [第 19 篇 · Logic 读取与复测](19-Logic原生工程读取与复测.md)。已有 CPR 或 NPR，用 logic.verify_transfer 逐轨核对。旧 CLI 读第 1.2 节，用 logic_recheck.py --target。d109 只读，插件不自动移植。 | 先核对源文件统计，转换后再查目标回读。 |
 | 跨软件迁徙 RPP、Logic、SONG，或实时控制 Studio One / Fender Studio Pro | 先读 [第 17 篇 · 工程迁徙与实时控制](17-工程迁徙与实时控制.md)。迁徙用离线 transfer，查看 partial 和缺项。可用 daw_recheck.py 独立复测。实时先读 host_status，确认控制器、工程及通道组 | 核对音符、CC、弯音和 WAV。Mackie Control 只做过模拟回执测试，超时禁止自动重发。 |
 | Studio One / Fender Studio Pro 改原生 .song，或将 MIDI、CPR、NPR 等文件转成 .song | 读 [第 15 篇 · 原生 SONG](15-Studio%20One%20原生工程.md)。已有工程按目标查 track、tempo、audio、clip 或 note 的 writable。静音用 muted，音频起点与时长用拍，淡化用秒。新建需独立 .song 模板。仅迁徙音符时可用随包 QQ Daddy SONG.pyz。 | 只写副本并逐音回读。文件通过后在宿主另存重开，单独记录结果。 |
 | 在已有乐器轨或 MIDI 轨写音符、复制或移动片段 | 读 [第 14 篇 · 已有轨道写 MIDI 与工程自检](14-Cubase%20MIDI%20片段与诊断.md)。`python cpr_parts.py --source "工程.cpr"` 只读盘点。初次使用可用 `python cpr_parts.py --demo "片段练习"` | 练习得到 2 段、4 个音符、4 个 CC。处理作品时只另存，再回读目标及无关轨道 |
@@ -209,11 +212,13 @@ ACEP → DAWproject 的淡化有两种交付方式。先询问或依据任务判
 
 ## 编辑 Logic Pro 工程
 
+读取现有 Logic 工程、查 AU 或与 Cubase / Nuendo 双向转换，先读[第 19 篇](19-Logic原生工程读取与复测.md)。1.5.37 的便携工具与桌面版本共用 d109 读取器。只核对源计数时用第 19 篇的 --previous。已有转出的目标工程时，请按该篇第 1.2 节核对两份文件及逐轨内容。遇到 CC 为 0 或占位轨，先读 logic_diagnostics。转入 CPR / NPR 后核对 logic_transfer.counts 与 partial_reasons。识别出 d109 后请勿尝试写回源文件。独立 CC 轨没有音符也要保留。写入 Logic 及返回 CPR / NPR 后，按第 19 篇第 3.1 节分轨核对通道、时刻、数值及 logic_midi。
+
 用户给了已保存的 `.logicx` 时，直接读取整个工程包。在 Mac 上 Finder 把它显示为一个文件，在 Windows 上通常显示为文件夹。要传入以 .logicx 结尾的绝对路径，包内应有 `Alternatives/000/ProjectData`。不要只复制 ProjectData。只改工程副本，原件保持不动。操作前让正在写盘的工程保存完成，核对正确版本与可用空间。目标父目录应存在，目标 .logicx 此前不能存在。外置音频仍需能访问原路径。
 
 ### 选择一个本机入口
 
-- Windows 的 QQ Daddy 1.5.6 完整版与 Lite 版 CLI 均提供这些工具。使用已有的 `--daw-mcp` 或 `--project-api`。只做 Logic 离线任务，无需 MIDI 端口或监听插件。
+- Windows 和 macOS 使用同版 QQ Daddy 完整版或 Lite 的桌面 CLI。使用已有的 `--daw-mcp` 或 `--project-api`。只做 Logic 离线任务，无需 MIDI 端口或监听插件。
 - Mac 上若没有对应 CLI，可从这个 ZIP 解压 `QQ Daddy Logic.pyz`，使用本机 Python 3.10 或更新版本。无需 pip。先运行 `python3 "QQ Daddy Logic.pyz" --version`。MCP 客户端添加本地 stdio 服务时，command 设为本机 python3 的绝对路径，args 设为 `["/实际目录/QQ Daddy Logic.pyz","--daw-mcp"]`。用 `tools/list` 确认 7 个工具。这个便携入口只处理已保存的 Logic 工程和 DAWproject 导入。
 - 无 MCP 客户端时，每次运行 `python3 "QQ Daddy Logic.pyz" --project-api "请求.json"`。Windows 可改用 `& $qq --project-api "请求.json"`。下面给出的请求带 op，供 CLI 使用。调用 MCP 时把 op 换成表中工具名，arguments 只传其余字段。
 
@@ -545,7 +550,7 @@ def change_automation_point(project, track, lane_id, point_id, normalized_value,
 ### 工程结构、音频事件与能力边界
 
 - **只需改名。** 先读 `track_tree`，用 `rename_tracks` 的 `changes` 传目标 ID、原名 `expect` 和新名 `name`，无需重排全树。
-- **已有工程的轨道整理。** `track_tree` 返回层级和轨道 ID，`arrange_tracks` 接受工程指纹、新目标路径和完整的目标轨道树，可重排已有轨道、设文件夹、增加受支持的 WAV 音频轨。按实际返回的 ID 保留原轨、编组与次序，先读树再构造请求。此入口支持新增文件夹和音频轨；新增带 MIDI/乐器的独立工程用 `create_project`。
+- **已有工程的轨道整理。** 编曲转录音工程或批量移动乐器轨先读[第 04 篇「录音工程整理」](04-已有工程离线操作.md)。禁止用省略轨道 ID 的方式删轨。`track_tree` 返回层级和轨道 ID，`arrange_tracks` 接受工程指纹、新目标路径和完整的目标轨道树，可重排已有轨道、设文件夹、增加受支持的 WAV 音频轨。按实际返回的 ID 保留原轨、编组与次序，先读树再构造请求。此入口支持新增文件夹和音频轨；新增带 MIDI/乐器的独立工程用 `create_project`。
 - **标记、和弦和编排。** 阅读 `summary.counts` 后按实际存在的 `kind` 查询。例如标记用 `marker`，和弦与音阶用 `chord`、`scale`。先从记录读取名称、ID、位置、长度和可写字段。有些和声记录只解出位置和载荷摘要；不能从摘要推断完整和弦名称。查询已有编排事件和重排轨道是两个操作。
 - **区分普通 MIDI、音频和 ARA。** 音频块的素材起点与其摆在工程时间线上的起点是两项数据。普通 MIDI Part 用 `query(kind="note")`，已保存到 QQ Daddy ARA 的修订需定位到对应音频事件和谱面，再按后文读取。不能用旧的 MIDI 导出去代替该事件当前的编辑结果。
 - **效果链和出声。** 已保存乐器可离线试听，支持的串联效果可隔离渲染。核实当前宿主的真实混音、总线和未保存状态，才需要宿主产生信号并在对应监听点取音。后文列有 QQ Daddy、QQ Host 与 QQ ChainScope 的接口和取点位置。
@@ -563,7 +568,7 @@ def change_automation_point(project, track, lane_id, point_id, normalized_value,
 2. 用 instrument_presets 传 cid、query，可加 exact、vendor、plugin、category、library、directory 或 origin。按 offset 和 limit 翻页。工厂库用 factory，用户库用 user，公开程序列表用 program。比较 file_name、internal_name 和来源，名称相同不能任选。保留返回的完整 preset_id。扫描目录里可能只有部分标签。有的音色文件名和内部名称不同。
 3. 调 instrument_load 传 preset_id 和全新的绝对 destination 路径，以 .vstpreset 结尾。支持标准状态、可验证的公开程序和兼容的 FM8 .nfm8。其他厂商私有库须另有适配。向已保存工程中同款音源的实例载入还要传 target、target_track_id、target_sha256，输出指向新的同格式工程。只接受验证通过的结果。身份不明、回退默认音色、重开不一致都要停止，声音变化本身不能确认预置。
 4. 取返回的 source、source_sha256、cid、track_id 作为一组。单个预置的 track_id 为 preset。调用 saved_instrument_parameters，传 source、track_id、name、exact，必要时翻页。每次换音色都重新查。展示 display 和 unit，依据 writable、steps 和 normalized_range 判断能否写入。写入 set_saved_instrument_parameters 时带上这组字段、全新的 destination 和 changes。每项从最新读取行复制 id、name、unit 和 before（原 value），value 填用户要求的归一化目标。参数显示值和 0 到 1 的值不可直接互换。核对 verified 和 readback 后，以 destination 及 destination_sha256 重新读取。
-5. 用同一段 MIDI 对两份状态分别调 instrument_audition，参数包含上述四个字段、notes、seconds。起点和时长用秒。收到的 handle 只在当前 MCP 连接有效。把两个 handle 分别传给 compare_renders 的 before 和 after，检查静音、削波与差值。listen_render 可取回音频。无论成功失败都在 finally 中对每个仍持有的 handle 调 release_render，最后用 render_status 检查内存。单独 CLI 进程需要保留声音时写入新的 WAV。独立试听不会包含实时总线、发送和母带链。
+5. 长音和 CC 请先读《03-Cubase 离线音源与效果器.md》的「长音、弦乐和 CC 试听」。优先用离线 CLI 的 instrument.audition，一次给完整乐句和尾音选 seconds，禁止按 3 秒反复触发。已有 CPR/NPR 乐器轨用 from_track=true 和 track_start。自定音符用 notes 和可选 cc 数组。检查 continuous_instance、frames 和 cc_by_controller，另做同段音频对比。若用 MCP，对两份状态分别调 instrument_audition。起点和时长用秒。收到的 handle 只在当前 MCP 连接有效。把两个 handle 分别传给 compare_renders 的 before 和 after，检查静音、削波与差值。listen_render 可取回音频。无论成功失败都在 finally 中对每个仍持有的 handle 调 release_render，最后用 render_status 检查内存。单独 CLI 进程需要保留声音时写入新的 WAV。独立试听不会包含实时总线、发送和母带链。
 
 ### 可直接运行的试听与调参示例
 
@@ -915,10 +920,16 @@ with subprocess.Popen([str(exe), "--daw-mcp"], stdin=subprocess.PIPE,
 
 ## 拆分分轨
 
+完整版 22 个模型都通过同一入口读 WAV 或 MP3。默认 output_format 为 auto，MP3 输入出 MP3，WAV 输入出 WAV。需要保留浮点分轨或用 drums.attach 回填时显式指定 wav。选 mp3 会有损重新编码。原始素材保留。建议先用下面的例子核对返回的 input_format、output_format、frames、sample_rate 和每条路径。
+
+~~~json
+{"op":"stems.split","source":"D:/Music/Test.mp3","model":"pure_inst","output_format":"auto"}
+~~~
+
 先用 `{"op":"stems.models"}` 看 `id`、`help_zh`、`stems`、`model_bytes` 和设备选项。选择用途时，`mdx5` 拆鼓五轨；`mdx6` 配 `layout:"native"` 分开 Ride 与 Crash；`sw6` 为全曲六轨；`kara_roformer` 用于卡拉 OK 留和声；`pure_inst` 用于提取纯伴奏。硬件可选 `auto`、`cpu` 或 `gpu`。可选权重缺失时先核对所需容量，按实际需要调 `stems.download`。
 
 ```json
-{"op":"stems.split","source":"D:/Music/Drums.wav","model":"mdx6","layout":"native","device":"cpu","output_parent":"D:/Music/Stems"}
+{"op":"stems.split","source":"D:/Music/Drums.wav","model":"mdx6","layout":"native","device":"cpu","output_format":"wav","output_parent":"D:/Music/Stems"}
 ```
 
 交付时引用 `result.output_dir` 和 `result.stems` 返回的实际路径。报告本轮检查的是保存文件、ARA 会话还是实时声音，以及真正回读到的结果。

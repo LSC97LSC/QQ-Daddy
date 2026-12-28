@@ -60,7 +60,8 @@ def require_version(version):
 
 def call(command, **request):
     proc = subprocess.run([*command, '--project-api', '-'], input=json.dumps(request).encode(),
-                          capture_output=True, timeout=120)
+                          capture_output=True, timeout=(180 + request["seconds"] + request.get("track_start",0)
+                          if request.get("op")=="instrument.audition" else 120))
     if proc.returncode or (len(proc.stdout) < 4096 and b'Unknown operation' in proc.stdout):
         # Old CLIs may reject a new operation without identifying themselves.
         # On that specific error only, query version via a project-free, read-only request.

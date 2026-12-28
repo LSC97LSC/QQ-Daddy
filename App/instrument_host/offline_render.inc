@@ -29,6 +29,7 @@ static void renderStage(const char* stage) {
     }
 }
 struct NotePoint { uint32_t at, pitch, velocity, id, channel; };
+struct MidiCCPoint { uint32_t at, number, value, channel; ParamID id; };
 struct Change { ParamID id; double value; std::string name; };
 
 void renderOffline(FILE* pipe, const fs::path& modulePath, const std::string& cid) {
@@ -38,11 +39,15 @@ void renderOffline(FILE* pipe, const fs::path& modulePath, const std::string& ci
     // sample per frame. QDX1 requests a real mono-to-stereo processor.
     const bool monoIn=magic==0x314D4451 || magic==0x31584451;
     const int32 mainIn=monoIn?1:2, mainOut=magic==0x314D4451?1:2;
-    check(inspect || monoIn || magic==0x31524451, "Unknown render protocol");
+    // QDS2 is a continuous, paced instrument. Timestamped CCs follow the notes.
+    // Send PCM in blocks and keep one processor alive across the entire phrase.
+    const bool stream=magic==0x32534451;
+    check(stream || inspect || monoIn || magic==0x31524451, "Unknown render protocol");
     auto rate=take<uint32_t>(), frames=take<uint32_t>(), isSynth=take<uint32_t>();
     auto stateBytes=take<uint32_t>(), eventCount=take<uint32_t>(), changeCount=take<uint32_t>();
     auto tempo=take<double>(), start=take<double>();
-    check(rate>=8000 && rate<=192000 && frames>0 && frames<=rate*65 &&
+    check(rate>=8000 && rate<=192000 && frames>0 &&
+          (stream ? (isSynth==1 && frames<=0x7fffffffu) : frames<=rate*65) &&
           stateBytes<=256*1024*1024 && eventCount<=200000 && changeCount<=128 &&
           std::isfinite(tempo) && tempo>0 && tempo<=1000 && std::isfinite(start) && start>=0 &&
           isSynth<=1 && !(monoIn && isSynth), "Invalid render limits");
@@ -55,6 +60,18 @@ void renderOffline(FILE* pipe, const fs::path& modulePath, const std::string& ci
               n.channel<16 && n.id<200000,"Invalid MIDI event");
         notes.push_back(n);
     }
+    std::vector<MidiCCPoint> controls;
+    if(stream) {
+        auto total=take<uint32_t>();
+        check(total<=250000,"Too many MIDI CC points");
+        controls.reserve(total);
+        for(uint32_t i=0;i<total;i++) {
+            MidiCCPoint cc{take<uint32_t>(),take<uint32_t>(),take<uint32_t>(),take<uint32_t>(),0};
+            check(cc.at<frames && cc.number<120 && cc.value<128 && cc.channel<16 &&
+                  (!i || cc.at>=controls.back().at),"Invalid MIDI CC point");
+            controls.push_back(cc);
+        }
+    }
     std::vector<Change> changes;
     for (uint32_t i=0;i<changeCount;i++) {
         auto id=take<uint32_t>(); auto value=take<double>(); auto size=take<uint32_t>();
@@ -63,7 +80,7 @@ void renderOffline(FILE* pipe, const fs::path& modulePath, const std::string& ci
         check(std::fread(name.data(),1,size,stdin)==size,"Invalid parameter label");
         changes.push_back({id,value,name});
     }
-    std::vector<float> audio(2*frames,0.f);
+    std::vector<float> audio(stream?1024u:2*frames,0.f);
     if (!isSynth && !inspect) {
         const auto samples=static_cast<size_t>(frames)*mainIn;
         check(std::fread(audio.data(),sizeof(float),samples,stdin)==samples,"Incomplete audio");
@@ -226,7 +243,30 @@ void renderOffline(FILE* pipe, const fs::path& modulePath, const std::string& ci
         context.tempo=tempo;
         block.processContext=&context;
         EventList events(4096),outEvents(1024);
-        ParameterChanges parameters(int32(changes.size()+1)),outParams(256);
+        // Query this controller only, after loading its preset. The MIDI CC
+        // number is not a VST3 ParamID. Never guess a mapping or skip a curve.
+        std::map<uint32_t,ParamID> assignments;
+        if(!controls.empty()) {
+            renderStage("map MIDI CC");
+            FUnknownPtr<IMidiMapping> mapping(ctrl.get());
+            check(bool(mapping),"No VST3 IMidiMapping for MIDI CC. No CC preview produced.");
+            for(auto& cc:controls) {
+                const uint32_t key=cc.channel*128+cc.number;
+                auto found=assignments.find(key);
+                if(found==assignments.end()) {
+                    ParamID pid=kNoParamId;
+                    if(mapping->getMidiControllerAssignment(0,int16(cc.channel),CtrlNumber(cc.number),pid)!=kResultOk || pid==kNoParamId)
+                        throw std::runtime_error("Unmapped CC"+std::to_string(cc.number)+" on channel "+std::to_string(cc.channel+1));
+                    for(const auto& ch:changes)
+                        check(ch.id!=pid,"A CC assignment overlaps a static preview edit");
+                    for(const auto& prev:assignments)
+                        check(prev.second!=pid,"Two MIDI CC lanes share a VST3 assignment");
+                    found=assignments.emplace(key,pid).first;
+                }
+                cc.id=found->second;
+            }
+        }
+        ParameterChanges parameters(int32(changes.size()+assignments.size()+1)),outParams(256);
         block.inputEvents=&events; block.outputEvents=&outEvents;
         block.inputParameterChanges=&parameters; block.outputParameterChanges=&outParams;
         renderStage("activate");
@@ -284,6 +324,11 @@ void renderOffline(FILE* pipe, const fs::path& modulePath, const std::string& ci
             renderStage("audio");
             delay=proc->getLatencySamples();
             check(delay<=rate*5,"VST3 latency exceeds five seconds");
+            if(stream) {
+                const uint32_t n=uint32_t(controls.size());
+                check(std::fwrite("QDS2",1,4,pipe)==4 && std::fwrite(&delay,4,1,pipe)==1 &&
+                      std::fwrite(&n,4,1,pipe)==1 && std::fflush(pipe)==0,"Output pipe unavailable");
+            }
             // Keep the main thread available for sampler loading and controller messages.
 #ifdef QQD_DISPLAY
             // This worker has no audio thread or device. Drive one offline batch per
@@ -293,13 +338,20 @@ void renderOffline(FILE* pipe, const fs::path& modulePath, const std::string& ci
             auto processing=std::async(std::launch::async,[&] {
 #endif
                 auto origin=std::chrono::steady_clock::now();
-                size_t next=0;
+                size_t next=0, nextControl=0;
                 for(uint32_t pos=0;pos<frames+delay;pos+=size) {
                     int32 count=std::min<uint32_t>(size,frames+delay-pos);
                     block.numSamples=count;
                     context.projectTimeSamples=std::llround(start*rate)+pos;
                     context.projectTimeMusic=(start+double(pos)/rate)*tempo/60;
                     events.clear(); outEvents.clear(); outParams.clearQueue();
+                    while(nextControl<controls.size() && controls[nextControl].at<pos+count) {
+                        const auto& cc=controls[nextControl++];
+                        int32 index=0;
+                        auto queue=parameters.addParameterData(cc.id,index);
+                        check(queue && queue->addPoint(int32(cc.at-pos),cc.value/127.0,index)==kResultOk,
+                              "MIDI CC parameter queue failed");
+                    }
                     while(next<notes.size() && notes[next].at<pos+count) {
                         const auto n=notes[next++];
                         Event e{}; e.busIndex=0; e.sampleOffset=int32(n.at-pos);
@@ -348,14 +400,20 @@ void renderOffline(FILE* pipe, const fs::path& modulePath, const std::string& ci
                     if(isSynth) std::this_thread::sleep_until(origin+std::chrono::microseconds(1000000LL*(pos+count)/rate));
 #endif
                     parameters.clearQueue();
-                    for(int j=0;j<count;j++) if(pos+j>=delay) {
+                    const int validStart=pos>=delay?0:int(std::min<uint32_t>(count,delay-pos));
+                    for(int j=validStart;j<count;j++) {
                         for(int ch=0;ch<mainOut;ch++) {
                             float v=block.outputs[0].channelBuffers32[ch][j];
                             check(std::isfinite(v),"Non-finite VST3 audio");
-                            audio[2*(pos+j-delay)+ch]=v;
+                            audio[2*(stream?uint32_t(j-validStart):(pos+j-delay))+ch]=v;
                         }
                     }
+                    if(stream && count>validStart) {
+                        const size_t items=2u*size_t(count-validStart);
+                        check(std::fwrite(audio.data(),sizeof(float),items,pipe)==items,"Audio stream write failed");
+                    }
                 }
+                check(nextControl==controls.size() && next==notes.size(),"Incomplete MIDI delivery");
 #ifdef QQD_DISPLAY
             }
             editor.capture(2,frames+delay);
@@ -394,6 +452,11 @@ void renderOffline(FILE* pipe, const fs::path& modulePath, const std::string& ci
 #endif
         if (failure) std::rethrow_exception(failure);
         renderStage("output");
+        if(stream) {
+            check(std::fflush(pipe)==0,"Audio stream flush failed");
+            renderStage("unload");
+            return;
+        }
         check(std::fwrite("QDR1",1,4,pipe)==4 && std::fwrite(&delay,4,1,pipe)==1 &&
               std::fwrite(audio.data(),sizeof(float),audio.size(),pipe)==audio.size() &&
               std::fflush(pipe)==0,"Output pipe unavailable");

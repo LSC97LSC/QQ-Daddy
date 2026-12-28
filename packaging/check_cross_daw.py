@@ -149,8 +149,10 @@ def run(args):
     rich_native.write(native,tracks,120,lambda msg:None,[(0,120),(1920,130.1234)],[(0,4,4),(1920,3,4)])
     r=convert(native,'logicx')
     assert r['tempo_points']==2 and r['meter_points']==2
+    assert (r['midi_cc'],r['midi_bends'])==(1,2) and r['logic_midi']['readback_verified']
     a=convert(Path(r['project']),'npr')
     assert a['audio_events']==2 and a['tempo_points']==2 and a['meter_points']==2
+    assert (a['midi_cc'],a['midi_bends'])==(1,2) and a['logic_midi']['readback_verified']
     sim=simulate()
     assert {'studio_transport','studio_channel'} <= {t['name'] for t in mcp_hosts.catalog()}
     results=dict(version=product_edition.current.version,edition=product_edition.current.name,

@@ -75,7 +75,7 @@ TOOLS={t['name']:t for t in [
          [*SOURCE,'slot','cid','start','seconds'],True),
     tool('listen_render','Return up to 4 seconds from a RAM handle as PCM16 WAV, offset in seconds. '
          'release=true also discards the entire clip after encoding. No sound device.',
-         dict(handle=HANDLE,offset=number(0,30),seconds=number(.05,4),release=dict(type='boolean')),['handle'],True),
+         dict(handle=HANDLE,offset=number(0,22369),seconds=number(.05,4),release=dict(type='boolean')),['handle'],True),
     tool('compare_renders','Compare aligned RAM previews of the same source, track, start and length. '
          'Returns before, after, level deltas and difference signal metrics.',
          dict(before=HANDLE,after=HANDLE),['before','after']),
@@ -105,14 +105,22 @@ def validate(arg,schema):
              schema['minimum']<=arg<=schema['maximum'],'Number outside permitted range')
 
 
-def metrics(buf):
+def metrics(buf,reference=None):
+    """Bound scratch space even when A/B covers a long continuous phrase."""
     import numpy as np
-    peak=float(np.max(np.abs(buf)))
-    rms=float(np.sqrt(np.mean(np.square(buf,dtype=np.float64))))
+    peak=energy=0.
+    overs=0
+    for start in range(0,len(buf),65536):
+        a=buf[start:start+65536]
+        if reference is not None:a=np.subtract(a,reference[start:start+len(a)],dtype=np.float64)
+        magnitude=np.abs(a)
+        peak=max(peak,float(np.max(magnitude)))
+        energy+=float(np.square(a,dtype=np.float64).sum())
+        overs+=int(np.count_nonzero(magnitude>1))
+    rms=math.sqrt(energy/buf.size)
     def db(x):
         return round(20*math.log10(x),4) if x else None
-    return dict(sample_peak_dbfs=db(peak),rms_dbfs=db(rms),silent=peak==0,near_silent=peak<1e-5,
-                overs=int(np.count_nonzero(np.abs(buf)>1)))
+    return dict(sample_peak_dbfs=db(peak),rms_dbfs=db(rms),silent=peak==0,near_silent=peak<1e-5,overs=overs)
 
 
 def discard(key):
@@ -159,7 +167,7 @@ def stored(name,a):
             before,after=metrics(x['pcm']),metrics(y['pcm'])
             def delta(k):
                 if before[k] is not None and after[k] is not None:return round(after[k]-before[k],4)
-            return dict(before=before,after=after,difference=metrics(y['pcm'].astype('float64')-x['pcm']),
+            return dict(before=before,after=after,difference=metrics(y['pcm'],x['pcm']),
                         rms_delta_db=delta('rms_dbfs'),peak_delta_db=delta('sample_peak_dbfs')),[]
         key=a['handle']
         if name=='release_render':

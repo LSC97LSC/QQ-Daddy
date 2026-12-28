@@ -55,7 +55,7 @@ def package(work,reuse_resources=False):
         app=mac/'Setup'
         shutil.copyfile(main,app)
         app.chmod(0o755)
-        ver='1.5.32'
+        ver='1.5.37'
         info=dict(CFBundleIdentifier='com.qingaudio.qqdaddy.setup.'+mode,CFBundleName=title,
             CFBundleDisplayName=title,CFBundleExecutable='Setup',CFBundleIconFile='Setup',
             CFBundlePackageType='APPL',CFBundleShortVersionString=ver,CFBundleVersion=ver,QQInstallerRole=role,
@@ -185,11 +185,35 @@ def test(work,shells):
             demo=work/('bundle-'+tag)
             with zipfile.ZipFile(kit) as z:z.extractall(demo)
             cli=product/'MacOS/QQ Daddy CLI'
+            from body_update import check_stream
+            modules=product/'Resources/product'
+            check_stream(modules/'instrument_host/QQDaddyInstrument')
+            if tag=='full':
+                run(product/'Resources/Stem Engine/bin/python3','-I','-B',
+                    here.parent/'check_instrument_and_stems.py','--output',work,
+                    env=dict(env,QQ_DADDY_QA_APP=str(modules)),timeout=180)
+            print('QDS2_PROTOCOL_PASS',tag,platform.machine(),flush=True)
             result=json.loads(subprocess.check_output([sys.executable,'-B',demo/'cpr_restore_cc.py','--demo-merge',demo/'对照','--cli',cli],env=env,timeout=180))
             assert result['repeat_check']=='nothing_missing' and result['verified'] and result['total_cc']==5
             live=json.loads(subprocess.check_output([sys.executable,'-B',demo/'live_arrangement_check.py','--cli',cli,'--out',demo],env=env,timeout=420))
-            assert live['version']=='1.5.32' and live['source_unchanged'] and live['warped_rpp'] and live['template_als']
+            assert live['version']=='1.5.37' and live['source_unchanged'] and live['warped_rpp'] and live['template_als']
             print('LIVE_ARRANGEMENT_PASS',tag,platform.machine(),flush=True)
+            # The Xcode interpreter can be 3.9. Exercise the runtime installed for this edition.
+            logic_py=product/'Resources'/('Stem Engine' if tag=='full' else 'Runtime')/'bin/python3'
+            run(logic_py,'-I','-S','-B','-c',
+                'import sys,platform; print("Logic QA",sys.version.split()[0],platform.machine()); '
+                'assert sys.version_info >= (3,10) and platform.machine()==sys.argv[1]',
+                platform.machine(),env=env,timeout=30)
+            logic=json.loads(subprocess.check_output([logic_py,'-I','-S','-B',demo/'logic_recheck.py','--demo','--cli',cli],env=env,timeout=420))
+            assert logic['version']==live['version'] and logic['source_unchanged'] and logic['cpr_file_check'] and logic['npr_file_check']
+            assert logic['logic_diagnostics']['cc']['in_regions']==15622 and logic['logic_diagnostics']['cc']['muted']==252
+            assert logic['logic_diagnostics']['no_region_count']==268
+            assert logic['portable_logic_controls']['readback'] and logic['npr_cc11_roundtrip'] is True
+            print('LOGIC_D109_PASS',tag,platform.machine(),flush=True)
+            args=['--lite'] if tag=='lite' else []
+            run(logic_py,'-E','-s','-B',here.parent/'check_logic_audit.py','--output',work,
+                '--kit',demo/'QQ Daddy Logic.pyz','--cli',cli,*args,env=env,timeout=480)
+            print('LOGIC_TARGET_PASS',tag,platform.machine(),flush=True)
             print('SEALED_AGENT_PASS',tag,platform.machine(),flush=True)
     run(sys.executable,here/'functional-check.py',work/'先装本体/QQ Daddy.app/Contents/MacOS/QQ Daddy CLI',work,env=env,timeout=1200)
     # Simulate a damaged external input in an isolated installer copy.

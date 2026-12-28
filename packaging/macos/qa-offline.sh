@@ -33,6 +33,7 @@ done
 mkdir -p "$work/home"
 export HOME="$work/home" QQ_DADDY_SETTINGS_DIR="$work/settings"
 "$py" -B packaging/macos/qa_launch.py "$work"
+"$py" -B packaging/check_instrument_and_stems.py --output "$work"
 "$py" -B packaging/check_cpr_edits.py --output "$work"
 "$py" -B packaging/check_cpr_edits.py --output "$work" --lite
 "$py" -B packaging/check_midi_parts.py --output "$work"
@@ -52,6 +53,12 @@ export HOME="$work/home" QQ_DADDY_SETTINGS_DIR="$work/settings"
 "$py" -B packaging/check_cross_daw.py --output "$work"
 "$py" -B packaging/check_cross_daw.py --output "$work" --lite
 "$py" -B packaging/qa_mac_rescue.py "$work"
+"$py" -B packaging/check_logic_d109.py --output "$work"
+"$py" -B packaging/check_logic_d109.py --output "$work" --lite
+"$py" -B packaging/check_logic_controls.py --output "$work"
+"$py" -B packaging/check_logic_controls.py --output "$work" --lite
+"$py" -B packaging/check_logic_audit.py --output "$work"
+"$py" -B packaging/check_logic_audit.py --output "$work" --lite
 for edition in full lite; do
   "$py" -B packaging/live_arrangement_check.py --cli "$work/$edition.app/Contents/MacOS/QQ Daddy CLI" --out "$work"
 done

@@ -45,8 +45,31 @@ python check_instrument.py "已保存的工程.cpr" --track-id track-2 --pitch 7
 ```
 
 1. 从第一次的 `instances` 选择用户指定的实例，替换后面两条中的 `track-2`。检查轨名、插件、CID 和 `unavailable`。CID 区分类，相同插件可有多条轨。只对可信的已装模块执行后两步。脚本不会启动 DAW。
-2. 第二条单独加载已存状态，列前 10 个公开参数。完整分页见下文。第三条可独立运行，音高和通道按实际音区与分槽替换。试听预热 3 秒，输出 3 秒。省略 `--wav` 只返回指标。WAV 必须是新文件。先看 `ok`、`stage`、`metrics.silent`、`near_silent`、`overs` 和 `warnings`。若有导出，核听音符起音及尾音。`ok` 只代表本次请求通过。
+2. 第二条单独加载已存状态，列前 10 个公开参数。完整分页见下文。第三条可独立运行，音高和通道按实际音区与分槽替换。此例预热 3 秒，输出 3 秒。长音、乐句和表情曲线按下一节执行。省略 `--wav` 只返回指标。WAV 必须是新文件。先看 `ok`、`stage`、`metrics.silent`、`near_silent`、`overs` 和 `warnings`。若有导出，核听音符起音及尾音。`ok` 只代表本次请求通过。
 3. 写入前后各跑一次，使用同一 MIDI、音区、通道、预热与长度，分别写到不同文件。比较响应、波形和可听差异。随机采样、轮替和动态效果可能令两次不同，不能凭波形或音量证明音色身份。这里仅验证独立乐器，未经过轨道插入、发送或母线。
+
+### 长音、弦乐和 CC 试听
+
+**先按整句话选时长。** 3 秒只用于上面的短音示例。算出最早的起音、最后的松键和需要保留的尾音。一次发出完整请求，同一实例走到结尾。不要把长音按固定秒数拆开重触，也不要靠拼接多次启动的片段交付。
+
+1. 已有保存的 CPR/NPR 乐器轨，先运行 `python check_instrument.py "工程.cpr"` 取 track_id。再用下面第一条命令试听当前轨里的普通 MIDI 音符和 CC。时间从工程起点算，单位是秒。用真实的轨号、选区和新文件名替换示例。
+2. 只试单音和自画的控制曲线时用第二条。cc.json 是 UTF-8 数组，点格式见下方。跟随所选 MIDI 通道，也可逐点指定 1 到 16。CC 编号 0 到 119，值 0 到 127。按需要给足实际节点。相邻两点之间没有自动补画。避免同采样位置写两个相冲突的值。
+3. 需要多音或自定力度时直接使用 `--project-api` 的 `instrument.audition`。从 `instrument.list` 复制 source_sha256、track_id 和 cid，补上 source 与 seconds。再二选一，传 `from_track:true` 和 `track_start`，或传 `notes` 和可选的 `cc`、`bpm`。每条音符含 pitch、velocity、start、duration，可选 channel。时间相对于输出开头。两种输入不要混传。destination 要用新的本地 WAV，省略时 CLI 仅返回检查结果。
+
+```text
+python check_instrument.py "工程.cpr" --track-id track-2 --from-track --track-start 10 --seconds 40 --preroll 3 --wav "整句.wav"
+python check_instrument.py "工程.cpr" --track-id track-2 --pitch 60 --channel 1 --duration 8 --seconds 11 --cc-json "cc.json" --wav "长音.wav"
+```
+
+```json
+[{"time":0,"controller":1,"value":56},{"time":0,"controller":11,"value":95},{"time":3.5,"controller":1,"value":80},{"time":6,"controller":11,"value":70}]
+```
+
+**怎样判定结果**
+
+- 检查 `continuous_instance`、`frames`、`notes_sent`、`cc_by_controller`、告警和实际音频。时间范围内的事件按速度图换算。遇到跨左边界的长音会提前从起音重放，输出仍从指定位置开始。检查截取点以前的踏板、切奏法按键、通道覆盖、弯音和 DAW 自动化。插件自身的节拍同步只取选区起始速度。此处不带轨道插入、发送或总线。
+- 小节之间只想换一个听的位置时，直接读取 WAV 的不同段落。MCP 的 `listen_render` 每次最多返回 4 秒，移动同一 handle 的 offset 即可，听完 `release_render`。每个内存句柄上限 256 MiB，保留 180 秒。长句优先 CLI，按块写 WAV。48 kHz 双声道 16 位 WAV 单次支持 0.05 到 22369 秒，最多 10 万个音符、25 万个 CC 点。预热 0 到 10 秒，采样音源需要等加载和播放完成，客户端超时应留足余量。
+- 按音源手册确认演奏法、通道、音域和 CC 用途。Kontakt 内不同库可能响应不同。无公开 VST3 映射会报错。已送达也要做同范围有无控制的 A/B，先独听，检查起音、持续段和松键。保持音时过早静音，先检查原始 MIDI、力度、控制值、采样加载及同一状态在宿主的结果。参考伴奏有原弦乐时单独对齐，避免重叠误判。不要凭波形断定采样流故障。
 
 ### 从零做一条带音色的乐器轨
 

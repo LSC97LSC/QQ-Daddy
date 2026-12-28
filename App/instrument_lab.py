@@ -213,16 +213,8 @@ def audition(q,ram=False):
     need(sha==q['source_sha256'] and instance['cid']==q['cid'],'File or instrument changed')
     rate=mr.RATE
     frames=round(q['seconds']*rate)
-    events=[]
-    need(q['notes'],'Provide at least one note')
-    for i,n in enumerate(q['notes']):
-        on=round(n['start']*rate)
-        off=round((n['start']+n['duration'])*rate)
-        need(0<=on<off<=frames,'Note lies outside the preview')
-        channel=n.get('channel',1)-1
-        events.extend([(on,n['pitch'],n['velocity'],i,channel),(min(frames-1,off),n['pitch'],0,i,channel)])
-    events.sort(key=lambda e:(e[0],e[2]!=0,e[3]))
-    bpm=q.get('bpm',120)
+    from instrument_stream import sequence
+    points,cc,pre,bpm,warnings=sequence(path,q,frames,rate)
     spec=dict(slot=-1,name=instance.get('plugin') or instance.get('slot_name') or 'Synth',
               cid=instance['cid'],state=state,plugin_path=q.get('plugin_path'))
     edits=q.get('changes',[])
@@ -236,24 +228,57 @@ def audition(q,ram=False):
                 need(row and row['writable'] and not row['program_change'] and
                      row['name']==edit['name'] and row['unit']==edit['unit'] and abs(row['value']-edit['before'])<1e-6,
                      'Preview parameter changed. Re-enumerate.')
-    # Let streaming instruments finish initializing without changing the requested clip.
-    pre=round(q.get('preroll',1)*rate)
-    points=[(at+pre,*rest) for at,*rest in events]
-    pcm,delay=offline_audio.execute_stage(spec,None,points,rate,frames+pre,0,bpm,edits)
-    pcm=pcm[pre:]
-    need(np.isfinite(pcm).all() and offline_audio.fingerprint(path)==sha,'Invalid audio or source changed')
-    result=dict(scope='isolated_reloaded_instrument',live_host=False,source_sha256=sha,cid=instance['cid'],
-                rate=rate,channels=2,frames=frames,preroll=pre/rate,compensated_latency=delay,metrics=mr.metrics(pcm),preview_only_changes=edits)
-    result['warnings']=(['No signal. Verify the library, MIDI channel, range and sampler preroll.'] if result['metrics']['silent'] else [])
+    need(not ram or frames*8<=256*1024**2,
+         'RAM preview exceeds 256 MiB. Use CLI instrument.audition with destination for continuous streaming.')
+    pcm=np.empty((frames,2),dtype='<f4') if ram else None
+    from collections import Counter
+    import math
+    peak=power=0.
+    overs=written=0
+    skip=pre
+
+    def render(file):
+        def consume(block):
+            nonlocal skip,written,peak,power,overs
+            if skip:
+                n=min(len(block),skip)
+                skip-=n
+                block=block[n:]
+            if not len(block):return
+            need(np.isfinite(block).all(),'Nonfinite audio')
+            magnitude=np.abs(block)
+            peak=max(peak,float(magnitude.max()))
+            power+=float(np.square(block,dtype=np.float64).sum())
+            overs+=int(np.count_nonzero(magnitude>1))
+            if pcm is not None:pcm[written:written+len(block)]=block
+            if file is not None:file.writeframesraw((np.clip(block,-1,1)*32767).round().astype('<i2').tobytes())
+            written+=len(block)
+        _,latency=offline_audio.execute_stage(spec,None,points,rate,frames+pre,0,bpm,edits,controls=cc,consume=consume)
+        need(written==frames and offline_audio.fingerprint(path)==sha,'Incomplete audio or source changed')
+        return latency
+
     if q.get('destination'):
         out=Path(q['destination'])
         need(out.is_absolute() and out.suffix.lower()=='.wav' and not out.as_posix().startswith('//'),'Choose a new local WAV')
-        def write(path):
-            with wave.open(str(path),'wb') as f:
-                f.setparams((2,2,rate,0,'NONE',''))
-                f.writeframes((np.clip(pcm,-1,1)*32767).round().astype('<i2').tobytes())
+        def write(tmp):
+            nonlocal delay
+            with wave.open(str(tmp),'wb') as file:
+                file.setparams((2,2,rate,0,'NONE',''))
+                delay=render(file)
+        delay=0
         api.write_exclusive(out,write)
-        result['wav']=str(out)
+    else:delay=render(None)
+    def db(x):return round(20*math.log10(x),4) if x else None
+    metrics=dict(sample_peak_dbfs=db(peak),rms_dbfs=db(math.sqrt(power/(2*written))),
+                 silent=peak==0,near_silent=peak<1e-5,overs=overs)
+    if not peak:warnings.append('No signal. Verify the library, MIDI channel, range and sampler preroll.')
+    if cc:warnings.append('Mapped CC points sent to VST3. Compare audio to check whether the loaded patch uses each controller.')
+    result=dict(scope='isolated_reloaded_instrument',live_host=False,source_sha256=sha,cid=instance['cid'],
+                rate=rate,channels=2,frames=frames,seconds=frames/rate,preroll=pre/rate,compensated_latency=delay,
+                continuous_instance=True,midi_source='saved_track' if q.get('from_track') else 'request',
+                notes_sent=len(points)//2,cc_points=len(cc),cc_by_controller=dict(Counter(str(p[1]) for p in cc)),
+                metrics=metrics,preview_only_changes=edits,warnings=warnings)
+    if q.get('destination'):result['wav']=str(out)
     if ram:
-        result.update(mr.retain(pcm.copy(),('audition',rate,frames,pre,float(bpm),tuple(events))))
+        result.update(mr.retain(pcm,('audition',rate,frames,pre,float(bpm),tuple(points))))
     return result

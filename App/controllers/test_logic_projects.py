@@ -82,7 +82,7 @@ def exercise(cli,work,fixtures=None):
         assert plistlib.loads((dst/PD.with_name('MetaData.plist')).read_bytes())['BeatsPerMinute']==93.5
         rows=query(dst,track='Bass New',kind='note')['items']
         assert [r['values']['pitch'] for r in rows]==[46,48] and rows[-1]['values']==dict(
-            start_tick=1220,pitch=48,duration_ticks=245,velocity=72)
+            start_tick=1220,pitch=48,duration_ticks=245,velocity=72,channel=1)
         assert next(r for r in a['items'] if r['id']==region['id'])['values']['name']=='Verse'
         final=work/'Notes.logicx'
         inserted=dict(region_id=region['id'],start_tick=480,duration_ticks=300,pitch=59,velocity=65)

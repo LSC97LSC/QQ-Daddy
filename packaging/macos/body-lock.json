@@ -35,7 +35,7 @@
   "App/instrument_host/LoginBackground.vbs": "aacd380cef5146b57052368afa6a4d033c8b39ef4065a7e5233d38ad95fc86cd",
   "App/instrument_host/main.cpp": "e1dd791e1d6d3bbae10afa84ae246df7fda2f491a981961903c4c1e10d39671d",
   "App/instrument_host/mixdown_guard.cpp": "d790e1c907a6d91f9db9757da03fdd42c1e0c0656e3d9046a8888bb364b8da9d",
-  "App/instrument_host/offline_render.inc": "3d94825104f645441f2d85f61e229b8045d5e19c5d614cdc32ec63e3a55ae454",
+  "App/instrument_host/offline_render.inc": "09df21ee910037a7bf4fad39a12e9c78a0d31f019bb990adb012e28e6f9964d0",
   "App/instrument_host/QQ_Daddy_Remote.js": "26947b1925a0acda718ef3bdb4dcc9450252198a143ff2b8cf2cccffb5672e3e",
   "App/instrument_host/Steinberg-MIT.txt": "b99e03d84202686308ba0c6556fcdff70885897cab8a87c02e75e4964a29aa76",
   "App/Models/MSST/breath.yaml": "05e3b73161dfe8d921648a49788418edb394dde8270a4d4b78e1c24744c16da7",

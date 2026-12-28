@@ -169,7 +169,7 @@ def normalize(project,native=False):
     return aliases
 
 
-def generate(q,*,native_clock=None):
+def generate(q,*,native_clock=None,native_tracks=None):
     dest = location(q['destination'],new=True)
     with tempfile.TemporaryDirectory(dir=dest.parent,prefix='.qq-create-') as tmp:
         work = Path(tmp)
@@ -178,17 +178,24 @@ def generate(q,*,native_clock=None):
             project = unpack(location(q['source'],'.dawproject'),work,q['source_sha256'])
         else:
             project = new_midi(q,work)
+        if native_tracks is not None:
+            import logic_controls
+            lanes = logic_controls.prepare(project,native_tracks,native_clock)
         if native_clock:
             from logic_arrangement import transport
             transport(project,native_clock)
         aliases = normalize(project,native=bool(native_clock))
         out = work/dest.name
         report = convert(project,out)
+        if native_tracks is not None:
+            wanted = logic_controls.inject(out,project,lanes)
         if aliases:
             path = out/'Media/QQ Daddy/Names.json'
             path.parent.mkdir(parents=True,exist_ok=True)
             path.write_text(json.dumps(aliases,ensure_ascii=False,indent=2),encoding='utf8')
         session = Session(main_data(out))
+        if native_tracks is not None:
+            logic_controls.verify(session,wanted)
         info = session.report()
         expected = sorted((round(c.start*PPQ)+round((n.time-c.play_start)*PPQ),n.pitch,
                            max(1,round(n.velocity*127)),round(n.duration*PPQ))

@@ -55,7 +55,7 @@ def accept():
             role=mode
             cmd=compatibility_cmd(bundle/'Contents/MacOS/Setup')
             report=subprocess.check_output(cmd,text=True,timeout=45).strip()
-            if report!=f'QQ Daddy 1.5.32 {role} {hardware()} {TARGET}':
+            if report!=f'QQ Daddy 1.5.37 {role} {hardware()} {TARGET}':
                 raise RuntimeError('Wrong installer startup report: '+report)
             print('Started',report,flush=True)
         # Exercise the two actual downloads in isolation and remember separate drives.
