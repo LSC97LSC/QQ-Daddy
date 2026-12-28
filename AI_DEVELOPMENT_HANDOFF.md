@@ -27,3 +27,9 @@ The maintainer designated 1.5.44 as stable. The preceding stable baseline was 1.
 每次更新先核实两版功能及 QQ 管理器同版本的 DAW 支持表。按用户任务同步首页中英文介绍、真实截图、下载资料、Release 正文及版本记录。离线改副本、现场控制、独立试听和宿主完整渲染须分开描述。每个宿主都写明能改什么、哪些需模板或资源、做过哪些实测和哪些仍需用户复查。功能、界面、许可或平台变化时同步复查相关说明。用专门的示例工程制作截图，避免出现个人资料。
 
 For each update, compare both editions with the matching QQ Manager support matrix. Keep bilingual descriptions, screenshots, guides, release notes and history in step. Separate saved-file edits, live control, previews and full DAW renders. State the tasks, prerequisites, tests and limits for each host. Use anonymous examples for screenshots.
+
+## 历史版本下载 / Historical downloads
+
+本次迁入 GitHub 时，只上传 1.5.44 的 Windows 和 macOS 完整版本体。较早版本保留更新记录、原始文件名、大小、SHA-256 及配套使用资料。历史 Lite 安装包按实际可分发范围保留。分轨权重及含未核实权重的安装包只列清单。
+
+This migration includes Full installers for 1.5.44 on Windows and macOS. Earlier Full editions retain their history, filenames, sizes, SHA-256 hashes and guides. Eligible Lite installers remain available by version. Stem weights and bundles awaiting redistribution review are inventory entries only.

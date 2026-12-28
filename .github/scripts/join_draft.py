@@ -91,6 +91,8 @@ def main():
             continue
         check(re.fullmatch("[0-9a-f]{64}", digest) and 0 < int(size) < 1_000_000_000,
               "Invalid installer record")
+        check(ver == "1.5.44" or name.startswith("QQ-Daddy-Lite-"),
+              "Archived releases may only receive Lite installers")
         count += 1
         if name in dest:
             a = dest[name]
@@ -125,7 +127,8 @@ def main():
             connection.close()
             check(a["name"] == name and a["state"] == "uploaded" and a["size"] == int(size)
                   and a["digest"] == "sha256:" + digest, "Upload verification failed")
-    check(count in (3, 4), "Unexpected installer count")
+    expected = 4 if ver == "1.5.44" else 3 if ver in ("1.4.58", "1.4.60") else 2
+    check(count == expected, "Unexpected installer count")
     print("Checked all installers. Publication remains a separate step.")
 
 
