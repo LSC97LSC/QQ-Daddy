@@ -16,6 +16,10 @@
 
 “离线CLI操作，AI自己帮你挂插件、加音源、写MIDI、画自动化、自己听前后差异，自己调整。而你甚至连DAW都不用打开，它就可以直接把结果送到你面前。如果你不满意，你可以打开AI提供的的工程文件给你进去修改。不满意可以直接退回到你上一版的工程。”
 
+QQ Daddy是所有音乐人的爸爸。他让音乐人不再需要等待新版本的GAW。而可以直接使用自己手上最趁手的DAW来与自己的Agent进行协作。
+
+*QQ Daddy is every musician’s daddy. You don’t have to wait for the next generation of music software. You can work with your agent in the DAW you already know best.*
+
 **QQ Daddy 是什么？** QQ Daddy 是一套供音乐制作人和 AI 助手读写音乐工程、迁移工程和试听声部的工具。比如，制作人说“在副歌的钢琴轨上补两小节”，Agent 可以用它找到原来的乐器轨，在工程副本里写入 MIDI，再逐音回读核对。处理已保存的 Cubase、Nuendo 工程时，许多操作可以在后台完成，无需先打开宿主。
 
 **Agent 去哪里学用法？** 每次新对话接手时，先从本机安装目录读取 `~:\Program Files\QQ Daddy\请把这个喂给agent.zip`，按[怎样查找和使用 QQ Daddy](#怎样查找和使用-qq-daddy)核对版本、查阅本轮任务的用法。能读到配套资料包时，制作人只需提供这份指南，无需再传 ZIP。
@@ -284,10 +288,6 @@ Modification date and summary: 2026-12-28 — Public source snapshots, build not
 ```
 
 [构建说明 / Build](BUILD.md) · [更新记录 / Changelog](CHANGELOG.md) · [开发交接 / Handoff](AI_DEVELOPMENT_HANDOFF.md) · [第三方资料 / Third-party notices](THIRD-PARTY.md)
-
-QQ Daddy是所有音乐人的爸爸。他让音乐人不再需要等待新版本的GAW。而可以直接使用自己手上最趁手的DAW来与自己的Agent进行协作。
-
-*QQ Daddy is every musician’s daddy. You don’t have to wait for the next generation of music software. You can work with your agent in the DAW you already know best.*
 
 ## 2. 许可证 / License
 
