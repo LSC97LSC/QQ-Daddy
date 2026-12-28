@@ -2,8 +2,6 @@
 
 ## 1. 产品介绍 / About the product
 
-### 原作者的话 / In the author's words
-
 “QQ Daddy最核心的功能是，提供了一套可以让你的Agent离线CLI处理DAW工程的操作平台。”
 
 “SkyDive、MCP和Computer Use都弱爆了，离线CLI处理才是王道——原作者的话”
