@@ -81,10 +81,38 @@ Drop the entire ZIP into an agent chat and ask it to check what QQ Daddy can do.
 | 听完再调 | 可让助手用同一句 MIDI 和表情曲线连续试听音源，或比较插入效果前后。支持的插件还可看独立重放画面。现场历史需插件授权且留有数据。 | Audition a phrase with expression, compare inserts and inspect supported plug-in displays. Live history requires permission and retained data. |
 | 交最终混音 | 单轨试听可能漏掉修音、伸缩、发送、侧链和总线。需要完整声音时，要交给能重放这份工程的宿主导出。 | For tuning, time edits, sends, sidechains and the master bus, check a full export in the DAW. |
 
-![独立重放时查看均衡器频谱与处理曲线的例子](Manuals/editions/images/effect-display.png)
+### Agent 能听到什么，又能看到什么？ / Listening and plug-in displays
 
-*上图是效果器画面示例。独立试听反映保存的设置。要看正在混音的现场，需另行连接相应插件。*  
-*The example shows a plug-in display. Offline playback uses saved settings. Live readings require a connection to the active instance.*
+QQ Daddy让Agent在后台离线处理的同时，既能听到处理前后的声音。又能看到所挂插件上面Display的内容。例如Pro Q 4的频谱。例如SpecCraft的动态频谱。
+
+比如，你可以让 Agent 只听主唱咬字最重的那一句。先听原声，再听处理后的声音，对着频谱看哪一段被压低了。改完参数，再用同一句对比一次。
+
+下面四张图来自 QQ Daddy 1.5.44 在 Windows 上的实测。每个插件都用了同一段 4 秒的测试音，画面和试听音频取自同一次后台重放。点图可以看大图。
+
+| FabFilter Pro-Q 4 · 频谱 / Spectrum | TBTECH SpecCraft · 动态频谱 / Dynamic spectrum |
+| --- | --- |
+| ![Pro-Q 4 处理中的频谱](Manuals/editions/images/1.5.44/offline-pro-q-4.png) | ![SpecCraft 处理中的频谱与动态曲线](Manuals/editions/images/1.5.44/offline-speccraft.png) |
+| **Cenozoix Compressor · 压缩曲线 / Gain reduction** | **QQ Super Compression · 电平历史 / Level history** |
+| ![Cenozoix 压缩曲线](Manuals/editions/images/1.5.44/offline-cenozoix.png) | ![QQ Super Compression 电平历史](Manuals/editions/images/1.5.44/offline-super.png) |
+
+**已经在 DAW 里放过一遍，能直接看刚才的数据吗？**
+
+同时，它对QQ系列的其他产品，例如QQ Chainscope、QQ Super Compression、QQ Host、DB5035等等这些插件的兼容性非常好。QQ Chainscope可以为QQ Daddy提供更多频谱、波形、响度等数据支持，减少AI自己分析的流程，节省token
+
+以插件护士 **QQ ChainScope** 为例，授权后，Agent 可以读取插件还保留着的频谱、波形和响度。**QQ Super Compression** 单段版、**QQ Host** 和 **DB-5035** 也能按各自的授权和采集情况提供数据。具体能读到什么，取决于这个插件实例保存了什么。
+
+如果插件没记录，或记录已过期，Agent 可以用已保存的设置重新试听。重放画面只说明这次处理的效果，无法还原当时没保存的操作。上面四张图都是独立重放的结果。
+
+**总而言之，QQ Daddy可以让你的Agent更好地操作你的DAW。更节省TOKEN、提高效率。**
+
+<details>
+<summary>English · Compare audio, see the display and read retained data</summary>
+
+An agent can hear the same passage before and after processing, inspect a supported plug-in’s display and repeat the comparison after changing a parameter. In Windows tests with QQ Daddy 1.5.44, each screenshot came from the same isolated four-second preview as the returned audio for that plug-in.
+
+With permission, QQ ChainScope can share retained spectra, waveforms and loudness. Single-band QQ Super Compression, QQ Host and DB-5035 also expose instance-specific data. Reusing measurements can save analysis and tokens. The savings depend on the task. If there is no retained history, a fresh preview can demonstrate the saved settings. It cannot show unsaved changes from an earlier pass.
+
+</details>
 
 <a name="daw-support"></a>
 
@@ -234,13 +262,13 @@ Drop in a saved project, choose the target format and inspect the source before 
 
 ### 社区致谢 / Community acknowledgements
 
-| 老师 / Contributor | 帮助过我们的地方 | Contribution |
-|---|---|---|
-| Ayas 阿亚斯 | 多轮复测 Logic Pro 迁徙。在 Nuendo 14 打开转换后的工程副本，核对素材、音符、弯音和位置，还指出堆栈及输出连接需要进一步核实。 | Repeated Logic Pro transfers and checked media, notes, bends and timing in Nuendo 14, calling attention to unresolved stacks and output routing. |
-| 韶鸣绝句 | 在 Mac 上为 Fender Studio Pro 原生工程和控制桥适配提供测试资料。 | Provided Mac test material for native Fender Studio Pro projects and the control bridge. |
-| 小光♫（Crazymidi） | 提供 Mac 构建与测试环境，长期支持多个音乐软件项目。 | Provided a Mac runner and sustained support across our audio software projects. |
-| 仲景 | 协助复查 Cubase 12 的实际使用问题，帮助我们改进旧版兼容性。 | Reproduced Cubase 12 compatibility issues and helped us improve support for older hosts. |
-| これから流行ると思って（brucekomike） | 提供 Mac 测试环境，帮助我们在 Intel Mac 上构建和核对软件。 | Supplied a Mac runner and helped us build and check the software on Intel hardware. |
+| 头像 | 老师 / Contributor | 帮助过我们的地方 | Contribution |
+|:---:|---|---|---|
+| <img src="Manuals/editions/images/1.5.44/contributor-ayas.png" alt="Ayas 阿亚斯" width="56" height="56"> | Ayas 阿亚斯 | 多轮复测 Logic Pro 迁徙。在 Nuendo 14 打开转换后的工程副本，核对素材、音符、弯音和位置，还指出堆栈及输出连接需要进一步核实。 | Repeated Logic Pro transfers and checked media, notes, bends and timing in Nuendo 14, calling attention to unresolved stacks and output routing. |
+| <img src="Manuals/editions/images/1.5.44/contributor-shaoming.png" alt="韶鸣绝句" width="56" height="56"> | 韶鸣绝句 | 在 Mac 上为 Fender Studio Pro 原生工程和控制桥适配提供测试资料。 | Provided Mac test material for native Fender Studio Pro projects and the control bridge. |
+| <img src="https://avatars.githubusercontent.com/u/25725102?v=4&amp;s=96" alt="小光♫" width="56" height="56"> | 小光♫（[Crazymidi](https://github.com/crazymidi)） | 提供 Mac 构建与测试环境，长期支持多个音乐软件项目。 | Provided a Mac runner and sustained support across our audio software projects. |
+| <img src="Manuals/editions/images/1.5.44/contributor-zhongjing.png" alt="仲景" width="56" height="56"> | 仲景 | 协助复查 Cubase 12 的实际使用问题，帮助我们改进旧版兼容性。 | Reproduced Cubase 12 compatibility issues and helped us improve support for older hosts. |
+| <img src="https://avatars.githubusercontent.com/u/58264586?v=4&amp;s=96" alt="brucekomike" width="56" height="56"> | これから流行ると思って（[brucekomike](https://github.com/brucekomike)） | 提供 Mac 测试环境，帮助我们在 Intel Mac 上构建和核对软件。 | Supplied a Mac runner and helped us build and check the software on Intel hardware. |
 
 也感谢每一位用工程副本复测并反馈问题的音乐人。Thank you to everyone who tested a project copy and told us what happened.
 
@@ -254,6 +282,10 @@ Modification date and summary: 2026-12-28 — Public source snapshots, build not
 ```
 
 [构建说明 / Build](BUILD.md) · [更新记录 / Changelog](CHANGELOG.md) · [开发交接 / Handoff](AI_DEVELOPMENT_HANDOFF.md) · [第三方资料 / Third-party notices](THIRD-PARTY.md)
+
+QQ Daddy是所有音乐人的爸爸。他让音乐人不再需要等待新版本的GAW。而可以直接使用自己手上最趁手的DAW来与自己的Agent进行协作。
+
+*QQ Daddy is every musician’s daddy. You don’t have to wait for the next generation of music software. You can work with your agent in the DAW you already know best.*
 
 ## 2. 许可证 / License
 
