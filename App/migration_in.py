@@ -12,14 +12,19 @@ INPUTS={
     '.dawproject':'DAWproject', '.mid':'MIDI', '.midi':'MIDI', '.logicx':'Logic Pro',
     '.song':'Studio One / Fender Studio Pro', '.bwproject':'Bitwig Studio', '.als':'Ableton Live',
     '.flp':'FL Studio', '.rpp':'REAPER', '.mmp':'LMMS', '.mmpz':'LMMS', '.ardour':'Ardour',
-    '.wav':'WAV'}
-OUTPUTS=('npr','cpr','xml','acep','dawproject','logicx','flp','rpp','mid','mmp','mmpz')
+    '.wav':'WAV', '.aaf':'Pro Tools / AAF', '.ptx':'Pro Tools 12'}
+OUTPUTS=('npr','cpr','xml','acep','dawproject','logicx','flp','rpp','mid','mmp','mmpz','aaf','ptx')
+PTX_AUDIO_INPUTS={'.acep','.wav','.cpr','.npr','.xml','.dawproject','.rpp','.als','.flp','.ardour','.mmp','.mmpz','.aaf'}
 
 def fmt(p):
     return 'mid' if p.suffix.lower()=='.midi' else p.suffix[1:].lower()
 
 def outputs(suffix):
-    return tuple(f for f in OUTPUTS if f!=('mid' if suffix=='.midi' else suffix[1:])) if suffix in INPUTS else ()
+    allowed=OUTPUTS if suffix in PTX_AUDIO_INPUTS else tuple(x for x in OUTPUTS if x!='ptx')
+    if suffix in ('.ptx','.aaf'):return tuple(x for x in allowed if x not in ('mid','mmp','mmpz','aaf'))
+    if suffix not in ('.acep','.wav'):
+        return tuple(f for f in allowed if f not in ('aaf','mid' if suffix=='.midi' else suffix[1:])) if suffix in INPUTS else ()
+    return tuple(f for f in allowed if f!=('mid' if suffix=='.midi' else suffix[1:])) if suffix in INPUTS else ()
 
 def label(s):
     return re.sub(r'[\x00-\x1f\x7f]+',' ',str(s or 'Track')).strip()[:90] or 'Track'
@@ -100,6 +105,13 @@ class Session:
         ext=fmt(p)
         need(p.suffix.lower() in INPUTS,'未支持的源文件格式。')
         if ext in ('cpr','npr','xml'):self.steinberg()
+        elif ext=='ptx':
+            from ptx_audio import load
+            load(self)
+            if getattr(self,'inspect_only',False):return self
+        elif ext=='aaf':
+            from pt_aaf_read import read_aaf
+            read_aaf(self)
         elif ext=='acep':self.ace()
         elif ext=='mid':self.midi(p)
         elif ext=='logicx':self.logic()
@@ -151,8 +163,16 @@ class Session:
         project,_=load_project(self.path)
         sec=self.timing(((num(k['position']),num(k['bpm'])) for k in project['tempos']),480)
         if any(v.get('bend') for v in project['tempos']):self.warn('渐变速度按分段拍速近似。')
+        exchange=getattr(self,'target',None)=='dawproject'
+        if exchange:
+            from exchange_media import ace_track
+            solo=any(t.get('solo') and t.get('patterns') for t in project['tracks'])
+            cache={}
         for i,t in enumerate(project['tracks']):
             name=t.get('name')
+            if exchange and t['type']=='audio':
+                ace_track(self,project,t,i,solo,cache)
+                continue
             for clip in t.get('patterns',[]):
                 if not clip.get('enabled',True):continue
                 pos=num(clip['pos'])

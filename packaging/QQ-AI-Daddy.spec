@@ -24,6 +24,8 @@ datas.extend([(str(app/'logicx/data'),'logicx/data'),(str(app/'daw2logic/fixture
 datas.append((str(app/'instrument_host/QQ_Daddy_Remote.js'),'instrument_host'))
 datas.append((str(app/'instrument_host/LoginBackground.vbs'),'instrument_host'))
 datas.append((str(app/'instrument_host/Steinberg-MIT.txt'),'instrument_host'))
+datas.append((str(app/'aaf2/LICENSE.txt'),'aaf2'))
+datas.append((str(app/'ptxformatwriter/LICENSE.txt'),'ptxformatwriter'))
 datas+=copy_metadata('python-rtmidi')
 datas+=copy_metadata('tkinterdnd2')
 binaries=[(str(f),'onnxruntime/capi') for f in (audio_runtime/'onnxruntime/capi').glob('*.dll')]

@@ -33,16 +33,18 @@ def fingerprint(src):
     return h.hexdigest()
 
 
+IMPORT_LIMIT=512*1024**2
+
 def unpack(src,work,expected):
-    need(src.stat().st_size<=512*1024**2 and fingerprint(src)==expected,
-         'DAWproject too large or changed. Repeat project_summary.')
+    need(src.stat().st_size<=IMPORT_LIMIT,'外部 DAWproject 文件超过 512 MiB 导入上限。请拆分后导入。')
+    need(fingerprint(src)==expected,'DAWproject 文件已变更。请重新读取工程后再转换。')
     extraction = work/'input'
     extraction.mkdir()
     keys = set()
     with zipfile.ZipFile(src) as archive:
         files = archive.infolist()
-        need(len(files)<=10000 and sum(i.file_size for i in files)<=512*1024**2,
-             'Requires an archive up to 512 MiB uncompressed')
+        need(len(files)<=10000,'DAWproject 归档超过 10000 项。')
+        need(sum(i.file_size for i in files)<=IMPORT_LIMIT,'外部 DAWproject 解压后超过 512 MiB 导入上限。请拆分后导入。')
         for info in files:
             path = member(info.filename)
             key = path.as_posix().casefold()

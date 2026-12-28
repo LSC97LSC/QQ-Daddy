@@ -1,4 +1,8 @@
-# QQ Daddy 1.4.66 · Windows DAW MCP 联调包
+# QQ Daddy 1.5.4 · Windows DAW MCP 联调包
+
+### Pro Tools 12.5 · 离线 PTX 试读与音频 AAF
+
+ACEP 或 WAV 可生成内嵌 AAF。反向可直接读取 Pro Tools 12 的 PTX 音频剪辑，也可选导出的音频 AAF。先调 ptx_inspect，核对 ptx.skipped、采样率和时间位置。PTX 转 ACE 保留受支持的淡入淡出、推子、声像、剪辑增益和场景标记。音量变化写入新 WAV。其他格式将可识别的淡化、增益和静态声像写进媒体。AAX 插件跳过。使用 transfer_formats、transfer_inspect 和 transfer_project，详见 Agent 指南的 Pro Tools 章节。Pro Tools 无实时控制。用 transfer_project 传 format 为 ptx 从可用音频新建 PTX，保留 Project.ptx 和 Audio Files。工程模板为 2024.10.2，未验证 12.5 打开。已有 PTX 只读。文件已回读，待宿主实测。
 
 这个文件夹让能运行本地工具的 Agent 直接访问 DAW，或在 DAW 关闭时处理已保存的工程。两个版本使用相同的 MCP 功能。这里是独立接口包，保留原来的 QQ Daddy 安装。它不含主程序安装器、分轨权重、音色库或用户工程。
 
@@ -20,7 +24,7 @@
 
 ## 选择宿主
 
-- **Cubase、Nuendo**。本机 14 已配置 QQ Daddy MIDI Remote 和各自的两条 loopMIDI 总线。不要重新配置正在使用的宿主。其他机器先按指南在 QQ Daddy 实时 MIDI 连接页指定专用端口并载入 1.4.66 的脚本，也可以运行本目录 CLI 的 --setup-instrument-remote 后按主程序提示核对端口。需要双向回执。实时操作已有插件与加载新插件是两种能力。14 目前只能控制已加载实例，首次加载可通过新建测试工程的已保存音源模板和插入配置完成。
+- **Cubase、Nuendo**。本机 14 已配置 QQ Daddy MIDI Remote 和各自的两条 loopMIDI 总线。不要重新配置正在使用的宿主。其他机器先按指南在 QQ Daddy 实时 MIDI 连接页指定专用端口并载入 1.5.0 的脚本，也可以运行本目录 CLI 的 --setup-instrument-remote 后按主程序提示核对端口。需要双向回执。实时操作已有插件与加载新插件是两种能力。14 目前只能控制已加载实例，首次加载可通过新建测试工程的已保存音源模板和插入配置完成。
 - **Bitwig Studio**。如果已有兼容的 Bitwig MCP Bridge，直接试 host_status。否则将“宿主扩展/Bitwig Studio/bitwig-mcp.bwextension”复制到用户文档中 Bitwig Studio/Extensions。在控制器设置里添加 mxrd / MCP Bridge，启用后检查本机 8181。此包的扩展限制为 127.0.0.1，使用 Bitwig Extension API 18。请避免同时启用两个同名扩展。
 ### 第一次操作 Ableton Live
 

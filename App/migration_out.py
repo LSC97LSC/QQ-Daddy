@@ -32,7 +32,7 @@ def midi(dest,tracks,bpm):
                 prev=tick
             f.write(chunk(buf))
 
-def ace(dest,tracks,bpm):
+def ace(dest,tracks,bpm,ptx=None):
     from ace_file import save_project
     from ace_writer import new_track,new_id
     d=json.loads((Path(__file__).parent/'templates/ace-empty.json').read_text('utf8'))
@@ -44,6 +44,7 @@ def ace(dest,tracks,bpm):
         return dict(name=name,enabled=True,color='',uuid=new_id(),fadeIn=fade,fadeOut=dict(fade,crossfade=False),extraInfo={})
     for t in tracks:
         tr=new_track(t['type'],t['name'])
+        if ptx:tr.update(gain=t['gain'],pan=t['pan'],mute=t['mute'])
         d['tracks'].append(tr)
         if t['type']=='midi':
             ns=[dict(pos=round(n['start']*8*bpm),dur=max(1,round(n['duration']*8*bpm)),pitch=n['pitch'],
@@ -56,9 +57,18 @@ def ace(dest,tracks,bpm):
             for a in t['events']:
                 tr['patterns'].append(dict(clip(a['name']),path=Path(a['path']).as_posix(),pos=a['start']-a['offset'],
                       clipPos=a['offset'],clipDur=a['duration'],dur=sf.info(a['path']).duration,timeUnit='sec',gain=0.,isStreaming=False))
+                if ptx:
+                    c=tr['patterns'][-1]
+                    c['gain']=a['gain']
+                    c['fadeIn']['length']=a['fade_in']
+                    c['fadeOut']['length']=a['fade_out']
                 longest=max(longest,round((a['start']+a['duration'])*bpm*8))
     d['duration']=max(d['duration'],longest+1920)
+    if ptx:
+        from ptx_ace import add_markers,verify
+        add_markers(d,ptx,bpm)
     save_project(dest,d)
+    if ptx:verify(dest,tracks,ptx,bpm)
 
 def exchange(dest,tracks,bpm):
     import soundfile as sf
@@ -76,7 +86,10 @@ def exchange(dest,tracks,bpm):
         tid='track'+str(i)
         typ='notes' if t['type']=='midi' else 'audio'
         track=node(structure,'Track',id=tid,contentType=typ,name=t['name'])
-        node(track,'Channel',id='channel'+str(i),role='regular',audioChannels='2',destination='master')
+        channel=node(track,'Channel',id='channel'+str(i),role='regular',audioChannels='2',destination='master')
+        if 'exchange_volume' in t:
+            node(channel,'Pan',id='pan'+str(i),unit='normalized',value=str(t['exchange_pan']),min='0',max='1')
+            node(channel,'Volume',id='volume'+str(i),unit='linear',value=str(t['exchange_volume']),min='0',max=str(max(2,t['exchange_volume'])))
         clips=node(node(lanes,'Lanes',track=tid),'Clips',timeUnit='beats')
         if typ=='notes':
             end=max(n['start']+n['duration'] for n in t['notes'])
@@ -90,6 +103,8 @@ def exchange(dest,tracks,bpm):
                 name=media.setdefault(path,'Audio/source-%04d.wav'%(len(media)+1))
                 dur=beat(a['duration'])
                 c=node(clips,'Clip',name=a['name'],time=beat(a['start']),duration=dur,contentTimeUnit='beats',playStart='0')
+                if 'exchange_volume' in t:
+                    c.attrib.update(fadeTimeUnit='seconds',fadeInTime=str(a['fade_in']),fadeOutTime=str(a['fade_out']))
                 warp=node(c,'Warps',timeUnit='beats',contentTimeUnit='seconds')
                 audio=node(warp,'Audio',duration=str(info.duration),sampleRate=str(info.samplerate),channels=str(info.channels),algorithm='raw')
                 node(audio,'File',path=name,external='false')

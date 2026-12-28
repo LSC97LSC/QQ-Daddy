@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import tempfile
+import time
 import shutil
 from collections import Counter
 from migration_in import Session, INPUTS, OUTPUTS, outputs, fmt, need
@@ -26,8 +27,28 @@ def counts(rows):
 def inspect(source):
     p=Path(source).resolve(strict=True)
     with tempfile.TemporaryDirectory(prefix='qd-inspect-') as tmp:
-        s=Session(p,Path(tmp)).read()
-        return dict(source_sha256=digest(p),bpm=s.bpm,**counts(s.rows.values()),tracks=[t['name'] for t in s.rows.values()],
+        s=Session(p,Path(tmp))
+        s.inspect_only=True
+        aaf={}
+        if fmt(p)=='ptx':
+            from ptx_audio import inspect_request
+            meta=inspect_request(dict(source=str(p),limit=1))
+            x=meta['ptx']
+            return dict(source_sha256=meta['source_sha256'],ptx=x,outputs=meta['outputs'],
+                        bpm=x['fixed_bpm'] or 120.,tempo_known=bool(x['fixed_bpm']),midi_tracks=0,midi_notes=0,
+                        audio_tracks=len(x['tracks']),audio_events=x['readable'],
+                        tracks=[t['name'] for t in x['tracks']],warnings=meta['warnings'])
+        if fmt(p)=='acep':
+            from pt_aaf import source_session
+            try:
+                live=source_session(p,Path(tmp))
+                aaf['aaf_audio']=dict(**counts(live.rows.values()),warnings=live.warnings,tracks=[t["name"] for t in live.rows.values()])
+            except (OSError,ValueError,RuntimeError) as exc:aaf['aaf_error']=str(exc)
+        try:s.read()
+        except ValueError:
+            if 'aaf_audio' not in aaf:raise
+            s=live
+        return dict(**aaf,source_sha256=digest(p),bpm=s.bpm,**counts(s.rows.values()),tracks=[t['name'] for t in s.rows.values()],
                     warnings=s.warnings,outputs=outputs(p.suffix.lower()))
 
 
@@ -62,7 +83,25 @@ def verify(dest,tracks,work,bpm):
         need(max(abs(x-y) for x,y in zip(a,b))<=(max(.001,tick) if kind=='flp' else .001),'音频片段时间回读不一致。')
 
 
-def transfer(p,parent,target,log):
+def _publish_exchange(pending,dest,source,original,log):
+    """A reader without FILE_SHARE_DELETE can block Windows rename after validation."""
+    delays=(.1,.2,.4,.8,1.,1.,1.,1.)
+    for attempt in range(len(delays)+1):
+        if attempt:
+            need(digest(source)==original,'等待期间源文件已变更，请重新转换。')
+        try:
+            pending.rename(dest)
+            return
+        except OSError as exc:
+            if getattr(exc,'winerror',None) not in (5,32,33):raise
+            if attempt==len(delays):
+                raise RuntimeError(f'DAWproject 已核验，无法移入结果目录。请关闭占用文件的程序并检查写入权限后重试。'
+                                   f' [WinError {exc.winerror}] {dest.parent}') from exc
+            if not attempt:log('正在等待 Windows 释放临时工程，稍后自动重试…')
+            time.sleep(delays[attempt])
+
+
+def transfer(p,parent,target,log,*,bake_fades=False):
     import logic_import
     p=Path(p).resolve(strict=True)
     parent=Path(parent).resolve()
@@ -70,12 +109,35 @@ def transfer(p,parent,target,log):
     need(target in outputs(p.suffix.lower()),'请选择不同且受支持的目标格式。')
     original=digest(p)
     log('正在读取轨道、音符和音频片段…')
-    with tempfile.TemporaryDirectory(prefix='qd-read-') as a,tempfile.TemporaryDirectory(prefix='qd-check-') as b:
-        s=Session(p,Path(a)).read()
+    scratch=parent if fmt(p) in ('ptx','aaf') or target=='dawproject' else None
+    if scratch:scratch.mkdir(parents=True,exist_ok=True)
+    # Python 3.10 may recurse into a locked file on cleanup and mask the original
+    # sharing error with WinError 267. Do not let cleanup override the transfer result.
+    temp_options=dict(dir=scratch,ignore_cleanup_errors=target=='dawproject')
+    with tempfile.TemporaryDirectory(prefix='qd-read-',**temp_options) as a,tempfile.TemporaryDirectory(prefix='qd-check-',**temp_options) as b:
+        if target=='ptx':
+            import ptx_export
+            return ptx_export.export(ptx_export.source_session(p,Path(a)),parent,log,original)
+        if target=='aaf':
+            from pt_aaf import source_session,export
+            return export(source_session(p,Path(a)),parent,log,original)
+        s=Session(p,Path(a))
+        s.target=target
+        s.read()
         tracks=list(s.rows.values())
         found=counts(tracks)
-        s.warn('试用迁徙 · 请在目标 DAW 核对。仅重建可识别的音符和音频片段，未还原音源、效果器、CC、自动化、混音、路由和特殊轨道。')
-        s.warn('输出使用固定速度和 4/4 拍。请保留原始媒体与工程。')
+        fades=None
+        if fmt(p)=='acep' and target=='dawproject':
+            from exchange_media import prepare_fades
+            if bake_fades:log('正在将淡化写入独立音频片段…')
+            fades=prepare_fades(s,tracks,bake_fades)
+            if fades['events']:
+                s.warn('渐入渐出已按时长用平滑 S 曲线写入音频。片段可移动，原淡化手柄不可编辑。请勿重复添加淡化。' if bake_fades else
+                       '已写入片段淡化时长。若接收软件忽略淡化，请重新转换并勾选「将淡化写入音频」。')
+            s.warn('ACE → DAWproject · 片段增益与推子、主输出合并为轨道电平，片段间的差值写入 WAV。保留静态声像。未迁徙音源、效果器、自动化、CC 和路由。')
+        elif not hasattr(s,'ptx'):s.warn('试用迁徙 · 请在目标 DAW 核对。仅重建可识别的音符和音频片段，未还原音源、效果器、CC、自动化、混音、路由和特殊轨道。')
+        if hasattr(s,'ptx'):s.warn(f'输出速度 {s.bpm:g} BPM，按 4/4 拍定位。片段、音量控制点和场景标记详见 PTX-编辑信息.json。')
+        else:s.warn('输出使用固定速度和 4/4 拍。请保留原始媒体与工程。')
         if target in ('mid','mmp','mmpz'):
             if found['audio_events']:s.warn('此目标仅转写 MIDI 音符，音频未迁徙。')
             tracks=[t for t in tracks if t['type']=='midi']
@@ -108,6 +170,8 @@ def transfer(p,parent,target,log):
         if target in ('npr','cpr'):
             from native_create import create_from_request
             create_from_request(dict(op='create_project',destination=str(dest),tracks=tracks,bpm=s.bpm))
+        elif target=='acep' and hasattr(s,'ptx'):
+            emit.ace(dest,tracks,s.bpm,s.ptx)
         elif target=='flp':
             import fl_project
             if round(s.bpm,3)!=s.bpm:s.warn('FL 拍速保留三位小数，按秒保留事件位置。')
@@ -129,20 +193,43 @@ def transfer(p,parent,target,log):
             result=convert(temp,folder,log,compatible=True)
             dest=Path(result['xml'])
             for w in result.get('warnings',[]):s.warn(w)
+        elif target=='dawproject':
+            # Validate our own ZIP without applying the external archive extraction cap.
+            pending=Path(b)/'Project.dawproject'
+            emit.exchange(pending,tracks,s.bpm)
+            log('正在核对 DAWproject 内的编排和音频…')
+            from exchange_media import verify_exchange
+            large=verify_exchange(pending,tracks,s.bpm)
+            if large:
+                s.warn('大型 DAWproject 已逐项核对编排及音频。当前 QQ Daddy 作为外部文件重新导入时仍有 512 MiB 限制。')
+            else:
+                verify(pending,tracks,Path(b),s.bpm)
         else:
             {'mid':emit.midi,'acep':emit.ace,'mmp':emit.lmms,'mmpz':emit.lmms,
-             'rpp':emit.rpp,'dawproject':emit.exchange}[target](dest,tracks,s.bpm)
-        verify(dest,tracks,Path(b),s.bpm)
+             'rpp':emit.rpp}[target](dest,tracks,s.bpm)
+        if target!='dawproject':
+            verify(dest,tracks,Path(b),s.bpm)
         need(digest(p)==original,'源文件已变更，请重新转换。')
+        if target=='dawproject':_publish_exchange(pending,dest,p,original,log)
         result=dict(version=VERSION,source=str(p),source_sha256=original,format=target,status='complete',
                     experimental=True,readback_verified=True,host_open_verified=False,
                     output_directory=str(folder),project=str(dest),output_sha256=digest(dest),
                     source_counts=found,**counts(tracks),bpm=s.bpm,warnings=s.warnings)
+        if hasattr(s,'ptx'):
+            result.update(ptx=s.ptx,tempo_known=bool(s.ptx.get('fixed_bpm')),partial=bool(s.ptx['skipped']))
+            (folder/'PTX-编辑信息.json').write_text(json.dumps(dict(
+                source_sha256=original,sample_rate=s.ptx['sample_rate'],markers=s.ptx['markers'],
+                tracks=s.ptx['tracks'],mix=s.ptx['mix'],clips=s.ptx_entries),
+                ensure_ascii=False,indent=2),encoding='utf8')
+            if result['partial']:
+                result['status']='partial'
         if target=='flp':result.update(fl_version=fl_info['fl_version'],media=fl_info['media'],ppq=fl_info['ppq'])
         if target=='acep':result['ace_project']=str(dest)
+        if fades is not None:result['dawproject_fades']=fades
         if target=='xml':result['xml']=str(dest)
         (folder/'转换结果.json').write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding='utf8')
         (folder/'迁徙说明.txt').write_text(f"QQ Daddy {VERSION} · {target.upper()}\n{dest.name}\nMIDI {result['midi_notes']} 个音符 · 音频 {result['audio_events']} 个片段\n\n"+'\n'.join(s.warnings),encoding='utf8')
         for w in s.warnings[:10]:log(w)
+        if hasattr(s,'ptx') and s.ptx['skipped']:log(f"PTX · {s.ptx['readable']} / {s.ptx['clips']}")
         log('已回读 · '+str(dest))
         return result

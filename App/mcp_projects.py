@@ -69,10 +69,13 @@ TOOLS.update({t['name']:t for t in [
 
 
 from migration_in import INPUTS, OUTPUTS, outputs
+TOOLS['ptx_inspect']=tool('ptx_inspect','Read a saved local Pro Tools 12 .ptx with no host. Check clip positions in samples, channel grouping, file names, plugin catalog, skipped media and source SHA. Page via next_offset. Read supported fades, gain, volume, pan and markers. No PTX write, MIDI or live control.',
+    dict(source=PATH,offset=dict(type='integer',minimum=0),limit=dict(type='integer',minimum=1,maximum=500)),['source'])
 TOOLS['transfer_formats']=tool('transfer_formats','Saved-file cross-format routes, independent of live DAW access.',{},[])
-TOOLS['transfer_project']=tool('transfer_project','Convert saved tracks into a NEW output folder. Call transfer_formats first. MIDI/LMMS are notes only. Generic transfer omits effects, device state and automation. Recheck in the target DAW.',
+TOOLS['transfer_project']=tool('transfer_project','Convert saved tracks into a NEW output folder. Call transfer_formats first. MIDI/LMMS are notes only. Use aaf with ACE or WAV for Pro Tools 12.5. Project.aaf prints audio levels/fades, Editable.aaf tests metadata. Pan odd tracks left and even right. For Pro Tools 12 .ptx input call ptx_inspect first. ACE keeps editable fades, clip gain, fader, supported static pan and markers. Volume changes are printed. Other PTX targets print supported edits into audio. Read PTX-编辑信息.json for exact source points. Check any uncertain clip flags before delivery. If result.partial is true, report result.ptx.skipped. For direct audio export use format ptx on supported sources. Deliver Project.ptx WITH Audio Files. Experimental 2024.10.2 structure. Host opening including 12.5 is unverified. Generic transfer omits effects, device state and automation. Recheck in the target DAW.',
            dict(source=PATH,source_sha256=dict(type='string',pattern='^[0-9a-f]{64}$'),output_dir=PATH,
-                format=dict(type='string',enum=list(OUTPUTS))),['source','source_sha256','output_dir','format'],True)
+                format=dict(type='string',enum=list(OUTPUTS)),
+                bake_fades=dict(type='boolean',default=False,description='ACEP to dawproject only. Render fades into separate WAV clips if the DAW ignores clip fades. Replaces editable handles. See result.dawproject_fades.')),['source','source_sha256','output_dir','format'],True)
 TOOLS['transfer_inspect']=tool('transfer_inspect','Read track and note counts, available target formats and source SHA before conversion.',dict(source=PATH),['source'])
 
 def local_path(raw):
@@ -92,9 +95,13 @@ def execute(name,args):
     schema=TOOLS[name]['inputSchema']
     if set(args)-schema['properties'].keys() or set(schema['required'])-args.keys():
         raise ValueError('Missing or unexpected argument')
+    if name=='ptx_inspect':
+        return project_api.execute(dict(op='ptx.inspect',**args))
     if name=='transfer_formats':
         return dict(routes={x:outputs(x) for x in INPUTS},scope='saved_files',trial=True,notes_only=['mid','mmp','mmpz'],
-                    limits='WAV only in general XML output. No empty outputs. Check media, fixed tempo, instruments, routing and DAW compatibility.')
+                    dawproject='ACEP clip fades are metadata by default. Use bake_fades=true on transfer_project to render them into the embedded WAVs when the destination ignores fade handles.',
+                    ptx='PTX 12 to ACE keeps supported fades, levels and markers. Other targets print fades and levels. Call ptx_inspect. Use format ptx for experimental new sessions with rendered audio clips. Keep Audio Files. No in-place edit. Check result.partial and result.ptx.skipped.',
+                    aaf='Audio interchange. Open Project.aaf in a new session. PTX is also supported as a read-only source.',limits='WAV only in general XML output. No empty outputs. Check media, fixed tempo, instruments, routing and DAW compatibility.')
     if name in ('transfer_inspect','transfer_project'):
         import migration
         p=Path(args['source'])
@@ -106,16 +113,27 @@ def execute(name,args):
             raise ValueError('Choose a local output directory')
         if args['format'] not in outputs(p.suffix.lower()) or migration.digest(p)!=args['source_sha256']:
             raise ValueError('Unsupported target or source changed')
-        return project_api.transfer_project(dict(op='transfer',source=str(p),format=args['format'],output_dir=str(parent)))
+        bake=args.get('bake_fades',False)
+        if bake and (p.suffix.lower()!='.acep' or args['format']!='dawproject'):
+            raise ValueError('bake_fades is only available for ACEP to DAWproject via this tool')
+        return project_api.transfer_project(dict(op='transfer',source=str(p),format=args['format'],output_dir=str(parent),bake_fades=bake))
     if name in CREATE_OPS:
         data=project_api.execute(dict(op=CREATE_OPS[name],**args))
         return dict(data,scope='saved_file_copy' if name=='logic_edit_notes' else 'new_saved_project')
     if name=='project_formats':
         return dict(scope='saved_files',formats=[
             dict(suffix=ext,format=display,access='read_only' if ext in READ_ONLY else 'mapped_copy')
-            for ext,display in FORMATS.items()],
+            for ext,display in FORMATS.items()]+[dict(suffix='.ptx',format='Pro Tools 12',access='read_only')],
+            pro_tools='ptx_inspect for native audio timeline; transfer_project writes other formats. Use transfer_project format ptx for experimental new audio sessions. Include Audio Files. No in-place edit.',
             fl_studio='fl_create for new FLP, transfer_project format flp for migration. FL 20.8.4 trial, keep WAV files.',
             exchange='Use .dawproject for DAWproject exports. No native access is implied by exchange support.')
+    if Path(args['source']).suffix.lower()=='.ptx':
+        if name!='project_summary':raise ValueError('PTX is read-only. Use ptx_inspect or transfer_project.')
+        data=project_api.execute(dict(op='ptx.inspect',source=args['source'],limit=1))
+        data.pop('clips')
+        data.pop('next_offset')
+        data.pop('offset')
+        return data
     src=local_path(args['source'])
     if not (src.is_dir() if src.suffix.lower()=='.logicx' else src.is_file()):
         raise ValueError('Source file does not exist')

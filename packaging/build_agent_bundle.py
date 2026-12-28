@@ -61,7 +61,7 @@ def catalog(cli, edition):
     if len(names) != len(tools) or not {"render_sources", "listen_render", "release_render"} <= names:
         raise ValueError("Unexpected MCP tool catalog")
     return dict(product=edition.name, version=edition.version,
-                purpose="按任务选择调用入口。运行时请以目标电脑实际 tools/list 和宿主回执为准。",
+                purpose="默认后台离线 CLI。新建 CPR 和处理已保存工程不需要 MCP 或 MIDI 端口。实时 MCP 属于试用功能。",
                 guide=AGENT_GUIDE_FILENAME,
                 cli=dict(program=cli.name, args=["--project-api", "-"],
                          input="一个 UTF-8 JSON 对象，含 op。完整用法见指南。",
@@ -136,26 +136,44 @@ def build(cli, lite):
         command='python create_and_verify.py score.json Demo.cpr', outputs=['.cpr', '.npr', '.logicx', '.flp'],
         requires=dict(flp='QQ Daddy CLI', cpr='QQ Daddy CLI', npr='QQ Daddy CLI', logicx='bundled QQ Daddy Logic.pyz'),
         example=dict(bpm=100, tracks_with_notes=2, notes=5, verified=True))
-    index['instrument_workflow'] = dict(script='audition_instrument.py',
-        offline='instrument_discover instrument_probe instrument_presets instrument_load saved_instrument_parameters set_saved_instrument_parameters instrument_audition compare_renders listen_render release_render'.split(),
+    troubleshooting = '03-Cubase 离线音源与效果器.md'
+    index['default_workflow'] = dict(transport='cli', offline=True, requires_daw=False, requires_mcp=False,
+        requires_midi_port=False, new_cpr='create_project', edit_copy=['summary','query','apply','query'],
+        live_mcp='experimental, only for explicit live requests')
+    index['instrument_workflow'] = dict(script='audition_instrument.py', saved_check='check_instrument.py',
+        guide=troubleshooting, default='cli', cli_saved=['instrument.list','instrument.parameters','instrument.set','instrument.parameters','instrument.audition'],
+        cli_presets=['instrument.discover','instrument.probe','instrument.presets','instrument.load','instrument.parameters','instrument.audition'],
+        mcp_offline='instrument_discover instrument_probe instrument_presets instrument_load saved_instrument_parameters set_saved_instrument_parameters instrument_audition compare_renders listen_render release_render'.split(),
         live='live_instrument_discover instrument_parameters set_instrument_parameter load_live_instrument_program'.split(),
         scopes='Offline ParamID and live tag/index are distinct. Live programs require a verifiable public selector.')
+    index['instrument_workflow']['offline'] = index['instrument_workflow']['mcp_offline']
     index['transfer'] = dict(steps=['transfer_formats','transfer_inspect','transfer_project'],verify='Read warnings and check the file in its destination DAW.')
+    index['transfer']['acep_dawproject'] = dict(bake_fades=False, rendered='Set bake_fades=true to print clip fades once into the WAVs. Do not add them again. Inspect result.dawproject_fades.events in seconds.', editable='Default clip fade metadata depends on the receiving DAW. Confirm in Studio One.')
+    index['transfer']['pro_tools'] = dict(profile='12.5', live=False, ptx_input='ptx_inspect', ptx_output=True, ptx_profile='2024.10.2', ptx_experimental=True, ptx_files=['Project.ptx','Audio Files'], ptx_in_place=False, ptx_editable_fades='acep', ptx_volume_changes='printed_audio', ptx_plugins=False,
+        sources=['acep','wav'],format='aaf',print_file='Project.aaf',edit_file='Editable.aaf',
+        reverse=['acep','cpr','npr','xml','flp','rpp','dawproject','logicx'],host_open_verified=False,
+        note='Check aaf_audio for ACE. Pan pairs L/R. Open one AAF per session. See 02-Pro Tools AAF.md')
     live = '01-Ableton Live 首次连接.md'
     index['ableton_first_run'] = dict(guide=live, read_only_check='live_check.py',
         qq_daddy=dict(script='AbletonMCP',port=9877,verify=['host_status','list_channels']),
         producer_pal=dict(separate=True,url='http://localhost:3350/mcp',
             verify=['tools/list','ppal-connect','ppal-read-live-set'],install='https://producer-pal.org/installation/codex-cli'))
-    extras = {live: (HERE.parent/'Manuals'/live).read_bytes(),
+    aaf_guide='## Pro Tools 12.5 '+guide.split('## Pro Tools 12.5 ',1)[1].split('\n## ',1)[0]
+    start = guide.index('### 先选最短路径')
+    end = guide.index('### 第一次操作 Ableton Live', start)
+    extras = {troubleshooting: (HERE.parent/'Manuals'/troubleshooting).read_bytes(),
+              'check_instrument.py': (HERE/'check_instrument.py').read_bytes(),
+              'PTXFormatWriter-LICENSE.txt':(HERE.parent/'App/ptxformatwriter/LICENSE.txt').read_bytes(), '02-Pro Tools AAF.md':aaf_guide.encode('utf8'),live: (HERE.parent/'Manuals'/live).read_bytes(),
               'live_check.py': (HERE/'live_check.py').read_bytes(),
               'audition_instrument.py': (HERE/'audition_instrument.py').read_bytes(),
               '00-先读我.md': ('# ' + edition.name + ' ' + edition.version + ' · 开始使用\n\n' +
-              '这份 ZIP 帮助 Agent 使用 QQ Daddy 操作工程。先根据用户目标选择离线文件、实时连接或创建工程。\n\n' +
+              '这份 ZIP 供 Agent 用 QQ Daddy 后台离线创建、修改和验收工程。默认用 CLI，实时 MCP 仅供试用。\n\n' +
+              guide[start:end] + '## 其他任务\n\n' +
+              '要把 ACE 交给 Pro Tools 或从 Pro Tools 转出音频，请读《02-Pro Tools AAF.md》。用 ptx_inspect 检查原生 PTX 音频剪辑和缺失素材。可从含音频的工程新建 PTX，交付 Project.ptx 和 Audio Files。Pro Tools 12.5 打开待验，ACEP / WAV 也可生成 AAF 备用。\n\n'
               '## 要操作正在运行的 Ableton Live？\n\n先读 [01-Ableton Live 首次连接.md](01-Ableton%20Live%20首次连接.md)。'
               '请主动告诉音乐人需要自行安装和启用的组件。用 QQ Daddy 查看轨道或调音量要先启用 AbletonMCP（9877）。'
               '在 Live 里加载 VST3、写入 MIDI 可另装 Producer Pal（3350），需要 Max for Live。两条连接分别查验。'
-              '可运行 live_check.py 做只读检查。离线读取 .als 不需要安装这两项。\n\n## 从零创建工程\n\n' +
-              guide.split('### 从零创建工程，先看这里\n\n')[1].split('### 先选任务')[0] +
+              '可运行 live_check.py 做只读检查。离线读取 .als 不需要安装这两项。\n' +
               '\n其他任务及完整接口说明请读《' + AGENT_GUIDE_FILENAME + '》。\n').encode('utf8'),
               'create_and_verify.py': (HERE/'create_and_verify.py').read_bytes(),
               'score.json': (HERE/'score.json').read_bytes()}

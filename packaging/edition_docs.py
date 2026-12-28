@@ -168,8 +168,8 @@ def agent_guide(lite, product, version):
             section = section.replace('Windows 示例使用默认安装目录；支持自选路径的客户端把 `command` 换成实际 CLI 路径。',
                                       '将下例的占位路径替换为 Lite 文件夹内 CLI 的绝对路径。')
         content.append(section.rstrip())
-    edition = ('Lite 支持工程迁徙、音频转 MIDI、后台读写、实时 MCP、独立渲染和监听。Lite 不含拆分分轨。'
-               if lite else '完整版支持工程迁徙、音频转 MIDI、后台读写、实时 MCP、独立渲染和监听。安装对应模型后可用 CLI 的 `stems.models` 和 `stems.split` 拆分分轨。')
+    edition = ('Lite 支持工程迁徙、音频转 MIDI、后台离线读写、独立渲染、监听和实验性实时 MCP。Lite 不含拆分分轨。'
+               if lite else '完整版支持工程迁徙、音频转 MIDI、后台离线读写、独立渲染、监听和实验性实时 MCP。安装对应模型后可用 CLI 的 `stems.models` 和 `stems.split` 拆分分轨。')
     first, rest = purpose.split('\n', 1)
     return f'# {product} · Agent 使用指南\n\n{first}\n\nWindows / macOS {version}。{edition}\n{rest}\n\n' + '\n\n'.join(content) + '\n'
 

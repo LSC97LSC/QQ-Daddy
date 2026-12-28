@@ -171,7 +171,10 @@ def _instrument(a, row):
     # first 32-bit word of 1 (Kontakt 8 / Claire). Preserve this exact form.
     stored_tail = bytes(a.view[f.pos:stop])
     alternative = midi_tail[:-20-a.width] + pack('I', 1) + midi_tail[-16-a.width:]
-    need(stored_tail in (midi_tail, alternative), 'Template uses an unsupported MIDI input or device trailer')
+    # Cubase Artist 14 Symphonic Orchestra uses a -1 sentinel in the
+    # third 32-bit word. Accept and preserve only this exact layout.
+    orchestra = midi_tail[:-12-a.width] + b'\xff'*4 + midi_tail[-8-a.width:]
+    need(stored_tail in (midi_tail, alternative, orchestra), 'Template uses an unsupported MIDI input or device trailer')
     midi_tail = stored_tail
     slot = attrs.find("./member[@name='Synth Slot']")
     plugin = None if slot is None else slot.find("./member[@name='Plugin']")

@@ -105,7 +105,7 @@ def convert(source, parent, log=print, reuse_file=None, intermediate=False, *, c
 TARGETS = {'Nuendo 工程 (.npr)': 'npr', 'Cubase 工程 (.cpr)': 'cpr', 'Steinberg 轨道存档 (.xml)': 'xml', 'ACE Studio 工程 (.acep)': 'acep'}
 
 TARGETS.update({'DAWproject (.dawproject)':'dawproject','Logic Pro (.logicx)':'logicx',
-                'FL Studio 20.8.4 (.flp)':'flp','REAPER (.rpp)':'rpp','MIDI (.mid)':'mid','LMMS (.mmp)':'mmp','LMMS (.mmpz)':'mmpz'})
+                'Pro Tools 12.5 / AAF (.aaf)':'aaf','Pro Tools 原生工程 (.ptx) · 试用':'ptx','FL Studio 20.8.4 (.flp)':'flp','REAPER (.rpp)':'rpp','MIDI (.mid)':'mid','LMMS (.mmp)':'mmp','LMMS (.mmpz)':'mmpz'})
 
 @contextmanager
 def conversion_slot():
@@ -147,7 +147,7 @@ def transfer(source, parent, target, log=print, bake_fades=False, static_only=Tr
     ext = Path(source).suffix.lower()
     import migration
     if migration.needs_general(Path(source),target):
-        return migration.transfer(source,parent,target,log)
+        return migration.transfer(source,parent,target,log,bake_fades=bake_fades)
     if target == 'acep':
         if ext in PROJECT_TYPES:
             return read_native(source, parent, log, bake_fades, static_only,load_plugins=load_plugins)
@@ -376,8 +376,15 @@ def gui(initial_files=()):
         if p:output.set(p)
     b2=ttk.Button(frame,text='选择目录…',command=browse_output);b2.grid(row=6,column=1,sticky='ew')
     help_text=tk.StringVar()
+    render_fades=tk.BooleanVar(value=False)
+    fade_option=ttk.Checkbutton(targetbar,name='dawproject_fades',style='Lit.TCheckbutton',
+                                text='将淡化写入音频',variable=render_fades)
+    fade_option.grid(row=3,column=0,columnspan=2,sticky='w',pady=(5,0))
     def describe_format(*_):
         fmt=format_code()
+        ace_exchange=fmt=='dawproject' and selected_input=='.acep'
+        if ace_exchange:fade_option.grid()
+        else:fade_option.grid_remove()
         note={
             'inspect':'直接读取已保存的原生工程。本版可检查内容，暂不提供跨格式输出。',
             'npr':'NPR 可直接在 Nuendo 打开，含配乐轨道和剪辑。',
@@ -390,6 +397,12 @@ def gui(initial_files=()):
             note={'mid':'仅迁徙 MIDI 音符，音频不会写入。','mmp':'仅迁徙 MIDI 音符，音频不会写入。',
                   'mmpz':'仅迁徙 MIDI 音符，音频不会写入。','xml':'仅导出 WAV 片段。需要保留 MIDI 时，请选 CPR 或 NPR。'}.get(fmt,
                   '试用迁徙 · 尽量保留音符与 WAV 片段。请查看转换报告并在目标软件打开核对。')
+        if fmt=='aaf':note='仅迁徙音频。先打开 Project.aaf，奇数轨左、偶数轨右。Editable.aaf 用于测试可编辑参数。'
+        elif fmt=='ptx':note='原生 PTX 试用 · 仅音频。请连同 Audio Files 一起交付。Pro Tools 12.5 尚待实机验证，可另存 AAF 备用。'
+        elif selected_input=='.ptx':note='PTX 12 → ACE · 保留 Audio Files。可编辑淡化、推子和片段增益，音量变化写入音频。' if fmt=='acep' else 'PTX 12 · 保留 Audio Files。淡化、音量和可识别的声像写入新音频，AAX 插件跳过。'
+        elif selected_input=='.aaf':note='请使用从 Pro Tools 导出的音频 AAF。支持内嵌 WAV、PCM 及同目录 WAV，PTX 12 请直接选择工程。'
+        if ace_exchange:
+            note='适用于 Studio One 等未读出淡化的情况。音频块仍可移动，原淡化手柄不可编辑。' if render_fades.get() else '保留片段淡化时长。若接收软件忽略淡化，请勾选下方选项后重新转换。'
         note=tr(note)
         if fmt in ('cpr','npr') and selected_input=='.acep':
             note+=tr(' 新建工程内含色盘；写回已有来源时按其色盘取色。')
@@ -397,6 +410,7 @@ def gui(initial_files=()):
         if not state['running'] and state.get('go') is not None:
             state['go'].configure(state='disabled' if fmt=='inspect' else 'normal')
     target.trace_add('write',describe_format)
+    render_fades.trace_add('write',describe_format)
     describe_format()
     ttk.Label(targetbar,textvariable=help_text,style='Muted.TLabel',wraplength=660,justify='left').grid(row=2,column=0,columnspan=2,sticky='w',pady=(5,0))
     ttk.Label(frame,text='新文件写入独立目录，原工程保持不变。通用迁徙不还原音源、效果器、自动化与路由。',style='Muted.TLabel').grid(row=7,column=0,columnspan=2,sticky='w',pady=(14,10))
@@ -413,12 +427,13 @@ def gui(initial_files=()):
         if fmt not in outputs(Path(src).suffix.lower()):
             dialog('showerror','方向不匹配','请重新选择输入和输出格式。');return
         state['running']=True
-        for w in [e1,e2,b1,b2,go,choice,input_choice,check_button]:w.configure(state='disabled')
+        bake=fmt=='dawproject' and Path(src).suffix.lower()=='.acep' and render_fades.get()
+        for w in [e1,e2,b1,b2,go,choice,input_choice,check_button,fade_option]:w.configure(state='disabled')
         set_status('正在转换…');clear_log()
         def worker():
             try:
                 logger=lambda s:q.put(('log',s))
-                q.put(('done',transfer(src,dst,fmt,logger,static_only=True)))
+                q.put(('done',transfer(src,dst,fmt,logger,static_only=True,bake_fades=bake)))
             except NativeWriteError as e:q.put(('xml_fallback',(e.xml,str(e))))
             except Exception as e:q.put(('error',str(e)))
         threading.Thread(target=worker,daemon=True).start()
@@ -431,7 +446,7 @@ def gui(initial_files=()):
         if Path(source.get()).suffix.lower() in INPUTS and Path(source.get()).suffix.lower() not in ('.xml','.cpr','.npr') and format_code()!='inspect':
             path=source.get()
             state['running']=True
-            for w in [e1,e2,b1,b2,go,choice,input_choice,check_button]:w.configure(state='disabled')
+            for w in [e1,e2,b1,b2,go,choice,input_choice,check_button,fade_option]:w.configure(state='disabled')
             clear_log();set_status('正在读取原生工程…')
             def read_timeline():
                 try:q.put(('timeline',inspect_source(path)))
@@ -721,10 +736,24 @@ def gui(initial_files=()):
                 if kind=='log':append_log(value+'\n');logbox.see('end')
                 else:
                     state['running']=False
-                    for w in [e1,e2,b1,b2,go,check_button]:w.configure(state='normal')
+                    for w in [e1,e2,b1,b2,go,check_button,fade_option]:w.configure(state='normal')
                     choice.configure(state='readonly')
                     input_choice.configure(state='readonly')
                     if kind=='timeline':
+                        if 'ptx' in value:
+                            pt=value['ptx']
+                            set_status(f"{pt['host']} {pt['version']}  ·  {pt['sample_rate']} Hz  ·  {pt['readable']} / {pt['clips']}")
+                            append_log('\n'.join(value['warnings']+['']+value['tracks']))
+                            continue
+                        if format_code() in ('aaf','ptx'):
+                            if value.get('aaf_error'):
+                                set_status('检查未完成')
+                                append_log(value['aaf_error'])
+                                continue
+                            value.update(value.get('aaf_audio',{}))
+                            set_status(f"{format_code().upper()} · {value['audio_tracks']} tracks · {value['audio_events']} clips")
+                            append_log('\n'.join(value['tracks']+value['warnings']))
+                            continue
                         append_log('\n'.join(value['tracks']+value['warnings']))
                         set_status(f"MIDI · {value['midi_notes']}    WAV · {value['audio_events']}    {value['bpm']:g} BPM")
                     elif kind in ('inspection','inspection_error'):
@@ -751,6 +780,9 @@ def gui(initial_files=()):
                             set_status('检查完成')
                     elif kind=='done':
                         state['folder']=value.get('output_directory') or str(Path(value['xml']).parent);ob.configure(state='normal')
+                        if value.get('partial'):
+                            set_status(('Partial · ' if lang=='en' else '部分完成 · ') + f"{value['ptx']['readable']} / {value['ptx']['clips']}")
+                            continue
                         set_status(tr('完成')+f' · MIDI {value.get("midi_notes",0)}   WAV {value["audio_events"]}')
                     elif kind=='xml_fallback':
                         xml,reason=value

@@ -2,10 +2,24 @@
 import re
 
 EN = {
+    '正在等待 Windows 释放临时工程，稍后自动重试…':'Waiting for Windows to release the temporary file. Retrying automatically…',
+    'ACE → DAWproject · 片段增益与推子、主输出合并为轨道电平，片段间的差值写入 WAV。保留静态声像。未迁徙音源、效果器、自动化、CC 和路由。':'ACE to DAWproject combines clip, track and master gain on the channel and renders relative gain differences. Static pan is included. Instruments, effects, automation, CC and routing are omitted.',
+    '将淡化写入音频':'Render fades into audio',
+    '适用于 Studio One 等未读出淡化的情况。音频块仍可移动，原淡化手柄不可编辑。':'For DAWs that skip fades, including some Studio One imports. Clips stay movable. Fade handles are flattened.',
+    '保留片段淡化时长。若接收软件忽略淡化，请勾选下方选项后重新转换。':'Export fade lengths on clips. If the receiving DAW skips fades, enable the option below and export again.',
+    '正在将淡化写入独立音频片段…':'Rendering fades into separate audio clips…',
+    '渐入渐出已按时长用平滑 S 曲线写入音频。片段可移动，原淡化手柄不可编辑。请勿重复添加淡化。':'Smooth S-curve fades are in the audio. Clips stay movable. Do not add the same fades again.',
+    '已写入片段淡化时长。若接收软件忽略淡化，请重新转换并勾选「将淡化写入音频」。':'Fade lengths were saved on clips. If ignored, export again with Render fades into audio enabled.',
+    'Pro Tools 原生工程 (.ptx) · 试用':'Pro Tools session (.ptx) · Experimental',
+    '原生 PTX 试用 · 仅音频。请连同 Audio Files 一起交付。Pro Tools 12.5 尚待实机验证，可另存 AAF 备用。':'Experimental audio PTX. Include Audio Files. Pro Tools 12.5 opening is unverified. Keep an AAF as backup.',
+    'PTX 12 → ACE · 保留 Audio Files。可编辑淡化、推子和片段增益，音量变化写入音频。':'PTX 12 to ACE. Keep Audio Files. Editable fades, faders and clip gain. Level changes are printed.',
+    'PTX 12 · 保留 Audio Files。淡化、音量和可识别的声像写入新音频，AAX 插件跳过。':'PTX 12. Keep Audio Files. Fades, levels and supported pan are printed. AAX plug-ins are omitted.',
     '请重新选择输入和输出格式。':'Choose the input and output formats again.',
     '将已保存的工程拖入窗口，选择输出格式。Logic 请拖入整个 .logicx 文件夹。试用方向请先检查音符、片段与媒体。':'Drop a saved project or the entire .logicx folder. Choose the output format. Check notes, clips and files.',
     '新文件写入独立目录，原工程保持不变。通用迁徙不还原音源、效果器、自动化与路由。':'New folder, original untouched. Generic transfers omit instruments, FX, automation and routing.',
     '试用迁徙 · 尽量保留音符与 WAV 片段。请查看转换报告并在目标软件打开核对。':'Experimental transfer of notes and WAV clips. Check the report and open the result in your DAW.',
+    '仅迁徙音频。先打开 Project.aaf，奇数轨左、偶数轨右。Editable.aaf 用于测试可编辑参数。':'Audio only. Open Project.aaf first and pan odd tracks left, even right. Editable.aaf tests editable levels and fades.',
+    '请使用从 Pro Tools 导出的音频 AAF。支持内嵌 WAV、PCM 及同目录 WAV，PTX 12 请直接选择工程。':'Choose audio AAF exported from Pro Tools. Embedded WAV, PCM and local WAV media. Choose the PTX directly for Pro Tools 12.',
     '仅导出 WAV 片段。需要保留 MIDI 时，请选 CPR 或 NPR。':'WAV clips only. Choose CPR or NPR to keep MIDI.',
     '仅迁徙 MIDI 音符，音频不会写入。':'MIDI notes only. Audio will be omitted.',
     '完成':'Done',
@@ -110,6 +124,11 @@ EN = {
     '没有可迁移的音频、视频或范围标记。':'No compatible audio, video or marker tracks found.',
 }
 PATTERNS = [
+    (r'(.+)：轨道推子 (.+) → (.+) dB，片段补偿 (.+) dB。',r'\1 · Fader \2 → \3 dB, clip compensation \4 dB.'),
+    (r'(.+)：补偿会改变推子前插件的输入电平，请试听核对。',r'\1 · Compensation affects pre-fader plug-in input levels. Check playback.'),
+    (r'(.+)：片段增益达到可编辑边界，余下 (.+) dB 写入独立浮点 WAV。',r'\1 · Clip gain reached its limit. A separate float WAV carries the remaining \2 dB.'),
+    (r'(.+)：轨道增益超出 ACE 的 -70 至 \+6 dB 范围。',r'\1 · Track gain is outside the ACE range of -70 to +6 dB.'),
+    (r'当前版本需要单声道或双声道 PCM、FLOAT 或 MP3 音频：(.+)',r'Use mono or stereo PCM, float or MP3 audio for \1.'),
     (r'完成 · (\d+) 条音轨 / (\d+) 个片段',r'Complete · \1 audio tracks / \2 clips'),
     (r'音轨 (\d+) · 音频块 (\d+) · 视频 (\d+) · 标记 (\d+)',r'Audio tracks: \1 · Audio clips: \2 · Video: \3 · Markers: \4'),
     (r'正在直接读取 (.+) 中保存的轨道、媒体和混音设置…',r'Reading tracks, media and mix data from \1…'),

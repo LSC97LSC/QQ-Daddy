@@ -1,12 +1,16 @@
 # QQ Daddy · Agent 使用指南
 
-这份指南供 AI Agent 接手音乐人的 DAW 任务。读完开头，先确定用户要处理的是磁盘文件、当前打开的工程，还是一段声音，再选对应接口。按用户指定的轨道、时间和参数工作，音乐上的取舍由音乐人决定。
+这份指南帮助 AI Agent 在后台创建、读取、修改并核对音乐工程。**默认用离线 CLI。** 新建 CPR、写 MIDI 或 CC、处理已保存的 Cubase / Nuendo 工程，直接用本机 QQ Daddy CLI 的 `--project-api`。不用打开宿主、接通 MCP、设置 loopMIDI 或挂监听插件。创作和混音取舍由音乐人决定。
 
-**音乐人只需把本版的 `请把这个喂给agent.zip` 拖给你，再说明目标。** 解压后先读本文件。ZIP 内有可核对的示例和调用说明，通用 CLI 在本机安装目录或单独的 MCP 文件夹中。只做 Logic 任务时也可以直接使用本包内的 Python 工具。若你只能读附件、没有本地工具权限，可以准备请求，明确告知哪些步骤还没执行。收到资料本身不代表用户要求你修改工程、回放或录音。
+**音乐人只需把本版的 `请把这个喂给agent.zip` 拖给你，再说明目标。** 解压后先读本文件。ZIP 内有可核对的示例和调用说明，通用 CLI 在本机安装目录或配套的独立 CLI 目录中。只做 Logic 任务时也可以直接使用本包内的 Python 工具。若你只能读附件、没有本地工具权限，可以准备请求，明确告知哪些步骤还没执行。收到资料本身不代表用户要求你修改工程、回放或录音。
 
-### 第一次操作 Ableton Live
+### 先选最短路径
 
-先读 ZIP 中的 [01-Ableton Live 首次连接.md](01-Ableton%20Live%20首次连接.md)，按需运行只读检查 live_check.py。请主动向音乐人说明还缺哪些组件。读取已保存的 .als 可直接离线进行。QQ Daddy 实时读取和音量控制需要将随附的 AbletonMCP 安装到 Live 实际用户库并在控制表面启用（9877）。实时新建轨道、加载 VST3 和写入 MIDI 可另装 [Producer Pal](https://producer-pal.org/installation/codex-cli)（3350，需要 Max for Live）。分别握手，核对目标工程。连接失败时请说明下一步，完成配置后继续原任务。
+**Windows 单独提供了离线 CLI 时**　若安装版号与指南不一致，先查看用户提供的本版 ZIP 旁有没有 `Windows 离线 CLI` 文件夹。确认程序来源后，把 `--cli "该文件夹里 QQ Daddy CLI.exe 的完整路径"` 加在下面的 Python 脚本命令末尾。也可以只为本次进程设置 `QQ_DADDY_CLI`。请保持 EXE 与同目录的 `_internal` 配套。
+
+- **从零写 CPR**　用下面的 `create_and_verify.py`。现有工程先 `summary` 和 `query`，绑定原文件指纹，用 `apply` 另存，重新查询。新建与修改都要返回实际路径和回读结果。
+- **需要带音色或处理插件**　先读 [03-Cubase 离线音源与效果器.md](03-Cubase%20离线音源与效果器.md)。先用 `python check_instrument.py "工程绝对路径.cpr"` 列出已存实例，再选轨验音。脚本默认不加载音源。模板不兼容、缺库、无信号和隔离进程报错有不同的处理办法。
+- **用户明确要操作正在运行的宿主**　再尝试实验性的实时 MCP，先确认宿主、当前工程和目标轨道。MCP 也包装了一些隔离试听工具，调用这些离线工具不需要宿主联机。实时连接不通时，已经保存的文件仍可独立处理。离线副本不含未保存的改动，也不会改动眼前的窗口。
 
 ### 从零创建工程，先看这里
 
@@ -30,13 +34,17 @@ python create_and_verify.py score.json "Demo.flp"
 - **不要混用字段**　简易入口用拍。原生 CLI 的 `create_project` 用秒，start = beat × 60 ÷ bpm，duration 同理。它支持 meter 和普通 MIDI 轨。CLI 的 `logic.create` 用 960 tick 每四分音符，start_tick = beat × 960，duration_ticks 同理。MCP 中相应 Logic 工具名是 `logic_create`。CPR/NPR 新建走 CLI。不要把 `score.json` 直接传给 CLI，也不要用改扩展名的方式转换其他格式。
 - **指定音源时**　普通 MIDI 轨仅包含乐谱。用户指定 Kontakt 等音色时先看下文的模板及插件限制，不能凭插件路径保证装好音色。没有合适的模板时，先说明哪些能完成，再由用户决定是否接受普通 MIDI。其他 DAW 请查 `Agent接口索引.json` 的 formats，能改已有文件不等于能从零新建。
 
+### 第一次操作 Ableton Live
+
+先读 ZIP 中的 [01-Ableton Live 首次连接.md](01-Ableton%20Live%20首次连接.md)，按需运行只读检查 live_check.py。请主动向音乐人说明还缺哪些组件。读取已保存的 .als 可直接离线进行。QQ Daddy 实时读取和音量控制需要将随附的 AbletonMCP 安装到 Live 实际用户库并在控制表面启用（9877）。实时新建轨道、加载 VST3 和写入 MIDI 可另装 [Producer Pal](https://producer-pal.org/installation/codex-cli)（3350，需要 Max for Live）。分别握手，核对目标工程。连接失败时请说明下一步，完成配置后继续原任务。
+
 ### 先确认工作对象
 
-要跨软件传工程，先调 transfer_formats 再调 transfer_inspect。要找音源并试听，先调 instrument_discover，选择可信的本机音源，再调 instrument_presets。包内 audition_instrument.py 可以在独立目录生成试听和回读记录。详细参数见主指南「从陌生音源开始」和同包接口索引。两项都不要求打开 DAW。用户要改当前正在播放的工程时先确认宿主、工程和轨道，切勿把离线结果当成已写入现场。
+跨软件传工程按下文「转换保存的工程」操作。已有模板先用 `instrument.list`，找本机音源用 `instrument.discover`，找已收录预置用 `instrument.presets`。包内 `audition_instrument.py` 可生成试听和回读记录。
 
 ### 从零编写 FL Studio 工程或迁徙到 FL
 
-QQ Daddy 1.4.66 起，完整版和 Lite 都能在 FL Studio 关闭时生成原生 `.flp`。不需要空白模板或 MIDI 端口。首次使用先用本版 CLI 检查 `tools/list` 中有 `fl_create`。旧版请更新本体。解压后可先对照 `FL Studio/Melody.flp` 和同目录 WAV，或按上面的 Demo.flp 命令生成新工程。
+QQ Daddy 1.4.66 起，完整版和 Lite 都能在 FL Studio 关闭时生成原生 `.flp`。不需要空白模板或 MIDI 端口。先用本版 CLI 的 `fl.create` 和包内样例验证。解压后可先对照 `FL Studio/Melody.flp` 和同目录 WAV，或按上面的 Demo.flp 命令生成新工程。
 
 1. **按拍写谱**　编辑 `score.json` 的副本。运行 `python create_and_verify.py song.json "D:/Music/Song.flp"`。脚本把拍换为每四分音符 960 tick，逐轨核对音高、力度、拍位和时值。
 2. **直接用 MCP**　调用 `fl_create`。下例将 C、E 同时放在第一拍，G 放在第二拍。所有路径换成本机路径，父目录必须已存在，目标文件不可重名。用 CLI 时可把 `新建FL工程.json` 的 destination 改好再交给 `--project-api`，操作名为 `fl.create`。
@@ -73,7 +81,7 @@ QQ Daddy 1.4.66 起，完整版和 Lite 都能在 FL Studio 关闭时生成原�
 
 只处理 Logic 时可以直接跳到「编辑 Logic Pro 工程」，以下为通用 CLI 的接入步骤。
 
-1. **定位程序。** 优先采用音乐人指定的对应版本，或查看 ZIP 原来所在目录的 `mcp.json` 里配置的 command，核对实际存在的 `QQ Daddy CLI.exe` 和同目录的 `_internal`。移动过文件夹后用新的绝对路径。不要把解压目录当成安装目录。Windows 可用下方示例中的查找逻辑。只有独立 MCP 包时，缺少识别模型不影响以下测试。不要用 `--check-runtime` 判断工程接口是否可用。
+1. **定位程序。** 优先采用音乐人指定的对应版本或本机安装目录。若另有独立 MCP 包，可查看其 `mcp.json` 里配置的 command，核对实际存在的 `QQ Daddy CLI.exe` 和同目录的 `_internal`。移动过文件夹后用新的绝对路径。不要把解压目录当成安装目录。Windows 可用下方示例中的查找逻辑。只有独立 MCP 包时，缺少识别模型不影响以下测试。不要用 `--check-runtime` 判断工程接口是否可用。
 2. **先读一遍工程样本。** 在解压目录打开 PowerShell，把 `$qq` 设为上一步找到的程序绝对路径。运行 `& $qq --project-api ".\读取音符.json"`。成功时返回 version 和 items，三项的 values.pitch 应为 60、64、67。这个 `Melody.cpr` 只有普通 MIDI，用它验证读写。需要试听时用随包的 `试听示例.wav`。
 3. **调用 CLI。** 一次传一个带 op 的 UTF-8 JSON 对象。可执行 `& $qq --project-api "请求文件的完整路径"`，也可用 `--project-api -` 从标准输入读一个请求。例子 `{"op":"instrument.help"}` 可列出离线音源操作。创建工程先复制 `request.json`，为 destination 填写尚不存在的绝对路径。
 4. **调用 MCP。** 客户端支持本地 MCP 时，添加 stdio 服务，command 选实际 CLI 路径，args 为 `["--daw-mcp"]`。已配置的服务可以直接用。没有内置 MCP 客户端但能启动本地进程时，下方给出完整的 Python 调用。MCP 使用一条持续连接上的工具名与 arguments，不能把 `render_segment` 当成 CLI 的 op。
@@ -89,13 +97,87 @@ QQ Daddy 1.4.66 起，完整版和 Lite 都能在 FL Studio 关闭时生成原�
 | 读已保存工程中 Kontakt 公开的旋钮 | `instrument.list` 找实例，再用其 `track_id` 调 `instrument.parameters`。如需指定模块，传与该实例 CID 匹配的 `.vst3` 路径。 | 离线加载插件状态，无需端口。 |
 | 在正在运行的 Cubase / Nuendo 里读写当前音源参数 | 使用 `--daw-mcp`，调用 host_status、read_channel 和 instrument_parameters。按真实实例名、参数 tag 与值核对。 | Windows 可使用 loopMIDI；macOS 可使用 IAC。安装或启动 loopMIDI 之后仍要检查端口和宿主的 MIDI Remote 脚本。详情见「首次配置端口」。 |
 
+## ACE 迁徙至 Cubase、Nuendo 或轨道 XML 后核对音量
+
+从 1.5.0 起，遇到 ACE 轨道低于 −20 dB 或高于 0 dB，直接调用 transfer_project 或离线 transfer。不要修改用户的原始推子。可复用的原生推子记录优先。其余超范围轨道可在 result.gain_adjustments 或转换结果.json 核对。每条记录含 track_uuid、original_gain_db、output_gain_db、clip_delta_db 和 scaled_clips。对每个片段（含禁用片段）比较源推子加源片段增益，与目标推子加目标片段增益及该片段的 media_db 之和。未列入 scaled_clips 的片段按 media_db 为 0 验算。补偿只保证静态增益之和，推子前插件的输入电平可能改变。保留新生成的浮点 WAV 和原 WAV 引用，MP3 会解码成 WAV。此逻辑仅用于 ACE 写出 CPR、NPR 和轨道 XML 的音频轨道，不适用于主输出推子、自动化或实时 MCP 调音。
+
+## Pro Tools 12.5 的音频工程交接
+
+ACE 转 DAWproject 用 transfer，format 传 dawproject。1.5.4 对大文件按块核对素材与音符，外部归档导入上限仍是 512 MiB（压缩前后分别计算）。本地 MP3、FLAC、AIFF 自动解码为 WAV。静音、独奏和片段启用状态影响音频轨数量。核对 audio_events、audio_tracks、midi_notes 和 warnings。淡化时长及静态声像写入文件，轨道音量包含共有增益，差额写入 WAV。切勿再次套用原推子。交付前注意整段媒体可能包含未使用的源音频。
+
+ACEP → DAWproject 的淡化有两种交付方式。先询问或依据任务判断是否需要保留可编辑的手柄。未指定时保留片段淡化数据。Studio One 有读出音频但忽略淡化的反馈，请在目标机试听。若接收端优先保证播放，重新从原 ACEP 输出，在 MCP 的 `transfer_project` 或离线 `transfer` 请求里加 `"bake_fades":true`，或在 CLI 转换命令中加 `--bake-fades`。MCP 先用 `transfer_inspect` 取得源文件摘要，再传 `source`、`source_sha256`、`output_dir` 和 `"format":"dawproject"`。检查 `result.dawproject_fades.mode` 为 `rendered`，逐条核对 `events` 中以秒计的原始时长和源偏移。仅有淡化的音频块会单独渲染，平滑 S 曲线近似，输出淡化字段清零。请勿再叠加一次。默认 `clip` 模式由宿主解释手柄，文件回读不能证明目标宿主已显示或播放。
+
+已收到 Pro Tools 12.5 接收端打开 AAF 和 PTX 失败的反馈。不得将 readback_verified 当成宿主已经打开。请先用短样例测试，在新会话尝试导入 AAF，另备共用起点的 WAV 分轨。
+
+用于把已保存的 ACE 配乐送到 Pro Tools，或把 Pro Tools 12 的 PTX、导出的音频 AAF 转给其他 DAW。用本机 QQ Daddy 1.5.4 的离线接口，无需打开 DAW、配置 MIDI 或连接实时控制。可以新建原生试用 PTX。已有 PTX 只读，不在原文件写入。没有 Pro Tools 实时操控或宿主打开验证。
+
+### 直接生成 Project.ptx
+
+用户需要直接在 Pro Tools 里打开时，选择 ptx。不要改 AAF 的扩展名。用户需要兼容老版本时，可另做 AAF 备用。当前以 2024.10.2 的工程结构新建，不伪标为 12.5。必须将宿主打开状态与文件回读状态分开报告。
+
+1. 调用 transfer_formats，检查 routes 中本次源扩展名是否列出 ptx。支持读取本机音频的 ACEP、CPR、NPR、Steinberg XML、DAWproject、ALS、FLP、RPP、MMP/MMPZ、Ardour、音频 AAF、单个 WAV。目标始终是新目录。不能改写原 PTX。没有可用音频时，请先让用户渲染乐器或人声。
+2. 用 transfer_inspect 读取源工程和 source_sha256。ACE 以 aaf_audio 的启用音频计数为准。如有 aaf_error 先解决。执行 transfer_project，例如
+   {"source":"D:/Music/Cue.acep","source_sha256":"替换为刚读到的64位哈希","format":"ptx","output_dir":"D:/Music/Export"}
+   也可在本机 CLI 的 --project-api 请求中传 {"op":"transfer","source":"D:/Music/Cue.acep","format":"ptx","output_dir":"D:/Music/Export"}。
+3. 核对 result.audio_tracks、audio_events、markers、faders_db、warnings 和 readback_verified。再用 ptx_inspect 检查 result.project，核对 readable、clips、skipped、媒体路径和位置。观察到 ptx_writable=false 只代表不原位修改 PTX。不能据此拒绝从其他来源新建 PTX。
+4. 整个交接目录至少包括 Project.ptx 与同级的 Audio Files。移动或发送时二者一起保留。需要重链时，按文件名和长度查找随附 WAV。严禁仅交付 .ptx。带原始文件路径的转换结果.json 供本机排查。报告 host_open_verified=false，待用户核对目标软件中的第一段、尾段及左右声道。
+5. 48 kHz、24 位、最多 64 条音轨和 1500 个片段。重叠片段分轨。每段是单独的立体声 WAV。ACE 处理已启用音频，跳过静音、未独奏轨及禁用片段，范围标记转起点。尽量保留可读推子，必要时调整推子并反向补偿素材，防止削波。片段增益、淡化及声像随采样保留，不能当成可拖动的原生参数。其余来源按实际能读到的音频和位置处理。MIDI、AAX、复杂自动化和总线不在输出范围内。
+
+写入库使用 Jon Kubis 的 [PTXFormatWriter](https://github.com/jonkubis/PTXFormatWriter) 音频子集，MIT 许可。
+
+### 生成 AAF 备用及从 Pro Tools 转出
+
+1. 取源工程的绝对路径，先调用 `transfer_formats`。只有 `.acep` 和 `.wav` 提供目标 `aaf`。让用户先在 ACE 保存并渲染需要的歌声和虚拟乐器。转换仅读取音频轨，跳过静音、非独奏范围和禁用片段。确认媒体齐全，导出盘预留两份 48 kHz / 24 位立体声素材的空间。
+2. 调用 `transfer_inspect`，传入 `{"source":"D:/Music/Cue.acep"}`。检查 `aaf_error`。ACE 以 `aaf_audio.audio_tracks`、`aaf_audio.audio_events`、`aaf_audio.warnings` 为准。记录根字段 `source_sha256`。请勿用其他格式的 WAV 统计替代，因为 AAF 也能读取 ACE 所用的 MP3。
+3. 把上一步真实哈希代入并指定已有的本机输出目录，调用 `transfer_project`。
+
+~~~json
+{"source":"D:/Music/Cue.acep","source_sha256":"替换为刚读到的 SHA-256","output_dir":"D:/Music/Export","format":"aaf"}
+~~~
+
+也可独立使用 CLI。将下例存为 UTF-8 的 transfer.json，运行 `& ".\QQ Daddy CLI.exe" --project-api ".\transfer.json"`。
+
+~~~json
+{"op":"transfer","source":"D:/Music/Cue.acep","format":"aaf","output_dir":"D:/Music/Export"}
+~~~
+
+4. 返回中核对 `result.project`、`readback_verified`、`warnings`、`audio_events` 和 `aaf_files`。每个 events 条目用 start_sample / 48000 与 samples / 48000 核对开始秒数和时长，fade_in、fade_out 单位为秒。若 trim_db 非零，告知用户整组为防削波统一降低的电平。报告含本机路径，交给接收方时仅需单个 AAF。不要代用户发送。
+5. 先在新会话打开 Project.aaf。素材已内嵌，按 .L 左、.R 右分边。每个剪辑仍可移动和切分，电平、声像、淡化已印入音频，不再叠加。若要调独立参数，另开 Editable.aaf，勾选 Import Clip Gain 和 Import Volume Automation。先调低监听，核对正片段增益和负推子是否同时导入。不要叠放两份。
+6. ACE 静态推子和声像可写成固定值自动化，编辑版用线性淡化近似，未确认任意 ACE 连续自动化曲线。复杂曲线、插件和总线请在源端先渲染。保留原工程，未用的素材头尾、视频、标记、时间码偏移和完整混音不会跟随。用同一时间零点检查片头、中段和片尾。host_open_verified 为 false 时明确报告尚待接收方实测。
+7. 如原生 PTX 的音频布局不支持，或需要另一份交叉核对，可在 Pro Tools 导出音频 AAF。优先内嵌 WAV 或线性 PCM，外链 WAV 放在 AAF 旁或 Audio Files、Media 子目录。再次走以上三个工具，选 acep、cpr、npr、xml、flp、rpp、dawproject 或 logicx。能识别的增益、声像、淡化写入媒体，控制点作线性近似。新工程和配套媒体一起保留。仅文件回读，无法据此推断 DAW 实际播放效果。
+    
+### 直接读取 PTX 音频时间线
+
+用户给出 .ptx 时先检查这份文件，保留旁边原有的 Audio Files 和 Rendered Files。只读本地工程和同名 WAV / AIFF。没有媒体也可以列出片段和缺失原因。禁止把其他同集工程当作时间基准或自动套入偏移。
+
+1. 用本机 CLI 的 --daw-mcp，先取 tools/list。调用 ptx_inspect 时把下面路径换成真实绝对路径。也可以将下一行的 JSON 以 UTF-8 发给 CLI 的 --project-api -。
+
+~~~json
+{"op":"ptx.inspect","source":"D:/Sessions/Example.ptx","offset":0,"limit":30}
+~~~
+
+2. MCP 参数与上一行相同，去掉 op。把 next_offset 作为下一次 offset，直到它为 null。limit 为 1–500。每页的 source_sha256 必须一致。片段的 start_sample、length 和 offsets 分别为工程起点、长度和各声道的源偏移，单位是采样点，除以 ptx.sample_rate 得秒。用 clips[].track 对应 ptx.tracks 中的 track。plugin_names 仅供排查，不能判断插槽和设置。
+3. 核对 ptx.clips、ptx.readable、ptx.skipped、excluded_playlists 和 warnings。媒体库未匹配的文件不一定在用。以 skipped 确认实际缺口，不能用其他录音顶替。若没有可用片段则停止转换。
+4. 用 transfer_formats 查 .ptx 路线。用 transfer_inspect 检查相同的 source，核对哈希。选一个已存在的输出目录，调用 transfer_project，示例中的哈希必须换成刚才读回的 64 位十六进制值。
+
+~~~json
+{"source":"D:/Sessions/Example.ptx","source_sha256":"<source_sha256>","format":"acep","output_dir":"D:/Transfers"}
+~~~
+
+5. 可选 acep、cpr、npr、xml、flp、rpp、dawproject、logicx。连同配套音频一起交付。若 result.partial 为真，请逐一报告 result.ptx.skipped。readback_verified 只表示文件回读。音频位置按绝对时间转换，默认速度不能当成实测 BPM。Logic 上限 32 轨、512 个片段、256 MiB、44.1 或 48 kHz。
+6. 已检查 12.5.0 工程和 12.8.3 音频样例，其他版本待验证。先查 ptx.fixed_bpm、mix、markers 和每段的 offsets、fades、clip_gain_db。若 fixed_bpm 为 null，请勿把默认 120 BPM 当成原始速度。可读取本地 WAV、AIFF，保留可识别的单声道和匹配的双声道。
+7. 用户需要可调淡化时优先选 acep。查看 result.ptx.ace_edits。fade_in 和 fade_out 计入交叉淡化的两边，crossfades 是配对数，不要重复相加。交叉处向相邻片段借用原素材余量，片段可见起点可能提前，但音频内容不移位。淡化形状用 ACE 默认曲线。片段基础增益、轨道初始推子、支持的静态声像、轨道静音可编辑。识别到的场景标记写入标记轨。剪辑和推子随时间的电平变化随新 WAV 保留，ACE 中不能拖动原自动化线。
+8. 其他音频目标查看 result.ptx.printed_edits。可识别的淡化、增益、音量变化和静态声像已写入 24 位媒体。请勿再重复设置。headroom_db 为防止单文件削波而对所有片段施加的相同增益，可能为负。重叠播放仍须在宿主核对。
+9. 检查 PTX-编辑信息.json 和迁徙说明。start_sample、offsets 和 length 为原剪辑数据，ace_start 与 ace_end 是延展交叉淡化后的渲染边界，单位为采样点。clip_flag 不等于静音，不要擅自禁用。混音只做可确认的映射，AAX、总线和发送、动态声像、特殊静音状态、MIDI、变速和备用播放列表未完整迁徙。请降低监听音量核对。
+
+
 ## 编辑 Logic Pro 工程
 
 用户给了已保存的 `.logicx` 时，直接读取整个工程包。在 Mac 上 Finder 把它显示为一个文件，在 Windows 上通常显示为文件夹。要传入以 .logicx 结尾的绝对路径，包内应有 `Alternatives/000/ProjectData`。不要只复制 ProjectData。只改工程副本，原件保持不动。操作前让正在写盘的工程保存完成，核对正确版本与可用空间。目标父目录应存在，目标 .logicx 此前不能存在。外置音频仍需能访问原路径。
 
 ### 选择一个本机入口
 
-- Windows 的 QQ Daddy 1.4.66 完整版与 Lite 版 CLI 均提供这些工具。使用已有的 `--daw-mcp` 或 `--project-api`。只做 Logic 离线任务，无需 MIDI 端口或监听插件。
+- Windows 的 QQ Daddy 1.5.4 完整版与 Lite 版 CLI 均提供这些工具。使用已有的 `--daw-mcp` 或 `--project-api`。只做 Logic 离线任务，无需 MIDI 端口或监听插件。
 - Mac 上若没有对应 CLI，可从这个 ZIP 解压 `QQ Daddy Logic.pyz`，使用本机 Python 3.10 或更新版本。无需 pip。先运行 `python3 "QQ Daddy Logic.pyz" --version`。MCP 客户端添加本地 stdio 服务时，command 设为本机 python3 的绝对路径，args 设为 `["/实际目录/QQ Daddy Logic.pyz","--daw-mcp"]`。用 `tools/list` 确认 7 个工具。这个便携入口只处理已保存的 Logic 工程和 DAWproject 导入。
 - 无 MCP 客户端时，每次运行 `python3 "QQ Daddy Logic.pyz" --project-api "请求.json"`。Windows 可改用 `& $qq --project-api "请求.json"`。下面给出的请求带 op，供 CLI 使用。调用 MCP 时把 op 换成表中工具名，arguments 只传其余字段。
 
@@ -426,14 +508,16 @@ def change_automation_point(project, track, lane_id, point_id, normalized_value,
 - **已有工程的轨道整理。** `track_tree` 返回层级和轨道 ID，`arrange_tracks` 接受工程指纹、新目标路径和完整的目标轨道树，可重排已有轨道、设文件夹、增加受支持的 WAV 音频轨。按实际返回的 ID 保留原轨、编组与次序，先读树再构造请求。此入口支持新增文件夹和音频轨；新增带 MIDI/乐器的独立工程用 `create_project`。
 - **标记、和弦和编排。** 阅读 `summary.counts` 后按实际存在的 `kind` 查询。例如标记用 `marker`，和弦与音阶用 `chord`、`scale`。先从记录读取名称、ID、位置、长度和可写字段。有些和声记录只解出位置和载荷摘要；不能从摘要推断完整和弦名称。查询已有编排事件和重排轨道是两个操作。
 - **区分普通 MIDI、音频和 ARA。** 音频块的素材起点与其摆在工程时间线上的起点是两项数据。普通 MIDI Part 用 `query(kind="note")`，已保存到 QQ Daddy ARA 的修订需定位到对应音频事件和谱面，再按后文读取。不能用旧的 MIDI 导出去代替该事件当前的编辑结果。
-- **效果链和出声。** 参数读取可以离线。要知道乐器、插件、推子或声像处理后实际发出的声音，需要宿主正在产生信号，并从对应的监听点取音。后文列有 QQ Daddy、QQ Host 与 QQ ChainScope 的接口和取点位置。
+- **效果链和出声。** 已保存乐器可离线试听，支持的串联效果可隔离渲染。核实当前宿主的真实混音、总线和未保存状态，才需要宿主产生信号并在对应监听点取音。后文列有 QQ Daddy、QQ Host 与 QQ ChainScope 的接口和取点位置。
 - **对未覆盖的功能如实报告。** 工程里能看到某个对象，不等于发布版能任意重写它。1.4.58 的这套 CLI 没有任意创建插件自动化 lane、任意重接乐器多输出或通用离线编辑 Cubase VariAudio 分段的命令。只给出了状态摘要、缺少目标映射、校验报错时，交付只读结果和具体限制，不把工具外的手工操作写成产品能力。
 
 **交付回执示例。** “已读取你的已保存工程。轨道〈名称〉，目标〈音符／参数／lane 与位置〉，原值〈原值及单位〉，按要求写入〈新值及单位〉。新副本〈完整路径〉，独立回读〈结果〉。待你试听〈仅限尚需确认项〉。” 如果只查没改，就列来源、轨道和读数。速度、音色、力度和混音的目标值由本次委托提供。
 
 ## 从陌生音源开始
 
-以下步骤以 Windows 1.4.66 的 QQ Daddy CLI.exe 启动 --daw-mcp 为例。先请求 tools/list，按本次返回的 inputSchema 调用。macOS 以本机实测的工具和可用宿主为准。用 --project-api - 也可逐条发送 UTF-8 JSON，op 依次使用 instrument.discover、instrument.probe、instrument.presets、instrument.load、instrument.parameters、instrument.set、instrument.audition。先调 instrument.help 查看可用字段。只加载用户信任的已安装模块，禁止从陌生工程自动安装插件。
+默认对本机 CLI 使用 `--project-api -`，每次发送一个 UTF-8 JSON 对象。先调 `instrument.help` 查看字段，再按 [离线实操与故障处理](03-Cubase%20离线音源与效果器.md) 的步骤选取已保存实例或本机预置。发现音源、加载音色、写参数和试听都能离线完成，各自有支持条件。只加载用户信任的已安装模块。
+
+**可选的 MCP 调用对照**　若已有 MCP 客户端，以下示例用下划线工具名。用 `--daw-mcp` 时才需要 `tools/list`，以返回的 inputSchema 为准。下列工具针对已保存状态，实时工具另见下节。
 
 1. 调用 instrument_discover({}) 查询本机 VST3 记录。加 source 可列出已保存的 CPR、NPR 或 vstpreset 的实例。按厂商、版本、CID 和轨道标识区分重名。扫描到只说明有记录。选中一个后用 instrument_probe 传 cid 验证能否实例化。遇到相同 CID 的多条路径，先确认插件版本。verified 表示已证实该步，unverified 表示尚未证实，unsupported 表示该通道不支持。
 2. 用 instrument_presets 传 cid、query，可加 exact、vendor、plugin、category、library、directory 或 origin。按 offset 和 limit 翻页。工厂库用 factory，用户库用 user，公开程序列表用 program。比较 file_name、internal_name 和来源，名称相同不能任选。保留返回的完整 preset_id。扫描目录里可能只有部分标签。有的音色文件名和内部名称不同。
@@ -569,7 +653,7 @@ python .\audition_instrument.py ".\QQ Daddy CLI.exe" "FM8" "Soft Rhodes" "D:\QQ-
 
 1. transfer_formats 返回格式范围。transfer_inspect 传 source 的绝对路径，取 source_sha256、outputs、音符和音频数。输出必须和源格式不同。按内容选择，若没有可迁徙内容，请说明缺少哪类素材。
 2. transfer_project 传 source、source_sha256、format 和 output_dir。示范见下。输出为独立目录。检查返回的 project、ace_project 或 xml，核对转换报告、警告和素材路径。readback_verified 只确认文件回读。host_open_verified 为 false 时明确请用户在目标宿主打开检查。
-3. 输入支持 ACEP、CPR、NPR、Steinberg XML、DAWproject、MID/MIDI、Logic 工程目录、SONG、BWPROJECT、ALS、FLP、RPP、MMP/MMPZ、Ardour 和 WAV。目标代码为 cpr、npr、xml、acep、dawproject、logicx、flp、rpp、mid、mmp、mmpz。保留 ACE 与 Steinberg 工程或轨道 XML 的专用双向路径。通用迁徙按第一速度和 4/4 对齐实际时间。MIDI 与 LMMS 只接收音符，通用 XML 只接收 WAV。不会还原第三方音源、插入、CC、自动化和路由。FL Studio 按可识别的播放列表和 Pattern 迁徙，保留 FLP 同目录的 WAV。Logic、Bitwig 及部分 Studio One 来源限支持的 MIDI 内容。Live 用编排视图。没有原生输出时可选 DAWproject 或 MIDI 再由用户导入。Fender Studio 普通版文件仍需实测，Pro Tools PTX 暂无原生写入。
+3. 输入支持 ACEP、CPR、NPR、Steinberg XML、DAWproject、MID/MIDI、Logic 工程目录、SONG、BWPROJECT、ALS、FLP、RPP、MMP/MMPZ、Ardour、WAV、音频 AAF 和 Pro Tools 12 PTX。目标代码为 cpr、npr、xml、acep、dawproject、logicx、flp、rpp、mid、mmp、mmpz、aaf。保留 ACE 与 Steinberg 工程或轨道 XML 的专用双向路径。通用迁徙按第一速度和 4/4 对齐实际时间。MIDI 与 LMMS 只接收音符，通用 XML 只接收 WAV。不会还原第三方音源、插入、CC、自动化和路由。FL Studio 按可识别的播放列表和 Pattern 迁徙，保留 FLP 同目录的 WAV。Logic、Bitwig 及部分 Studio One 来源限支持的 MIDI 内容。Live 用编排视图。没有原生输出时可选 DAWproject 或 MIDI 再由用户导入。Fender Studio 普通版文件仍需实测，Pro Tools 支持试写新的音频 PTX。
 
 ~~~json
 {"name":"transfer_inspect","arguments":{"source":"D:/QQ-Test/Mix.cpr"}}

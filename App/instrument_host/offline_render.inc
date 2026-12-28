@@ -63,9 +63,9 @@ void renderOffline(FILE* pipe, const fs::path& modulePath, const std::string& ci
     if (!isSynth && !inspect) check(std::fread(audio.data(),sizeof(float),audio.size(),stdin)==audio.size(),"Incomplete audio");
     std::string why;
     renderStage("module");
+    auto host=owned(new HostApplication);
     auto module=VST3::Hosting::Module::create(modulePath.u8string(),why);
     if (!module) throw std::runtime_error("VST3 load failed: "+why);
-    auto host=owned(new HostApplication);
     const auto& factory=module->getFactory();
     factory.setHostContext(host);
     PluginContextFactory::instance().setPluginContext(host);
@@ -87,6 +87,20 @@ void renderOffline(FILE* pipe, const fs::path& modulePath, const std::string& ci
             renderStage("synth setup");
             check(proc->setupProcessing(setup)==kResultOk,"VST3 rejected instrument processing");
         }
+#ifdef _WIN32
+        // HALion Sonic 7.1.40 on Windows can abort in FreeLibrary after
+        // playing a loaded bank. Keep a private pre-bank snapshot. Restoring
+        // it while the controller is alive lets the sampler retire the bank.
+        const bool resetBank=isSynth && !inspect && !data.empty() &&
+                             cid=="8070628D8A894713A7FF69E89507DAEA";
+        MemoryStream initialBank;
+        if (resetBank) {
+            renderStage("capture initial bank");
+            auto uid=FUID::fromTUID(info.ID().data());
+            check(PresetFile::savePreset(&initialBank,uid,c,ctrl) && initialBank.getSize()>0,
+                  "HALion Sonic initial state unavailable");
+        }
+#endif
         if (!data.empty()) {
             MemoryStream preset(data.data(),data.size());
             auto uid=FUID::fromTUID(info.ID().data());
@@ -151,6 +165,8 @@ void renderOffline(FILE* pipe, const fs::path& modulePath, const std::string& ci
         renderStage("activate");
         check(c->setActive(true)==kResultOk,"VST3 activation failed");
         proc->setProcessing(true);
+        uint32_t delay=0;
+        std::exception_ptr failure;
         try {
             for (auto& change:changes) {
                 bool matched=false;
@@ -176,7 +192,7 @@ void renderOffline(FILE* pipe, const fs::path& modulePath, const std::string& ci
                 pump(streaming ? 14000 : 4800);
             }
             renderStage("audio");
-            const uint32_t delay=proc->getLatencySamples();
+            delay=proc->getLatencySamples();
             check(delay<=rate*5,"VST3 latency exceeds five seconds");
             // Keep the main thread available for sampler loading and controller messages.
             auto processing=std::async(std::launch::async,[&] {
@@ -230,16 +246,26 @@ void renderOffline(FILE* pipe, const fs::path& modulePath, const std::string& ci
             });
             while(processing.wait_for(std::chrono::milliseconds(3))!=std::future_status::ready) pump(4);
             processing.get();
-            renderStage("output");
             check(proc->getLatencySamples()==delay,"VST3 latency changed during render");
-            check(std::fwrite("QDR1",1,4,pipe)==4 && std::fwrite(&delay,4,1,pipe)==1 &&
-                  std::fwrite(audio.data(),sizeof(float),audio.size(),pipe)==audio.size() &&
-                  std::fflush(pipe)==0,"Output pipe unavailable");
         } catch(...) {
-            proc->setProcessing(false); c->setActive(false); throw;
+            failure=std::current_exception();
         }
         proc->setProcessing(false); c->setActive(false);
         block.unprepare();
+#ifdef _WIN32
+        if (resetBank) {
+            renderStage("release sampler bank");
+            MemoryStream bank(initialBank.getData(),initialBank.getSize());
+            auto uid=FUID::fromTUID(info.ID().data());
+            check(PresetFile::loadPreset(&bank,uid,c,ctrl),"HALion Sonic state cleanup failed");
+            pump(1000);
+        }
+#endif
+        if (failure) std::rethrow_exception(failure);
+        renderStage("output");
+        check(std::fwrite("QDR1",1,4,pipe)==4 && std::fwrite(&delay,4,1,pipe)==1 &&
+              std::fwrite(audio.data(),sizeof(float),audio.size(),pipe)==audio.size() &&
+              std::fflush(pipe)==0,"Output pipe unavailable");
         renderStage("unload");
         return;
     }

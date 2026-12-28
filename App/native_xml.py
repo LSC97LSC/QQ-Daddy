@@ -72,7 +72,7 @@ def event(path,title,start,dur,offset,enabled,fi,fo):
  seg=ac.find('.//list[@name="Segments"]/item');val(seg,'Length',frames,'int')
  curve(e,'FadeIn',fi,rate);curve(e,'FadeOut',fo,rate)
  return e
-def track(title,gain,events,muted=False):
+def track(title,gain,events,muted=False,*,fader=None):
  global runtime
  t=clone(at);name(t.find('obj[@name="Node"]'),title)
  ev=t.find('obj[@name="Node"]/list[@name="Events"]');ev.clear();ev.attrib.update(name='Events',type='obj');ev.extend(events)
@@ -80,7 +80,8 @@ def track(title,gain,events,muted=False):
  d=t.find('obj[@name="Track Device"]');val(d,'Flags',2 if muted else 0,'int')
  a=d.find('member[@name="DeviceAttributes"]');val(a.find('member[@name="Name"]'),'String',title,'string')
  v=a.find('member[@name="Volume"]');val(v,'AnchorValue',gain)
- if str(gain) in gainmap:val(v,'Value',gainmap[str(gain)]['value'])
+ if fader is not None:val(v,'Value',fader)
+ elif str(gain) in gainmap:val(v,'Value',gainmap[str(gain)]['value'])
  elif gain==0:val(v,'Value',24517)
  else:raise ValueError('Gain has not been calibrated: '+str(gain))
  if muted:val(a,'SoloFlag',1,'int')

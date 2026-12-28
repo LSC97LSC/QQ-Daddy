@@ -42,8 +42,10 @@ def check(cli, work):
     try:
         request('initialize', protocolVersion='2025-06-18')
         routes = call('transfer_formats')['routes']
-        assert len(routes) == 17 and len(routes['.als']) == 11 and 'flp' in routes['.als'] and 'flp' not in routes['.flp']
-        for source, target, key in [(als, 'cpr', 'midi_notes'), (als, 'flp', 'midi_notes'), (session, 'flp', 'audio_events'), (session, 'dawproject', 'audio_events')]:
+        assert len(routes) == 19 and len(routes['.als']) == 12 and 'ptx' in routes['.als'] and 'flp' in routes['.als'] and 'flp' not in routes['.flp']
+        assert 'aaf' in routes['.acep'] and 'aaf' in routes['.wav'] and len(routes['.aaf'])==9 and 'ptx' in routes['.aaf']
+        assert 'aaf' not in routes['.als'] and 'mid' not in routes['.aaf']
+        for source, target, key in [(wav, 'aaf', 'audio_events'), (wav,'ptx','audio_events'), (session,'ptx','audio_events'), (als, 'cpr', 'midi_notes'), (als, 'flp', 'midi_notes'), (session, 'flp', 'audio_events'), (session, 'dawproject', 'audio_events')]:
             meta = call('transfer_inspect', source=str(source))
             assert meta[key] == 1
             args = dict(source=str(source), format=target, output_dir=str(work))
@@ -51,6 +53,15 @@ def check(cli, work):
             result = call('transfer_project', source_sha256=meta['source_sha256'], **args)['result']
             assert result[key] == 1 and result['readback_verified'] and not result['host_open_verified']
             assert call('transfer_inspect', source=result['project'])[key] == 1
+            if target=='aaf':
+                assert result['mono_tracks']==2 and result['sample_rate']==48000
+                for name,details in result['aaf_files'].items():
+                    saved=str(Path(result['project']).with_name(name))
+                    info=call('transfer_inspect',source=saved)
+                    assert info['audio_events']==1 and info['source_sha256']==details['sha256']
+                    result2=call('transfer_project',source=saved,source_sha256=info['source_sha256'],
+                                 format='acep',output_dir=str(work))['result']
+                    assert result2['audio_events']==1 and result2['readback_verified']
             print(source.suffix, target, key, 'ok')
     finally:
         proc.stdin.close()

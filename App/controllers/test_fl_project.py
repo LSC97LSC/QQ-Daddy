@@ -52,7 +52,7 @@ def check(cli, bundle, work, samples=None):
         assert hello['version']==index['version']
         assert rpc('tools/list')['tools']==index['mcp']['tools']
         routes=call('transfer_formats')['routes']
-        assert len(routes)==17 and len(routes['.flp'])==10 and all('flp' in v for k,v in routes.items() if k!='.flp')
+        assert len(routes)==19 and len(routes['.flp'])==11 and 'ptx' in routes['.flp'] and all('flp' in v for k,v in routes.items() if k!='.flp')
         data=json.loads((work/'新建FL工程.json').read_bytes())
         del data['op']
         f=work/'Piano.flp'

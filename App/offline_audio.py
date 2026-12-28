@@ -146,14 +146,19 @@ def execute_stage(spec,pcm,notes,rate,frames,start,bpm,edits,inspect=False):
         data.extend(memoryview(np.ascontiguousarray(pcm,dtype='<f4')).cast('B'))
     try:
         proc=subprocess.run([str(binary),'--render',str(module),spec['cid']],input=data,
+                            env=dict(os.environ, QQ_DADDY_RENDER_TRACE='1'),
                             capture_output=True,timeout=120,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
     except subprocess.TimeoutExpired as e:
         raise ValueError('Isolated VST3 render timed out. No preview retained.') from e
     finally:
         data.clear()
     if proc.returncode:
-        desc=proc.stderr.decode('utf8','replace').split('Render failed: ')[-1].strip()[-240:]
-        raise ValueError(spec['name']+' failed in the isolated host: '+(desc or str(proc.returncode)))
+        log=proc.stderr.decode('utf8','replace')
+        stage=next((s[11:][:48] for s in reversed(log.splitlines()) if s.startswith('QD render: ')), 'unknown')
+        desc=log.rpartition('Render failed: ')[2].strip()[:240] if 'Render failed: ' in log else ''
+        code=f'{proc.returncode} (0x{proc.returncode & 0xffffffff:08X})'
+        raise ValueError(f"{spec['name']} failed in the isolated host: {code}, last stage: {stage}. "
+                         + (desc+' ' if desc else '') + 'No preview delivered. See the offline instrument guide.')
     if inspect:
         need(proc.stdout.startswith(b'QDP1'),'Invalid plugin parameter reply')
         return json.loads(proc.stdout[4:])

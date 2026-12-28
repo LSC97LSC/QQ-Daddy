@@ -1,0 +1,80 @@
+"""Build the standalone Chinese DAW report from the manual and actual transfer routes."""
+import sys
+from html import escape
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'App'))
+from migration_in import INPUTS, OUTPUTS, outputs
+from convert_project import VERSION
+from mcp_hosts import catalog
+
+
+def report():
+    matrix = (ROOT/'Manuals/editions/daw-matrix.html').read_text(encoding='utf8')
+    labels = {'cpr':'Cubase','npr':'Nuendo','xml':'轨道存档','acep':'ACE Studio','dawproject':'交换工程',
+              'logicx':'Logic Pro','flp':'FL Studio','rpp':'REAPER','mid':'MIDI','mmp':'LMMS','mmpz':'LMMS 压缩','aaf':'Pro Tools','ptx':'Pro Tools 试用'}
+    header = ''.join(f'<th>{labels[f]}<br><code>.{f}</code></th>' for f in OUTPUTS)
+    rows = []
+    for extension, name in INPUTS.items():
+        row = f'<tr><th>{escape(name)} <code>{extension}</code></th>'
+        for f in OUTPUTS:
+            if f not in outputs(extension) or (extension=='.wav' and f in ('mid','mmp','mmpz')):
+                val, kind = '—', 'x'
+            elif f in ('mid','mmp','mmpz'):
+                val, kind = '音符', 'm'
+            elif f in ('xml','aaf','ptx') or extension in ('.wav','.aaf','.ptx'):
+                val, kind = '音频', 'a'
+            elif extension in ('.mid','.midi','.mmp','.mmpz'):
+                val, kind = '音符', 'm'
+            else:
+                val, kind = '可选', 'p'
+            row += f'<td class="{kind}">{val}</td>'
+        rows.append(row+'</tr>')
+    return '''<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QQ Daddy · DAW 支持列表</title>
+<style>
+*{box-sizing:border-box}html{scroll-padding-top:20px}body{font:16px/1.7 "Microsoft YaHei UI","PingFang SC",sans-serif;color:#242f32;background:#f6f5ef;margin:0}main{max-width:1330px;margin:auto;padding:24px 4vw 52px}
+header{background:#103c40;color:#fff;padding:32px 4vw 26px;border-radius:18px}
+small{font-size:14px;letter-spacing:.05em}header small{color:#99d7cd}h1,h2,h3{line-height:1.35;margin:0 0 .5em}h1{font-size:clamp(26px,3vw,40px);margin:12px 0}h2{font-size:25px;color:#154e51}h3{font-size:18px;color:#153f42}p{margin:.5em 0}
+a{color:#145854;text-underline-offset:3px}nav{display:flex;gap:15px;flex-wrap:wrap;margin:18px 0 0}nav a{color:white}section,article{margin-top:22px;border:1px solid #d6dbd5;background:white;border-radius:15px;padding:24px}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:18px}.cards article{margin-top:16px}.cards p{font-size:15px}
+table{border-collapse:collapse;width:100%;text-align:left;font-size:14px}th,td{border-bottom:1px solid #dddcd4;vertical-align:top;padding:10px}thead th{background:#e1ede9;color:#144f4d}
+code{font-family:Consolas,monospace;font-size:.95em;overflow-wrap:anywhere}button{cursor:pointer}
+[data-en],[hidden]{display:none!important}td:first-child{font-weight:650}.scroll{overflow:auto;max-height:76vh;margin:16px 0}.routes{white-space:nowrap}.routes td,.routes th{text-align:center;padding:8px}.routes thead th{position:sticky;top:0;z-index:1}.routes tr th:first-child{position:sticky;left:0;text-align:left;background:#f4f2ed;z-index:2}.routes thead th:first-child{z-index:3}.routes tr:hover td{box-shadow:inset 0 0 0 30px #23635413}
+.x{color:#aaa}.a{background:#e2f1ed;color:#085e53}.m{background:#e8effd;color:#294f87}.p{color:#524834}summary{cursor:pointer;color:#195458}strong{font-weight:650}footer{margin:18px 0;color:#536362;font-size:14px}
+@media(max-width:850px){.cards{display:block}main{padding:12px}section,article,header{padding:16px}#daw-matrix input{width:100%}}
+@media print{main{max-width:none;padding:0}header,nav a,header small{background:white;color:black}nav{display:none}.scroll{max-height:none;overflow:visible}.routes td,.routes th{position:static!important;white-space:normal;overflow-wrap:anywhere;font-size:7pt;padding:3px}tr,article{break-inside:avoid}section{border:0;padding:0}#move{break-before:page}@page{size:A4 landscape;margin:11mm}}
+</style><main><header><small>QQ Daddy　·　''' + VERSION + '''　/　Windows 完整版与 Lite 版</small>
+<h1>我的 DAW 能做到哪一步？</h1>
+<p>控制打开的工程，看实时 MCP 一栏。想改音符、另存工程或换软件，看离线编辑和迁徙表。</p>
+<p>''' + str(len(catalog())) + ''' 个 MCP 工具　·　''' + str(len(INPUTS)) + ''' 种输入后缀　·　''' + str(len(OUTPUTS)) + ''' 种输出后缀</p>
+<nav><a href="#aaf">Pro Tools 交接</a><a href="#daw-matrix">逐款查 DAW</a><a href="#move">查输入与输出</a><a href="#sound-lab">实时连接和试听</a></nav></header>
+<section id="aaf"><h2>Pro Tools 工程交接</h2><p>接收端已有 AAF 和 PTX 打开失败的反馈。交付前务必在目标版本试开，同时准备统一零点的 WAV 分轨。</p>
+<p id="ptx"><strong>新建原生 PTX（试用）</strong>　输出选 Pro Tools 原生工程 (.ptx)。请把 Project.ptx 和同级 Audio Files 一起交付。单独保留各音频块和轨道推子。可读的片段增益、声像和淡化写进 WAV。ACE 范围标记保留起点。48 kHz / 24 位，最多 64 条音轨、1500 个片段。未输出原生 MIDI、AAX 或复杂自动化。使用 2024.10.2 结构，文件回读通过，尚待 Pro Tools 12.5 实机验证。建议准备 AAF 备用。</p>
+<p>先确定手里的文件和目的。两边各自按源工程的时间线转换，不会自动对齐其他工程。</p>
+<div class="cards"><article><h3>送往 Pro Tools　·　ACEP 或 WAV → AAF</h3>
+<p>进入「迁徙工程」，选择 .acep 或单个 WAV，输出选「Pro Tools 12.5 / AAF」。虚拟乐器、歌声、复杂自动化和效果应先渲染为音频。</p>
+<p><strong>推荐发送 Project.aaf。</strong>音频内嵌，片段可以分开移动，片段音量、推子、左右平衡与淡化已写进声音。对方按 48 kHz、24 位打开为新会话，复核 .L 全左与 .R 全右。</p>
+<p>要尝试可编辑参数，单独打开 Editable.aaf，检查剪辑增益、音量自动化和淡化。两份不能叠放。连续自动化、插件及原生混音状态无法保证还原。文件已回读，尚待 Pro Tools 实机播放确认。</p></article>
+<article><h3>从 Pro Tools 转出　·　原生 PTX 或音频 AAF</h3>
+<p>保留工程旁的 Audio Files 文件夹，拖入 .ptx，点击「检查源工程」。检查通过后选目标格式，转换结果和媒体放在一起。Agent 可直接用 <code>ptx_inspect</code> 查每个片段。</p>
+<p><strong>PTX 试读</strong>保留可识别的单声道、成对立体声原音剪辑及其位置、长度和源偏移。读取本地 WAV / AIFF，保留原始 PTX。转 ACE 可编辑淡化、轨道起始推子、片段基础增益、可识别的静态声像与静音。交叉处延伸两侧素材，淡化用 ACE 默认形状。标记写入标记轨，音量变化写进 WAV。其他格式将淡化和音量印入音频。未完整还原片段静音、总线、变速和动态声像，跳过 AAX、MIDI 与备用播放列表。请降低监听音量。</p>
+<p>需要混音效果时可改用宿主导出的音频 AAF，识别到的增益、声像、淡化将印入音频。复杂处理请先在源端渲染。</p></article></div>
+<p><strong>本版验证</strong>　两份 12.5.0 工程分别可用 479 / 481 和 24 / 25 个片段。缺少媒体或裁切越界的片段按部分完成报告。大工程的 ACE 文件回读到 429 个淡入、433 个淡出，包含 238 对交叉淡化和 10 个标记。小工程的八种输出均已回读。12.8.3 样例另测了 AIFF 左右声道。没有用 Pro Tools 打开这些输出。</p></section>''' + matrix + '''
+<section id="move"><h2>迁徙工程　·　从左侧输入查目标格式</h2>
+<p>横向查看各列。「可选」取决于实际能读出的音符或音频。「音频」和「音符」只迁徙对应内容。「—」表示无此迁徙路径或源类型没有对应内容。同格式另存请看上表。</p>
+<div class="scroll" tabindex="0"><table class="routes"><thead><tr><th>输入 ↓　输出 →</th>''' + header + '''</tr></thead><tbody>''' + ''.join(rows) + '''</tbody></table></div>
+<p>表格按程序提供的转换方向生成，未逐一在目标宿主试听。没有可用内容时不会生成空工程。Steinberg XML 通用输出仅搬运 WAV，ACE 与 Steinberg 之间另有专用迁徙。WAV 转 MIDI 请用主界面「音频转 MIDI」。</p>
+<p>通用迁徙以第一速度和 4/4 为基准，优先保留绝对时间。插件、路由和复杂自动化通常需重建。PTX 优先读取可识别的固定速度，无法确认时按 120 BPM 定位。Logic 试写限 32 轨、512 个片段、256 MiB 和 44.1 / 48 kHz。ACE 转 DAWproject 支持本地 MP3、FLAC 和 AIFF 解码，保留淡化时长和静态电平。Studio One 导入有忽略淡化的反馈，勾选「将淡化写入音频」可将平滑淡化直接写入各片段，原手柄不再可调。导出可超过 512 MiB，外部归档导入时压缩前后仍各限 512 MiB。</p></section>
+<section id="sound-lab"><h2>实时连接和试听</h2>
+<p><strong>只改已保存的工程</strong>　不需要 MIDI 端口、监听插件或打开 DAW。MCP 还提供文件工具，调用它们不会自动改动正在播放的工程。请另存并打开结果核对。</p>
+<p><strong>实时控制</strong>　Cubase 与 Nuendo 需要独立的 MIDI Remote 收发端口，Windows 可用 loopMIDI。先核对宿主、工程、通道、参数及回执。自动化读写开关不等于写入曲线。VariAudio、AudioWarp 和插件私有界面不在这条控制路径内。</p>
+<p><strong>音源与音色</strong>　可查本机音源和工程实例，按可用预置与公开参数尝试载入、修改和回读。能调整哪些参数取决于音源的开放范围。离线渲染可用已保存状态和支持的素材进行片段对比，试听后释放内存。要听当前工程的实际效果链，请在目标信号经过的位置使用 QQ Daddy VST3，并让宿主输出声音。</p>
+<p>实时实机范围来自已完成的 14 版验证。本轮验证 Windows 文件读写、MCP 请求和转换结果。两版的工程功能相同，只有完整版提供分轨并需配套资源。</p></section>
+<footer>QQ Daddy　·　''' + VERSION + '''　/　文件回读确认输出内容，目标宿主的打开和播放需单独验证。</footer></main></html>'''
+
+
+if __name__ == '__main__':
+    Path(sys.argv[1]).write_text(report(), encoding='utf-8')
+

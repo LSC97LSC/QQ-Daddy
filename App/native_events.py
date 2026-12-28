@@ -347,7 +347,8 @@ class Arrangement:
             else:
                 record_loss('volume_envelope_linear','片段音量包络的直线段可按原始采样位置和幅度点写入音频。',True)
         db = 20*math.log10(gain) if gain else -70.
-        if gain and not -70 <= db <= 30:
+        # The saved linear multiplier is float32. Round trips of -70 dB can drift by < 1e-6 dB.
+        if gain and not -70.000001 <= db <= 30.000001:
             record_loss('gain_range','片段静态增益超出 ACE 可写范围，已限于 -70 至 +30 dB。')
         source_path = segs[0]['path']
         seg = segs[0]

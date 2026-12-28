@@ -1,4 +1,8 @@
-# QQ Daddy 1.4.66 · Agent 编辑工程
+# QQ Daddy 1.5.4 · Agent 编辑工程
+
+### Pro Tools 12.5 · 离线 PTX 试读与音频 AAF
+
+ACEP 或 WAV 可生成内嵌 AAF。反向可直接读取 Pro Tools 12 的 PTX 音频剪辑，也可选导出的音频 AAF。先调 ptx_inspect，核对 ptx.skipped、采样率和时间位置。PTX 转 ACE 保留受支持的淡入淡出、推子、声像、剪辑增益和场景标记。音量变化写入新 WAV。其他格式将可识别的淡化、增益和静态声像写进媒体。AAX 插件跳过。使用 transfer_formats、transfer_inspect 和 transfer_project，详见 Agent 指南的 Pro Tools 章节。Pro Tools 无实时控制。用 transfer_project 传 format 为 ptx 从可用音频新建 PTX，保留 Project.ptx 和 Audio Files。工程模板为 2024.10.2，未验证 12.5 打开。已有 PTX 只读。文件已回读，待宿主实测。
 
 Agent 可以从磁盘读取工程，查询现有对象、修改指定字段并写出一份可以回读的工程副本。用户可以把修改后的副本放回对应的 DAW 继续编辑。下面只列本版新增接口的覆盖范围。
 

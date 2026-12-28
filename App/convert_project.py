@@ -53,11 +53,15 @@ def check_source(d):
     if d.get('timeSignatures')!=[{'barPos':0,'numerator':4,'denominator':4}]:errors.append('当前版本只支持固定 4/4 拍。')
     if not -70<=d.get('master',{}).get('gain',0)<=6:errors.append('主输出增益超出 ACE 范围。')
     for t in d.get('tracks',[]):
-        if not t.get('patterns') and not t.get('_plugins'):continue
+        if t.get('type')!='audio' and not t.get('patterns') and not t.get('_plugins'):continue
         if t.get('type')!='audio':errors.append('存在未渲染的 MIDI/歌声/乐器轨，请先转换成音频。');continue
         if not -10<=t.get('pan',0)<=10 or t.get('solo'):errors.append('轨道声像超出范围，或使用尚未校准的独奏。')
         if t.get('extraInfo'):errors.append('轨道存在未支持的附加处理数据。')
-        if not -20<=t.get('gain',0)<=0 and '_source_fader' not in t:errors.append('该轨道增益超出已校准的 -20 至 0 dB 范围，且缺少匹配的原生推子值。')
+        if '_source_fader' in t:
+            if not 0<=t['_source_fader']<=32768 or not math.isfinite(t.get('_source_anchor',t.get('gain',0))):
+                errors.append('原生推子值或增益无效。')
+        elif not -70<=t.get('gain',0)<=6:
+            errors.append((t.get('name') or '音轨')+'：轨道增益超出 ACE 的 -70 至 +6 dB 范围。')
         for c in t['patterns']:
             if c.get('timeUnit')!='sec':errors.append('音频片段必须使用秒时间单位。')
             if c.get('isStreaming'):errors.append('存在尚未下载完成的流式音频。')
@@ -77,6 +81,38 @@ def check_source(d):
     if d.get('chordTrack',{}).get('patterns'):errors.append('当前版本不迁移和弦轨。')
     if errors:raise ValueError('\n'.join(dict.fromkeys(errors)))
 
+def track_levels(track):
+    """Keep measured native controls. Never extrapolate the Steinberg fader law."""
+    original=track.get('gain',0.)
+    if '_source_fader' in track:
+        return original,0.
+    calibrated=min(0.,max(-20.,original))
+    return calibrated,original-calibrated
+
+
+def clip_levels(clip,delta):
+    requested=clip.get('gain',0.)+delta
+    editable=min(30.,max(-70.,requested))
+    return editable,requested-editable
+
+
+def _scaled_media(source,dst,db):
+    """Rare case where a compensated clip would itself exceed the editable range."""
+    import soundfile as sf
+    import numpy as np
+    with sf.SoundFile(source) as a:
+        if len(a)*a.channels*4+128>=2**32:
+            raise ValueError('补偿音频将超过 WAV RIFF 的 4 GB 限制。')
+        dst.parent.mkdir(exist_ok=True)
+        with sf.SoundFile(dst,'x',samplerate=a.samplerate,channels=a.channels,format='WAV',subtype='FLOAT') as b:
+            scale=10**(db/20)
+            for samples in a.blocks(blocksize=131072,dtype='float64',always_2d=True):
+                block=(samples*scale).astype('float32')
+                if not np.isfinite(block).all():raise ValueError('音频包含无效采样：'+str(source))
+                b.write(block)
+            if b.tell()!=len(a):raise RuntimeError('补偿音频采样数不一致：'+str(source))
+
+
 def prepare_media(d,source,out,log=print,reuse=None,intermediate=False):
     import soundfile as sf
     import numpy as np
@@ -88,8 +124,9 @@ def prepare_media(d,source,out,log=print,reuse=None,intermediate=False):
         src=(base/key).resolve()
         if not src.is_file():raise FileNotFoundError('缺少音频：'+str(src))
         info=sf.info(src)
-        if info.channels not in (1,2) or info.subtype not in ['FLOAT','PCM_16','PCM_24','PCM_32']:
-            raise ValueError('当前版本需要单声道或双声道 PCM / FLOAT 音频：'+str(src))
+        mp3=info.format=='MP3' and info.subtype=='MPEG_LAYER_III'
+        if info.channels not in (1,2) or not (mp3 or info.subtype in ('FLOAT','PCM_16','PCM_24','PCM_32')):
+            raise ValueError('当前版本需要单声道或双声道 PCM、FLOAT 或 MP3 音频：'+str(src))
         if round(need*info.samplerate)>info.frames:raise ValueError('片段超出源音频范围：'+str(src))
         if info.format in ('WAV','WAVEX'):
             media[key]={'source':str(src),'output':str(src),'file':src.name}
@@ -103,11 +140,12 @@ def prepare_media(d,source,out,log=print,reuse=None,intermediate=False):
         if dst.exists():raise FileExistsError('输出文件已存在：'+str(dst))
         log(f'准备音频 {i}/{len(req)}：{src.name}')
         with sf.SoundFile(src) as a,sf.SoundFile(dst,'w',samplerate=info.samplerate,channels=info.channels,format='WAV',subtype='FLOAT') as b:
-            while a.tell()<len(a):b.write(a.read(262144,dtype='float32',always_2d=True))
+            for block in a.blocks(blocksize=262144,dtype='float32',always_2d=True):
+                b.write(block)
+            if b.tell()!=info.frames:raise RuntimeError('转码音频采样数不一致：'+str(src))
         # A completed media file is accepted only when its float32 samples match.
         with sf.SoundFile(src) as a,sf.SoundFile(dst) as b:
-            while a.tell()<len(a):
-                x=a.read(262144,dtype='float32',always_2d=True)
+            for x in a.blocks(blocksize=262144,dtype='float32',always_2d=True):
                 if not np.array_equal(x,b.read(len(x),dtype='float32',always_2d=True)):raise RuntimeError('音频数据不一致：'+str(src))
         media[key]={'source':str(src),'output':str(dst),'file':dst.name,'source_sha256':sha(src),'output_sha256':sha(dst)}
     for t in d.get('videoTracks',[]):
@@ -117,6 +155,18 @@ def prepare_media(d,source,out,log=print,reuse=None,intermediate=False):
             src=(base/key).resolve()
             if not src.is_file():raise FileNotFoundError('缺少视频：'+str(src))
             videos[key]={'source':str(src),'output':str(src)}
+    # Key by path AND residual. One source can be shared by several differently levelled events.
+    for track in d['tracks']:
+        if track.get('type')!='audio':continue
+        _,delta=track_levels(track)
+        for clip in track.get('patterns',[]):
+            _,db=clip_levels(clip,delta)
+            key=(clip['path'],db)
+            if not db or key in media:continue
+            original=media[clip['path']]
+            dst=out/'Audio'/f'level_{len(media):04d}.wav'
+            _scaled_media(original['output'],dst,db)
+            media[key]=dict(source=original['source'],output=str(dst),file=dst.name)
     return media,videos
 
 def build_xml(d,snapshot,media,videos,destination):
@@ -128,21 +178,35 @@ def build_xml(d,snapshot,media,videos,destination):
     items.extend(c for track in d.get('markerTracks',[]) for c in track.get('patterns',[]))
     slots,palette=export_palette(color(item) for item in items)
     st={x['track']['trackUuid']:x['track'] for x in snapshot};sc={c['clipUuid']:c for x in snapshot for c in x['clips']}
-    tracks=[];events=fades=muted=0;plugin_count=0;warnings=[]
+    tracks=[];events=fades=muted=0;plugin_count=0;warnings=[];adjustments=[]
     for i,t in enumerate([t for t in d['tracks'] if t.get('type')=='audio'],1):
-        gain=t['gain'];n.gainmap[str(gain)]={'value':24517 if gain==0 else struct.unpack('f',struct.pack('f',685.1803826148858*gain+24516.60714534251))[0]}
+        gain,delta=track_levels(t)
+        if '_source_fader' not in t:
+            n.gainmap[str(gain)]={'value':24517 if gain==0 else struct.unpack('f',struct.pack('f',685.1803826148858*gain+24516.60714534251))[0]}
+        if delta:
+            title=st[t['uuid']]['trackName']
+            row=dict(track=i,name=title,track_uuid=t['uuid'],original_gain_db=t['gain'],output_gain_db=gain,
+                     clip_delta_db=delta,clips=len(t['patterns']),scaled_clips=[])
+            adjustments.append(row)
+            warnings.append(f'{title}：轨道推子 {t["gain"]:g} → {gain:g} dB，片段补偿 {delta:+g} dB。')
+            if t.get('_plugins'):
+                warnings.append(f'{title}：补偿会改变推子前插件的输入电平，请试听核对。')
         ev=[]
         for c in t['patterns']:
             q=sc[c['uuid']];start=c['pos']+c['clipPos']
             if abs(start-q['clipBeginSec'])>1e-8:raise ValueError('ACE 数据与时间线快照不一致。')
-            event=n.event(Path(media[c['path']]['output']),q['clipName'],start,c['clipDur'],c['clipPos'],c['enabled'],c['fadeIn']['length'],c['fadeOut']['length'])
-            if c.get('gain',0):n.val(event,'Volume',10**(c['gain']/20))
+            level,residual=clip_levels(c,delta)
+            key=(c['path'],residual) if residual else c['path']
+            if residual:
+                row['scaled_clips'].append(dict(clip_uuid=c['uuid'],media_db=residual,file=media[key]['file']))
+                warnings.append(f'{title}：片段增益达到可编辑边界，余下 {residual:+g} dB 写入独立浮点 WAV。')
+            event=n.event(Path(media[key]['output']),q['clipName'],start,c['clipDur'],c['clipPos'],c['enabled'],c['fadeIn']['length'],c['fadeOut']['length'])
+            if level or c.get('gain',0):n.val(event,'Volume',10**(level/20))
             ev.append(event)
             events+=1;muted+=not c['enabled'];fades+=sum(c[k]['length']>0 for k in ['fadeIn','fadeOut'])
-        tr=n.track(st[t['uuid']]['trackName'],gain,ev,muted=t.get('mute',False))
+        tr=n.track(st[t['uuid']]['trackName'],gain,ev,muted=t.get('mute',False),fader=t.get('_source_fader'))
         xml_color(tr,color(t),slots)
         a=tr.find('obj[@name="Track Device"]/member[@name="DeviceAttributes"]')
-        if '_source_fader' in t:n.val(a.find('member[@name="Volume"]'),'Value',t['_source_fader'])
         if '_source_anchor' in t:n.val(a.find('member[@name="Volume"]'),'AnchorValue',t['_source_anchor'])
         if t.get('pan'):
             pan=a.find('member[@name="Panner"]/bin[@name="audioComponent"]')
@@ -235,4 +299,4 @@ def build_xml(d,snapshot,media,videos,destination):
             companion['master']={'name':'主输出','gain':master.get('gain',0),'plugins':master.get('_plugins',[])}
             warnings.append('轨道存档 XML 的主输出无法随轨道导入 DAW，主输出推子及插件保存在同名 .plugins.json 内，可由本工具读回 ACE。')
         destination.with_suffix('.plugins.json').write_text(json.dumps(companion,ensure_ascii=False,indent=2),encoding='utf8')
-    return {'tool_version':VERSION,'audio_tracks':len(tracks),'audio_events':events,'muted_events':muted,'native_fades':fades,'video_tracks':len(video_tracks),'range_markers':markers,'point_markers':points,'audio_files':len(media),'vst3_inserts':plugin_count,'warnings':warnings,'xml':str(destination),'xml_sha256':sha(destination),'duration_seconds':duration,'palette':palette,'source_colors':len(slots),'xml_color_slots':len(set(slots.values())),'origin':'ACE saved project data; generated directly by converter'}
+    return {'tool_version':VERSION,'gain_adjustments':adjustments,'audio_tracks':len(tracks),'audio_events':events,'muted_events':muted,'native_fades':fades,'video_tracks':len(video_tracks),'range_markers':markers,'point_markers':points,'audio_files':len(media),'vst3_inserts':plugin_count,'warnings':warnings,'xml':str(destination),'xml_sha256':sha(destination),'duration_seconds':duration,'palette':palette,'source_colors':len(slots),'xml_color_slots':len(set(slots.values())),'origin':'ACE saved project data; generated directly by converter'}

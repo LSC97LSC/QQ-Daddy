@@ -27,6 +27,7 @@ def backend(cli, logic):
     if os.environ.get('QQ_DADDY_CLI'):
         candidates.append(Path(os.environ['QQ_DADDY_CLI']))
     if sys.platform == 'darwin':
+        candidates.append(Path.home() / 'Applications/QQ Daddy.app/Contents/MacOS/QQ Daddy CLI')
         candidates.append(Path('/Applications/QQ Daddy.app/Contents/MacOS/QQ Daddy CLI'))
     if os.name == 'nt':
         import winreg

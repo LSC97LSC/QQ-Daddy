@@ -51,7 +51,7 @@ def package(work):
         app=mac/'Setup'
         shutil.copyfile(main,app)
         app.chmod(0o755)
-        ver='1.4.66'
+        ver='1.5.4'
         info=dict(CFBundleIdentifier='com.qingaudio.qqdaddy.setup.'+mode,CFBundleName=title,
             CFBundleDisplayName=title,CFBundleExecutable='Setup',CFBundleIconFile='Setup',
             CFBundlePackageType='APPL',CFBundleShortVersionString=ver,CFBundleVersion=ver,QQInstallerRole=role,
@@ -180,8 +180,8 @@ def main():
         print(output.name,hashlib.sha256(data).hexdigest())
         return
     checkdir()
-    if not all('1.4.66' in inputs[k]['name'] for k in inputs if k.startswith(('full-','lite-'))):
-        raise ValueError('Refresh the 1.4.66 application lockfile before assembling installers')
+    if not all('1.5.4' in inputs[k]['name'] for k in inputs if k.startswith(('full-','lite-'))):
+        raise ValueError('Refresh the 1.5.4 application lockfile before assembling installers')
     assert shutil.disk_usage(cache).free > (10<<30)
     with tempfile.TemporaryDirectory(prefix='qq-install-test-',dir=cache) as tmp:
         work=Path(tmp)

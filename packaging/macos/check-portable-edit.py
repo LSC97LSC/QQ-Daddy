@@ -10,8 +10,8 @@ directory.mkdir()
 def run(**request):
     data=subprocess.check_output([str(cli),'--project-api','-'],input=json.dumps(request).encode())
     result=json.loads(data)
-    if result['version']!='1.4.66':
-        raise ValueError('Expected QQ Daddy CLI 1.4.66')
+    if result['version']!='1.5.4':
+        raise ValueError('Expected QQ Daddy CLI 1.5.4')
     return result
 
 source=directory/'第六小节.dawproject'
@@ -27,5 +27,5 @@ if run(op='query',source=str(output),kind='track')['items'][0]['values']['name']
     raise ValueError('中文轨道名称回读失败')
 with zipfile.ZipFile(output) as package:
     assert package.read('media/原音')==b'unchanged'
-print('1.4.66 packaged DAWproject CLI read/write passed for a Unicode track and embedded media',flush=True)
+print('1.5.4 packaged DAWproject CLI read/write passed for a Unicode track and embedded media',flush=True)
 

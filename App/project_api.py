@@ -284,6 +284,9 @@ def execute(q):
     if isinstance(op, str) and op.startswith('instrument.'):
         from instrument_api import execute as saved_instrument
         return dict(version=VERSION, **saved_instrument(q))
+    if op=='ptx.inspect' or (op=='summary' and Path(q.get('source','')).suffix.lower()=='.ptx'):
+        from ptx_audio import inspect_request
+        return inspect_request(q)
     if op=='fl.create':
         from fl_project import create
         return create(q,VERSION)

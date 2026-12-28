@@ -1,4 +1,4 @@
-"""Isolated CLI example for QQ Daddy 1.4.66+. Requires a trusted local VST3 instrument and preset."""
+"""Isolated CLI example for QQ Daddy 1.5.2+. Requires a trusted local VST3 instrument and preset."""
 import argparse
 import json
 from pathlib import Path
