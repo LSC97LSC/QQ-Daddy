@@ -1,10 +1,68 @@
-# QQ Daddy 1.5.44
+# QQ Daddy · 1.5.44 Stable
 
-## 1. 产品介绍 / About
+## 1. 产品介绍 / About the product
 
-QQ Daddy 为音乐人和可运行本地工具的 AI 助手提供工程迁徙、音频转 MIDI 和工程编辑工具。具体能力以本版文档为准。感谢参与宿主测试与提供 Mac 构建环境的社区成员。
+**QQ Daddy 让音乐人和能运行本地工具的 AI 助手一起整理工程、迁徙编曲、把录音转成 MIDI。** 你可以自己用桌面程序和 ARA 卷帘编辑器，也可以让 Agent 批量处理工程副本。Windows 与 macOS 均有完整版和 Lite 版。
 
-QQ Daddy helps musicians and local AI agents move projects, transcribe audio to MIDI and edit sessions. Consult the documentation at this tag for the features available then. We thank the community for DAW tests and Mac build environments.
+**QQ Daddy helps musicians and local AI agents edit sessions, move arrangements between DAWs and transcribe audio to MIDI.** Work directly in the desktop app or ARA piano roll, or have an agent process project copies. Both Full and Lite run on Windows and macOS.
+
+### 从一个具体任务开始 / Try it on a copy
+
+把与你安装版本匹配的 **请把这个喂给agent.zip** 整包交给能在本机执行命令的助手，让它先读“00-先读我”。比如，给它两份已经保存的 Cubase 工程，然后说：
+
+> 钢琴轨的踏板丢了一段。先比对这两个工程的音符。只在能一一对应的片段里补回缺少的 CC64，保留我已改过的点。遇到冲突就停下。另存副本，告诉我补了哪些点，检查其他轨道有没有变化。
+
+Give a local tool-capable agent the entire **Agent ZIP** for your version and edition. Ask it to start with the file beginning with “00”. With two saved Cubase projects, try the following request.
+
+> Compare the piano notes in my reference and edit. Restore missing CC64 pedal points only where the notes match one to one. Keep my edits and stop on conflicts. Save a copy, list the restored points and check all other tracks for changes.
+
+### 选对处理方式 / Choose a workflow
+
+| 你要做什么 | 1.5.44 能做什么 | Workflow and limits |
+|---|---|---|
+| 编辑已保存的工程 | 优先离线 CLI。可在支持的 CPR／NPR 中改轨名、加轨、写音符与控制器。先查结构，另存并回读。通常无需启动宿主或设置 MIDI 端口。 | Start with the offline CLI. Inspect a supported saved project, edit a copy and read it back. CPR/NPR operations include renaming, adding tracks and writing notes and controllers. |
+| 换一个 DAW 继续做 | 按源与目标组合迁徙可识别的 MIDI、音频片段和时间信息。查看转换报告，检查未识别区域、媒体、静音与输出。 | Transfer supported notes, audio clips and timing. Check the report and reopen the result to verify media, mutes and outputs. Plugin sounds, automation and routing may differ. |
+| 扒谱与编辑 | 把音频转成可编辑的 MIDI，在独立谱面编辑器或兼容宿主的 ARA 卷帘内修音符、时值和力度。 | Transcribe audio and refine pitch, duration and velocity in the standalone editor or an ARA-compatible host. |
+| 拆分分轨 | 仅完整版。另装兼容资源后，可按用途拆人声、伴奏或鼓件。支持 WAV 和 MP3，默认输出跟随输入。 | Full requires separate compatible resources for stems. Select a vocal, accompaniment or drum model. Output follows WAV or MP3 input by default. |
+| 试听与核对 | 单实例可按整句连续试听已保存的 VST3 乐器和 CC，或试听支持的插入效果。插件和音色需在本机可用。现场历史需实例授权并保留过数据。 | Replay a phrase with CC or audition supported inserts in isolation. Local plugins and sound libraries must be available. Live measurements require authorized, retained data. |
+| 改未保存的现场 | 实时 MCP 为试用功能。Cubase、Nuendo 需适配器及端口。REAPER 7 需手动启用 ReaScript。缺少连接时仍可处理支持的已保存工程。 | Live MCP is experimental. Cubase and Nuendo need an adapter and ports. REAPER 7 uses an opt-in ReaScript. Saved-file editing works independently. |
+
+### 宿主差异 / What changes with the DAW
+
+- **Cubase / Nuendo**　已在 Cubase 14、Nuendo 14 验证部分实时操作。Windows Cubase 14 的单次 Stereo Out 导出需空队列、可核对的前台设置和有效映射。独立工程与手动导出逐样本一致。Mac 版只核对了相应的模拟流程和输出文件。  
+  Selected live operations were tested in Cubase 14 and Nuendo 14. One Windows Cubase 14 export matched a manual reference sample for sample. It requires a visible export window, an empty queue and valid mapping. Mac checks covered simulation and files.
+- **Logic Pro / Studio One / Fender Studio Pro**　Logic d109 转 CPR／NPR 时可按确认范围建普通文件夹，不能据此认定已重建堆栈或总线。可编辑受支持的原生 SONG 副本，写入新 SONG 需要宿主模板。Fender Studio 普通版仅列交换文件途径。  
+  Logic d109 folders use confirmed row ranges. Check stacks and routing separately. Supported native SONG copies are editable. New SONG output requires a host template. Standard Fender Studio uses exchange files.
+- **REAPER / Ableton Live**　已保存的 RPP 可离线编辑。渲染主输出需本机 REAPER 独立进程。ALS 以编排视图为主，单轨试听不含设备与完整混音。  
+  Edit saved RPP files offline. Master rendering needs a separate local REAPER process. Live support centers on Arrangement View. Track previews omit devices and the full mix.
+- **其他格式 / Other formats**　另有 FL Studio、ACE Studio、Bitwig Studio、LMMS、Ardour、MIDI 和 DAWproject 等不同读写途径。Bitwig 原生工程只读。Pro Tools 的 PTX／AAF 曾有接收失败报告，请保留同起点 WAV 分轨。  
+  Support varies by direction for FL Studio, ACE Studio, Bitwig Studio, LMMS, Ardour, MIDI and DAWproject. Native Bitwig projects are read-only. PTX/AAF import failures have been reported. Keep aligned WAV stems for Pro Tools.
+
+**验收要点**　保留原工程和媒体。只改明确指定的内容，核对非目标轨道、处理历史、插件、自动化、路由和嵌套媒体引用。遇到未知结构或差异就停止。文件回读、宿主重开和实际试听分开记录。  
+**Before delivery** keep the original and its media. Check untouched tracks, processing history, plugins, automation, routing and nested media. Stop on unexplained changes. Report file checks, host reopening and listening separately.
+
+### 社区致谢 / Community acknowledgements
+
+| 老师 / Contributor | 帮助过我们的地方 | Contribution |
+|---|---|---|
+| Ayas 阿亚斯 | 多轮复测 Logic Pro 迁徙。在 Nuendo 14 打开转换后的工程副本，核对素材、音符、弯音和位置，还指出堆栈及输出连接需要进一步核实。 | Repeated Logic Pro transfers and checked media, notes, bends and timing in Nuendo 14, calling attention to unresolved stacks and output routing. |
+| 韶鸣绝句 | 在 Mac 上为 Fender Studio Pro 原生工程和控制桥适配提供测试资料。 | Provided Mac test material for native Fender Studio Pro projects and the control bridge. |
+| 小光♫（Crazymidi） | 提供 Mac 构建与测试环境，长期支持多个音乐软件项目。 | Provided a Mac runner and sustained support across our audio software projects. |
+| 仲景 | 协助复查 Cubase 12 的实际使用问题，帮助我们改进旧版兼容性。 | Reproduced Cubase 12 compatibility issues and helped us improve support for older hosts. |
+| これから流行ると思って（brucekomike） | 提供 Mac 测试环境，帮助我们在 Intel Mac 上构建和核对软件。 | Supplied a Mac runner and helped us build and check the software on Intel hardware. |
+
+也感谢每一位用工程副本复测并反馈问题的音乐人。Thank you to everyone who tested a project copy and told us what happened.
+
+### 作者与来源 / Attribution
+
+```text
+Based on QQ Daddy by Qing Audio / Ziqing Gu.
+Original source: https://github.com/Qing-Audio/QQ-Daddy
+Modified by: Qing Audio
+Modification date and summary: 2026-12-28 — Public source snapshots, build notes, release history and credits.
+```
+
+[构建说明 / Build](BUILD.md) · [更新记录 / Changelog](CHANGELOG.md) · [开发交接 / Handoff](AI_DEVELOPMENT_HANDOFF.md) · [第三方资料 / Third-party notices](THIRD-PARTY.md)
 
 ## 2. 许可证 / License
 
@@ -20,18 +78,124 @@ QQ Daddy helps musicians and local AI agents move projects, transcribe audio to 
 >
 > 许可证政策变更与后续 AI 维护说明见 [LICENSE_POLICY_CHANGE.md](LICENSE_POLICY_CHANGE.md)。 / See [LICENSE_POLICY_CHANGE.md](LICENSE_POLICY_CHANGE.md) for the policy record and future AI maintenance instructions.
 
-## 3. 本版下载与说明 / Downloads and manuals
+## 3. 最新版本下载与说明书 / Latest downloads and manuals
 
-[QQ Daddy 1.5.44 · 本版发布记录 / Release](https://github.com/Qing-Audio/QQ-Daddy/releases/tag/v1.5.44) · [手册 / Manuals](Manuals/)
+**1.5.44 · 2026-12-28**　Windows x64 · macOS Universal（Apple Silicon 和 Intel）
 
-自动生成的源码归档仅供开发。Source archives are for development. Installers, when available, are listed in the release.
+[中文使用指南](Manuals/使用说明.md) · [English user guide](Manuals/User%20Guide.md) · [Agent 操作指南 / Agent guides](Manuals/)
 
-## 4. 版本记录 / Version history
+本页正在整理历史安装包。请先通过 QQ 管理器获取已发布的 1.5.44。GitHub 的 Source code (zip) 和 Source code (tar.gz) 是源码归档，安装时请使用平台安装包。
 
-本标签保留 1.5.44 的产品代码，移除内部交接、私有传输与运行机配置。分轨模型请遵守第三方条款。完整历程与本版变化可在[项目首页](https://github.com/Qing-Audio/QQ-Daddy#history)查阅。
+The release archive is being prepared. QQ Manager already distributes 1.5.44. The automatic Source code archives are for developers. Use the installer for your platform.
 
-This tag preserves the product code for 1.5.44 with private deployment records, transfer jobs and runner settings excluded. Model terms apply separately. The [project page](https://github.com/Qing-Audio/QQ-Daddy#history) covers release and development history.
+<a id="history"></a>
+## 4. 逐版本更新记录 / Version history
 
-## 5. 历史版本下载 / Previous releases
+1.5.24 至 1.5.26 随 1.5.27 合并交付，1.5.28 至 1.5.31 随 1.5.32 合并交付，两段均无独立安装包。
+Development between 1.5.24 and 1.5.26 shipped with 1.5.27. Work from 1.5.28 through 1.5.31 shipped with 1.5.32. Neither group had separate installers.
 
-[历史版本 / All releases](https://github.com/Qing-Audio/QQ-Daddy/releases)
+有日期的行对应原发布页的正式记录（北京时间）。其余行是开发沿革，Stable 表示当时确认的稳定基线。
+Dated rows mark original releases in UTC+8. Other rows describe development milestones. Stable marks a confirmed baseline at the time.
+
+| 版本 / Version | 中文 | English |
+|---|---|---|
+| **1.5.44** Stable<br>2026-12-28 | Logic 转入 Cubase 或 Nuendo 时可按确认的轨道范围建立嵌套文件夹，并检查层级、静音、通道和未识别区域。不指定范围时保留平铺。总线路由和实际声音仍需核对。 | Map confirmed Logic track ranges to nested folders in Cubase or Nuendo. Check hierarchy, mutes, channels and unrecognized regions. Without a map, tracks stay flat. Verify bus routing and sound in the DAW. |
+| **1.5.43** | REAPER 后台渲染允许空扩展区块及已识别的 OSARA 默认未绑定峰值监听记录。活动监听或未知扩展会停止任务并说明原因。 | REAPER rendering accepts empty extension blocks and recognized default unbound OSARA Peak Watcher records. Active watchers and unknown extensions still stop rendering. |
+| **1.5.42** Stable | 手动启用配套 ReaScript 后，Agent 可读取 REAPER 7 未保存的现场，调整音量、声像、静音、独奏和轨道效果，支持撤销、同名轨区分及跨工程保护。 | An opt-in ReaScript bridge reads unsaved REAPER 7 sessions and controls volume, pan, mute, solo and track FX. It supports undo, duplicate track names and project identity checks. |
+| **1.5.41** | 复查已有 Logic 迁徙结果时，按轨核对名称、MIDI 片段边界、静音、事件归属和音频 PCM。缺少媒体或未识别的内容单列。 | Recheck earlier Logic transfers by track name, MIDI region bounds, mutes, event ownership and decoded PCM. Missing media and unverified material are reported separately. |
+| **1.5.40** Stable | 修正部分 CPR／NPR 新增音频轨重开后推子偏低的问题。按该工程的 0 dB 标尺和唯一匹配的立体声输入写入，标尺冲突时拒写。 | Fixed newly added CPR/NPR tracks reopening below unity. The writer uses the project's 0 dB scale and matching stereo input and stops on conflicting scale data. |
+| **1.5.39** | 修复部分已有工程无法添加轨道的问题。保留混合登记表中的轨道与附属事件编号，写后逐项查验引用，遇到悬空或重复项仍会停止。 | Adding tracks now preserves IDs for tracks and related events in supported mixed registries. References are checked after writing. Duplicate or dangling entries still stop the edit. |
+| **1.5.38** Stable<br>2026-12-28 | 调整 Cubase 和 Nuendo 轨序或名称时，可保留已识别的离线处理历史和嵌套媒体引用。路径核对通过后还要确认真实素材和宿主重开。 | Reordering or renaming Cubase and Nuendo tracks preserves recognized offline processing history and nested media references. Check the actual media and reopen the copy in the host. |
+| **1.5.37** Stable<br>2026-12-28 | 新增 logic.verify_transfer，可把原始 Logic d109 工程与已有 CPR／NPR 逐轨比较。分别报告差异和未核实项。 | The new logic.verify_transfer compares a Logic d109 project with an existing CPR or NPR by track, distinguishing differences from unverified items. |
+| **1.5.36** | 独立 VST3 试听可自行指定乐句时长，连续演奏音符和 CC。完整版分轨支持 WAV 和 MP3，默认跟随输入，可改输出格式。鼓轨回填请选择 WAV。 | Choose a phrase length for continuous VST3 auditions with notes and CC. Full accepts WAV or MP3 for separation and defaults to the input format. Choose WAV for drum replacement. |
+| **1.5.35** | Logic 转 CPR／NPR 的报告分项核对音符、控制器、弯音、程序切换和音频区域，标出仍需确认的部分。 | Logic to CPR/NPR checks now separate notes, controllers, pitch bend, program changes and audio regions, flagging remaining gaps. |
+| **1.5.34** | 修复经过 Logic 往返迁徙时部分独立 MIDI 控制轨丢失的问题，补充控制器和弯音核对。 | Fixed missing standalone MIDI control tracks on supported Logic round trips and improved controller and pitch-bend checks. |
+| **1.5.33** | 改进 Logic d109 编排读取。使用完整轨号和通道定位区域，识别带子拍位置的音频并核对 MIDI 和音频。 | Improved Logic d109 arrangement reading using full track numbers and channels. Sub-beat audio positions and MIDI/audio checks are supported. |
+| **1.5.32** Stable<br>2026-12-27 | Ableton Live 编排视图新增离线编辑、素材重连和单轨片段试听。导出换算速度与 Warp 锚点，写入需要固定速度 4/4 模板。试听不含设备和轨道混音。 | Edit saved Live arrangements, relink media and preview one audio track. Transfers use tempo and Warp anchors. Writing requires a fixed-tempo 4/4 template. Previews omit the device chain and track mix. |
+| **1.5.27** | RPP 跨格式迁徙补充控制器和弯音，改进 Logic 速度与拍号。SONG 模板可写普通 WAV。Studio One 和 Fender Studio Pro 的 Mackie Control 桥只验证了模拟回执。 | RPP transfers retain supported CC and pitch bends. Logic tempo and meter handling improved. SONG templates accept simple WAV clips. The Studio One and Fender Studio Pro Mackie bridge has simulated feedback tests only. |
+| **1.5.23** Stable | 离线新建、查询和另存 REAPER 工程，支持独立 MIDI 片段内的音符、控制器、弯音和常用轨道设置。 | Create, inspect and save REAPER project copies offline. Edit notes, controllers and pitch bend in independent MIDI items and adjust common track settings. |
+| **1.5.22** Stable | 通过本机独立 REAPER 进程渲染已保存工程，核对 24 位立体声 WAV。Cubase 的 Pattern 可查位置和长度，暂不展开步进音符。 | Render saved projects through a separate local REAPER instance and check 24-bit stereo WAV files. Cubase Pattern events expose positions and lengths without decoding individual steps. |
+| **1.5.21** | 增加 SONG 固定速度、静音及简单音频片段编辑。改进 Cubase 12 样本的段落读取、轨序、速度和点标记处理。 | Edit fixed tempo, mute and simple audio clips in supported SONG copies. Improved Cubase 12 section reading, track order, tempo and point marker handling. |
+| **1.5.20** | 支持在原生 SONG 副本中改独立音符，也可用宿主保存的模板将 MIDI、CPR 或 NPR 的音符写入 SONG。 | Edit independent notes in native SONG copies or transfer notes from MIDI, CPR or NPR using a host-saved SONG template. |
+| **1.5.19** Stable<br>2026-12-26 | 可从参考 CPR／NPR 补回缺少的 MIDI 控制点，保留已有编辑。片段切分可不同，音符仍须一一对应。 | Restore missing MIDI controller points from a reference CPR/NPR while preserving existing edits. Different part splits are supported when notes match unambiguously. |
+| **1.5.18** | 从参考工程恢复 MIDI 控制器和音符通道。写入前先匹配目标并检查差异。 | Restore MIDI controllers and note channels from a reference project after matching the target and checking differences. |
+| **1.5.17** | 可在支持的既有 MIDI 或乐器轨上写入 MIDI 片段。增加跨机复测和本地诊断，方便定位读写失败。 | Write MIDI parts to supported existing MIDI and instrument tracks. Added local diagnostics and cross-machine test materials. |
+| **1.5.16** | 扩展 CPR／NPR 普通轨道改名与离线编辑，按轨道 ID 和工程指纹确认目标。 | Extended ordinary track renaming and offline CPR/NPR editing with track IDs and project fingerprints. |
+| **1.5.15** Stable<br>2026-12-23 | 改进 Cubase 启动、映射冲突检查和空导出队列恢复。Windows 14.0.41 独立工程与手动缩混逐样本一致，Mac 仅验证队列模拟和文件验收。 | Improved Cubase startup, mapping checks and restoration of an empty export queue. One Windows 14.0.41 test matched manual output sample for sample. Mac tests covered simulation and file checks. |
+| **1.5.14** Stable | Windows Cubase 14 可通过 MIDI Remote 触发单次 Stereo Out 导出。需可核对的前台窗口和空队列，验证范围为 48 kHz、24 位 WAV。 | Windows Cubase 14 can trigger one Stereo Out export through MIDI Remote. The tested path requires a visible settings window, an empty queue and 48 kHz, 24-bit WAV. |
+| **1.5.13** | 新增已保存工程的输出总线、插入顺序和工作目录预检，开始试验 Cubase 原生导出命令。 | Added saved-project checks for output buses, insert order and working folders. Introduced experimental native Cubase export commands. |
+| **1.5.12** Stable<br>2026-12-21 | 补充 Cubase 12 的 MIDI Remote 乐器映射，改进单声道插入和直线事件音量包络试听。需分别核对宿主、插件和轨道支持情况。 | Added Cubase 12 MIDI Remote instrument mappings and improved previews of mono inserts and linear event volume envelopes. Check the host, plugin and track layout. |
+| **1.5.11** Stable | 插件分析分为读取已授权的历史和按保存设置独立重放。历史缺失时明确报告，不按静音处理。 | Distinguished authorized plugin history from isolated replay of saved settings. Missing history is reported separately from silence. |
+| **1.5.10** Stable<br>2026-12-20 | macOS 补齐离线 VST3 画面与试听、插件历史读取、Cubase 缩混预检和文件验收。插件需允许对应操作。 | Brought VST3 previews, plugin history and Cubase mixdown preflight and file checks to macOS, subject to plugin support and permissions. |
+| **1.5.9** Stable<br>2026-12-20 | 增加 Cubase 二次缩混预检、单次任务跟踪和立体声 WAV／MP3 验收。此版仍需在宿主前台确认导出。 | Added Cubase mixdown preflight, single-job tracking and stereo WAV/MP3 checks. In this version the user confirms export in the host. |
+| **1.5.8** Stable | Windows 可按需读取已授权的插件历史数据。可读取的内容取决于插件实例和实际保留的记录。 | On Windows, read authorized plugin history on demand. Availability depends on the instance and its retained data. |
+| **1.5.7** Stable | Windows 新增独立 VST3 效果器画面和音频试听，可按已保存状态重放。 | Windows can now replay saved VST3 effects in isolation for image capture and listening. |
+| **1.5.6** Stable<br>2026-12-18 | 加入全曲对拍示例，可保护音频片段起始秒数。Mac 的程序与分轨资源分开更新。12 月 18 日另补发两版 Agent 指南。 | Added a tempo-mapping example with an option to keep absolute audio starts. Mac applications and separation resources update separately. Both Agent kits received a documentation update on December 18. |
+| **1.5.5** Stable | 调整 Mac 安装器、程序和运行库的最低系统目标至 Ventura 13.3。最低系统上的首次启动仍待确认。 | Targeted macOS Ventura 13.3 for the installer, application and runtime. First launch on the minimum OS still needed verification. |
+| **1.5.4** Stable<br>2026-12-16 | Agent 指南改为优先离线操作。修复 Windows HALion Sonic 7.1.40 试听进程退出异常，验证四个弦乐声部及重复加载。 | The Agent guide now starts with offline editing. Fixed the Windows HALion Sonic 7.1.40 audition process failing on exit and tested four string parts and repeat loads. |
+| **1.5.3** | ACE 转 DAWproject 可将淡入淡出写进音频。改善 Windows 临时文件占用时的重试和报错。 | ACE to DAWproject can bake fades into audio. Improved retries and error reporting for locked temporary files on Windows. |
+| **1.5.2** | 分块核验大型 DAWproject，补充 ACE 的 MP3、FLAC、AIFF 素材。收到部分 AAF 和 PTX 无法打开的反馈。 | Large DAWproject outputs are checked in blocks. Added MP3, FLAC and AIFF media handling for ACE. Some AAF and PTX outputs failed to open in the target DAW. |
+| **1.5.1** | 试验导出带 Audio Files 文件夹的 PTX 音频工程，尚未确认 Pro Tools 能稳定接收。 | Introduced experimental PTX audio output with an Audio Files folder. Reliable import in Pro Tools remains unverified. |
+| **1.5.0** | 改善 ACE 转 Cubase、Nuendo 和轨道 XML 时的静态电平，报告推子、事件和素材补偿。 | Improved static gain conversion from ACE to Cubase, Nuendo and track XML. Reports show fader, event and media compensation. |
+| **1.4.69** | 改进 PTX 读取。向 ACE 迁徙时尽量保留片段淡化、静态电平、声像和标记。部分变化会写进音频，不迁徙 AAX。 | PTX import to ACE carries supported fades, static levels, pan and markers. Some gain changes are rendered into audio. AAX plug-ins are excluded. |
+| **1.4.68** | 试读 Pro Tools 12 已保存的 PTX 音频时间线，报告缺失媒体。 | Added experimental read-only import of saved Pro Tools 12 PTX audio timelines with missing media reporting. |
+| **1.4.67** | 新增 ACE 和 WAV 至内嵌音频 AAF 的试用交接，以及通过 AAF 读取音频编排。 | Added experimental embedded AAF export for ACE and WAV, and import of audio arrangements via AAF. |
+| **1.4.66** Stable<br>2026-12-14 | 完整版和 Lite 新增 FL Studio 工程双向迁徙。Agent 可离线创建含 Pattern、播放列表和 WAV 的原生 FLP。两版 ZIP 提供首次连接说明、创作示例和自动回读工具。兼容输出以 FL Studio 20.8.4 为目标，实际打开和播放仍待用户验证。 | Full and Lite now transfer projects to and from FL Studio. Agents can create native FLP files with patterns, Playlist clips and WAV audio offline. Both agent kits cover first-time setup, project creation and readback. Output targets FL Studio 20.8.4. Opening and playback in FL Studio still need host testing. |
+| **1.4.65** Stable | 完整版允许程序和分轨资源选择不同位置，并独立记住安装目录。保留兼容资源及自选模型。完整版和 Lite 的 Agent ZIP 增加 Ableton Live 首次连接步骤和只读检查，区分 QQ Daddy 的通道控制与可选的 Producer Pal 编曲操作。更新安装说明与用户手册。实际 Live 连接能力取决于本地组件。 | Full supports separate app and stem resource locations and remembers both paths. Compatible resources and optional downloads are preserved. Both editions include Ableton Live setup guidance and read-only connection checks in the agent ZIP. Updated guides distinguish QQ Daddy channel control from optional Producer Pal editing. Live features depend on the installed extensions. |
+| **1.4.64** Stable<br>2026-12-13 | 两版新增跨格式工程迁徙试用。可把支持的音符和 WAV 片段迁至十种目标格式，查看转换报告。Windows 增加 VST3 音源发现、预置检索、加载、参数回读和独立 MIDI 试听，修复 FM8 改参后保存重开可能丢失的问题。更新图文手册与 Agent 示例。完整版沿用独立分轨资源 1.0.0。 | Both editions add trial project conversion to ten destinations with content reports. Windows adds VST3 discovery, preset search, verified loading, parameter edits and isolated MIDI auditions. FM8 edits are processed before capture and checked after reopening. Manuals and agent examples are updated. Full reuses stem resources 1.0.0. |
+| **1.4.63** Stable<br>2026-12-13 | 两版新增实验性的 Logic Pro 离线工程编辑。可新建 MIDI 工程，在受支持的片段中增删或修改音符，另存 .logicx 副本，并从部分 4/4 DAWproject 编排导入内嵌音频与 MIDI。尚需 Logic Pro 实机打开和播放确认。用户手册增加实时控制、离线编辑、试听和文件格式说明。完整版的安装程序改为分别更新本体和分轨资源，Lite 沿用单包。 | Both editions add experimental offline Logic Pro editing. Create MIDI projects, edit notes in supported regions, save a new .logicx copy and import MIDI and embedded audio from supported 4/4 DAWproject arrangements. Opening and playback in Logic still need verification. The guides cover live control, offline editing, audio previews and file formats. Full separates application and stem resource updates. Lite remains a single package. |
+| **1.4.62** | 新增独立单轨内存试听。可从保存的 CPR、NPR 或音频文件渲染片段、比较可还原的音源和效果器参数变化，再释放缓存。需要本机安装相应插件和音色库，无法涵盖未保存的编辑与完整母线。 | Added in-memory previews of individual tracks from saved CPR or NPR projects and audio files. Compare supported instrument and effect changes and release the cache. Installed plug-ins and libraries are required. Unsaved edits and full master routing are excluded. |
+| **1.4.61** | 新增本地 DAW MCP。Cubase 和 Nuendo 14 在独立工程验证了混音控制、已有音源和效果器公开参数及监听。Bitwig、Ableton Live、FL Studio 提供有限的试验性接口。原有离线工程读写可独立使用。 | Added local DAW MCP. Dedicated Cubase and Nuendo 14 sessions verified mixer control, exposed parameters of loaded instruments and effects, and audio monitoring. Bitwig, Ableton Live and FL Studio have limited experimental adapters. Saved-project tools remain independent. |
+| **1.4.60** Stable<br>2026-12-11 | ARA 卷帘网格旁的「？」现在控制悬停说明。每次打开窗口默认关闭。点亮后，停在音符、力度栏、波形或工具上即可看到相应操作，再点一次立即收起。卷帘获得键盘焦点时也可以按 F1 切换。完整版与 Lite 版的图文手册均说明了这一操作。 | The ? beside the ARA piano-roll grid now toggles contextual help. Tips start off whenever the editor opens. Switch them on to see guidance for notes, velocity, waveforms and controls. Click again to dismiss the tip, or press F1 while the roll has keyboard focus. Both editions include the updated illustrated guide. |
+| **1.4.59** Stable | 在 ARA 编辑器切换轨道或重新打开窗口时，QQ Daddy 会恢复该事件上次选择的 Prism 或 QQ Daddy 视图。音频分析期间可以取消当前事件，其他轨道可继续工作。工程迁徙和独立 MIDI 编辑仍可离线使用。实时 MIDI 连接窗口支持复用 Cubase 或 Nuendo 的端口、查看宿主回执，以及在 Windows 上设置 loopMIDI 登录后静默启动。Agent 指南补充了 Cubase 事件绑定、空谱诊断和离线回读验收。Mac 主程序和 CLI 的构建目标为 macOS 14.0。 | The ARA editor remembers the last Prism or QQ Daddy view for each audio event. Cancelling analysis on one event keeps other tracks available. The live MIDI connection window reuses configured Cubase or Nuendo ports, checks for a matching host reply, and offers quiet loopMIDI startup on Windows. The agent guide covers Cubase event binding, empty-score diagnostics and offline verification. The Mac application and CLI target macOS 14.0. |
+| **1.4.58** Stable<br>2026-12-06 | 完整版与 Lite 版的音频转 MIDI 独立编辑器都可直接返回主页。Lite 提供工程迁徙和音频转 MIDI。完整版另含拆分分轨。两版各自附安装说明、用户使用说明书和 Agent 使用指南。 | Both editions can return to the home screen from the standalone MIDI editor. Lite includes project transfer and audio-to-MIDI editing. The full edition also includes stem separation. Each ships with installation instructions, a user manual and an agent guide. |
+| **1.4.57** | Lite 提供迁徙工程和音频转 MIDI，附对应的 CLI 与编辑器。 | Lite introduced project transfer and audio-to-MIDI with its own launcher, CLI and editor. |
+| **1.4.56** Stable | Windows ARA 在切换识别预设时保留冻结小节的音符和空拍，冻结音符仍可编辑。 | The Windows ARA editor preserves frozen notes and rests when switching recognition presets. Frozen notes remain editable. |
+| **1.4.55** | 连续写入音符时复用未改动的识别数据，缩短保存等待。 | Note insertion reuses unchanged analysis data to reduce save latency. |
+| **1.4.54** | 和弦识别支持省略五音的七和弦与扩展和弦。 | Chord identification supports seventh and extended chords with an omitted fifth. |
+| **1.4.53** | 显示选区和弦，支持修饰键框选逐音切换。 | The editor identifies selected chords and toggles notes during modified marquee selection. |
+| **1.4.52** | Ctrl 或 Shift 再次点击音符可取消选择。 | Ctrl-click and Shift-click toggle an individual note. |
+| **1.4.51** | 键盘随已选、框选或拖动的音高亮起。 | Piano keys highlight pitches during selection and dragging. |
+| **1.4.50** | 增加逐音冻结并保留其他声部。 | Individual notes can be frozen while retaining neighboring voices. |
+| **1.4.49** | 冻结音符可继续编辑，解冻保留当前编辑。 | Frozen notes remain editable and retain edits when thawed. |
+| **1.4.48** | 卷帘器增加复制、剪切、粘贴和锁定音符。 | The piano roll gained note copy, cut, paste and locking. |
+| **1.4.47** | 复制 ARA 轨道时复制识别和已编辑谱面。 | Duplicating an ARA track carries over analysis and edited notes. |
+| **1.4.46** Stable | Prism 参照页可直接显示原声钢琴和失真吉他的 PITCH。已保存的谱面可从原始音高数据绘图，并保留 MIDI 编辑。 | The Prism reference view displays acoustic piano and distorted guitar pitch data from existing scores, preserving MIDI edits. |
+| **1.4.45** Stable | Prism 参照页现在可以直接编辑音符，使用与 QQ Daddy 页相同的鼠标操作和快捷键。A 和 B 分别保存修改与撤销记录。钢琴导听和 MIDI 导出使用当前页编辑后的音符。 | The Prism take now uses the same piano roll controls and shortcuts as the QQ Daddy take. Each keeps its own edits and undo history. Piano monitoring and MIDI export use the edited notes of the active take. |
+| **1.4.44** Stable | Windows 版修复了在较深的工程缓存目录中生成 Prism 原版 MIDI 参照时的写入错误，支持中文长路径。 | On Windows, Prism MIDI reference generation now works in deeply nested project cache folders, including paths with Chinese characters. |
+| **1.4.43** Stable<br>2026-12-04 | Agent 可以在已保存的 Cubase／Nuendo 工程或 VST3 预置中查找当前音色公开的参数，以归一化值修改，并把已由插件重新加载核对的状态写入新文件。增加面向 Cubase／Nuendo 选中乐器轨的 MIDI Remote 适配器与专用端口配置。 | The Agent API discovers instrument parameters in saved Cubase or Nuendo projects and VST3 presets, edits normalized values, and writes a new file after reloading the plug-in state. A MIDI Remote adapter and dedicated-port setup are available for the selected instrument track in Cubase and Nuendo. |
+| **1.4.42** Stable<br>2026-12-04 | ARA 卷帘新增可折叠、可调整高度的力度栏。按音头横坐标单击即可写入力度，也可按住 Ctrl+Shift，在喇叭光标处上下拖动音符。工程打开期间，每个音频片段保留最近 48 步编辑，重开编辑窗口可继续撤销和重做。 | The ARA piano roll adds a resizable velocity lane. Click at a note onset to set its velocity, or hold Ctrl+Shift over a note and drag with the speaker cursor. The most recent 48 edits per audio modification remain available for undo and redo after the editor is reopened in the same project session. |
+| **1.4.41** | 工程迁徙页可分别选择输入格式和输出格式，下拉列表支持工程文件和会话文件夹。转换时自动保留可映射的静态设置，并报告目标格式中无法还原的内容。 | Project transfer gained separate input and output format selectors and support for selecting session folders. Conversion carries across supported static settings and reports items that the destination format cannot represent. |
+| **1.4.40** Stable | 可离线读取 Studio One 的 .song 与 Bitwig Studio 的 .bwproject 并查询已映射的片段和 MIDI 音符。Fender Studio Pro 的 .song 可送入同一读取器试用，普通版可检测会话并导出诊断。Fender 两种产品均待用户真实工程验证。桌面与 CLI 为 1.4.40，ARA / VST3 为 1.4.38，谱面编辑器为 1.4.37。 | Read saved Studio One songs and Bitwig arrangements directly, including mapped clips and MIDI notes. Fender Studio Pro songs and standard Fender sessions are available for compatibility testing. The desktop and CLI are 1.4.40, the plug-in is 1.4.38 and the score editor is 1.4.37. |
+| **1.4.39** Stable | 工程接口可以离线编辑 DAWproject、Ableton Live、FL Studio 20、REAPER、LMMS 和 Ardour 保存的指定字段，并把修改写入新的同格式工程副本。各格式的可写内容不同。桌面程序与 CLI 为 1.4.39，ARA 为 1.4.38，谱面编辑器为 1.4.37。 | The desktop and CLI can inspect and edit selected fields in DAWproject, Ableton Live, FL Studio 20, REAPER, LMMS and Ardour projects offline. Edits are verified in a new file of the same format. The application and CLI are version 1.4.39, the ARA plug-in is 1.4.38, and the score editor is 1.4.37. |
+| **1.4.38** | ARA 卷帘器在本次工程会话内保留最近 48 步音符编辑。关掉并重新打开插件窗口后仍可撤销与重做。连续编辑后，钢琴导听跟随最新谱面。此版组合使用 ARA 1.4.38 与独立程序 1.4.37。 | The ARA editor retains up to 48 note edits while the project stays open. Reopening the editor preserves undo and redo. Piano monitoring follows the latest edit. The 1.4.38 release pairs the 1.4.38 ARA plug-in with the 1.4.37 standalone application. |
+| **1.4.37** | 独立版音频转 MIDI 编辑器支持直接拖动窗口边缘调整大小，重新打开时恢复先前尺寸。 | The standalone audio-to-MIDI editor supports resizing by dragging its window edges and restores the previous window size on reopening. |
+| **1.4.36** | 独立版可以从音频直接进入谱面编辑器，编辑后可导出 MIDI。 | Standalone opens audio directly in the score editor and exports the edited MIDI. |
+| **1.4.35** | 工程迁移更新了速度与拍号的处理，补充了从 Cubase 工程转入 ACE 的核对。 | Project transfer updated tempo and meter handling and checked a Cubase-to-ACE transfer. |
+| **1.4.34** | 选中同音高的重叠音符时，E 只把前音的结束点缩短到后音的起点，保留演奏中的时间偏移。 | E trims overlapping selected notes of the same pitch at the following onset, preserving performed timing. |
+| **1.4.33** | 卷帘器加入剪开、合并等右键编辑操作，改进音符拖动、网格吸附和音高显示。 | The piano roll added split and merge commands and refined note dragging, grid snapping and pitch display. |
+| **1.4.32** | 原音与钢琴导听的音量旋钮移入卷帘器左侧，两个声部可以分别调节。 | The piano roll moved the original-audio and piano-guide level knobs to the left for independent adjustment. |
+| **1.4.31** | 拆分分轨页改用下拉菜单选择分轨类型和模型。 | The stem page switched to dropdowns for separation categories and models. |
+| **1.4.30** | 在 QQ Daddy 界面中加入 MSST 分轨模型、模型下载与用途说明。 | The stem interface added MSST models, model downloads and purpose descriptions. |
+| **1.4.29** | 原生工程接口补充了带属性的速度图处理，并核对了 CPR 和 NPR 文件。 | Native project tools added handling for attributed tempo maps and checked CPR and NPR files. |
+| **1.4.28** | 更新了卷帘编辑手势和导听连续性，核对了宿主网格、播放定位和音频片段裁切。 | Updated piano-roll gestures and guide continuity, with checks for host grids, seeking and event trims. |
+| **1.4.27** | Agent 可按需读取音频，已有 128 轨监听测试以及 Cubase 插件处理前后的信号对照。 | Agents can request audio on demand. Tests covered 128 tracks and signals before and after a Cubase effect. |
+| **1.4.26** | 加入实时 MIDI 传递，并核对 Cubase 中实际录制的音符。 | Added real-time MIDI relay and checked captured notes in Cubase. |
+| **1.4.25** | 识别模式可从缓存切换。卷帘器更新了灵敏度旋钮、选区高亮和窗口关闭操作。 | Recognition profiles can switch from cache. The editor revised the sensitivity knob, marquee highlighting and window close action. |
+| **1.4.24** | 识别加入音色模式与灵敏度选项，ARA 工程选项和音符编辑手势也得到更新。 | Recognition gained instrument profiles and sensitivity settings, alongside updates to ARA document options and note gestures. |
+| **1.4.23** | 加入整曲概览、当前范围、工程网格与跟随按钮，并显示分析进度。 | Added a full-song overview, visible range, project grid, follow control and analysis progress. |
+| **1.4.22** | Agent 可向 CPR／NPR 写入阶梯速度图和拍号，保留音频事件的位置。 | Agents can write stepped tempo and time-signature maps to CPR and NPR while preserving audio event placement. |
+| **1.4.21** | 主页采用「音频转MIDI」「迁徙工程」「拆分分轨」三个入口，并检查了中英文及不同显示缩放。 | The home screen groups Audio to MIDI, Project transfer and Stem separation. Both languages were checked at multiple display scales. |
+| **1.4.20** | 提供独立识别与 Prism 原版参照的 A/B 范例，并将歌曲分轨纳入桌面程序。 | Added A/B examples for independent recognition and original Prism reference, and song separation in the desktop application. |
+| **1.4.19** | 增加独立鼓分轨工作流程，核对五轨与六轨的输出数和时间位置。 | Added the drum separation workflow and checked the count and timing of five- and six-stem outputs. |
+| **1.4.18** | Windows 安装向导采用中文入口，保留双语应用与启动说明。 | The Windows setup wizard uses Chinese by default. The application and startup help retain both languages. |
+| **1.4.17** | 首次启动说明支持「下次不再显示」，用户可通过帮助入口重新查看。 | First-launch help can be dismissed for future launches and reopened from the help control. |
+| **1.4.16** | 更新 ARA 窗口尺寸调节的鼠标提示和界面配色，提供 Windows 安装程序。 | Updated ARA resizing cursors and interface colours and supplied a Windows installer. |
+| **1.4.15** | 采用 QQ Daddy 名称，更新谱面手势、钢琴导听和宿主播放定位。 | Adopted the QQ Daddy name and updated score gestures, piano monitoring and host transport positioning. |
+| **1.4.14** | 更新独立谱面窗口，同时提供 ARA、工程迁移和 Windows 安装程序。 | Updated the standalone score window and shipped the ARA, project transfer and Windows installer. |
+| **1.4.13** | 提供独立谱面编辑器与可核对的贝斯工程，并完成 ARA 测试。 | Supplied a standalone score editor and a bass review project, with ARA tests. |
+| **1.4.12** | 早期 QQ AI Daddy 支持从音频生成可核对的工程，并对照原厂识别结果编辑音符。 | Early QQ AI Daddy generated review projects from audio and supported note editing against the original recognition results. |
+
+## 5. 历史版本下载 / Previous release downloads
+
+[按版本查找安装包、手册和校验值 / Browse releases, manuals and checksums](https://github.com/Qing-Audio/QQ-Daddy/releases)

@@ -1,0 +1,23 @@
+# QQ Daddy · 开发交接 / Development handoff
+
+## 1.5.44 Stable · 2026-12-28
+
+本项目采用连续数字版本。稳定版由维护者明确指定。上一稳定基线为 1.5.42，上一次对外发行是 1.5.38。公开整理未改应用功能、DSP、工程格式或已交付的安装包。按[逐版记录](CHANGELOG.md)定位对应版本，用同一标签的代码、独立测试副本和同版本的用户材料复测。
+
+The maintainer designated 1.5.44 as stable. The preceding stable baseline was 1.5.42 and the preceding distribution was 1.5.38. Use matching version tags and guides. Publication does not change application behavior or rebuild installers.
+
+### 怎样接手 / Before editing
+
+- 先看 README、CHANGELOG、BUILD、许可与宿主专项指南。项目采用非商业源码共享条款。主仓库同时维护源代码和 Releases。历史以追加方式记录。后续每次修改需写明动机、复现方法、失败路径、改动、证据、未验证范围与回退点。禁止把私人工程、诊断原件或个人资料写入公开记录。
+- Review the guides and source terms. Keep source and releases together. Append the problem, reproduction, failed approaches, changes, checks, limits and rollback point for each revision. Use synthetic test material only.
+- 已保存工程优先使用离线 CLI。轨道名或顺序正确不能证明音频完整。曾经有编辑绕过拒写，只核对外层媒体，遗漏嵌套处理历史。不能根据缺失媒体提示推断文件被删除。遇到未知结构保留原件，报告不支持的字段。对照授权范围、源指纹、嵌套路径、媒体内容、禁用轨道、共享声明、插件、自动化和路由。分别记录文件回读、宿主重开及另存、听审。
+- Prefer offline CLI for saved projects. A previous edit bypassed a refusal and missed paths in processing history. Preserve the source when a structure is unknown. Check scope, media, nested references, disabled tracks, shared declarations, plugin state, automation and routing. Report file checks, host reopen and listening separately.
+
+### 本版回归重点 / Regression notes
+
+- 1.5.39 修复合法混合登记表拒写，但新音频轨在某些工程中重开会到约 −0.85 dB。1.5.40 改读工程标尺。一个 Cubase 14 样本另存、冷开后新推子为 0.00 dB。其他工程仍要复验。
+- 1.5.39 accepted supported mixed registries. New faders could reopen near −0.85 dB. The project-specific scale fix in 1.5.40 held at unity after saving and cold reopening one Cubase 14 case.
+- Logic 映射仅创建用户确认的普通文件夹。要核对未识别区域、素材和输出。REAPER 新增的空扩展与 OSARA 支持仅限已识别的非活动结构。当前版本 Mac 构建在 Apple Silicon 和 Rosetta 下执行过检查，未据此推断 Intel 实机或全部 DAW 实测。
+- Verify unresolved Logic regions, media and outputs separately from ordinary folders. REAPER accepts only supported inactive extension records. Mac build checks used Apple silicon and Rosetta. Native Intel and DAW coverage are separate.
+- 需要回退时先保留发生问题的工程副本与当前结果，再选择经过验证的版本。1.5.42 是历史稳定基线，无独立正式下载。回退软件不会撤销另存后的工程修改。
+- Keep the project copy and failing result before rollback. 1.5.42 was an internal stable milestone, with no standalone public download. Reinstalling software cannot undo project edits.
