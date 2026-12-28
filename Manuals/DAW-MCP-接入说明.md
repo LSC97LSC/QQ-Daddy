@@ -1,4 +1,4 @@
-# QQ Daddy 1.5.4 · Windows DAW MCP 联调包
+# QQ Daddy 1.5.6 · Windows DAW MCP 联调包
 
 ### Pro Tools 12.5 · 离线 PTX 试读与音频 AAF
 

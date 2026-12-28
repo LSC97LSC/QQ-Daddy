@@ -4,7 +4,7 @@ export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 PYTHONDONTWRITEBYTECODE=1 PIP_DISABLE
 private_cache="$HOME/Library/Caches/Qing Audio/QQ Daddy"
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 arch="${1:?architecture}"
-export MACOSX_DEPLOYMENT_TARGET=14.0
+export MACOSX_DEPLOYMENT_TARGET="$(cat "$(dirname "$0")/minimum-macos.txt")"
 work="${2:?dedicated staging directory}"
 native="${3:?verified native products directory}"
 inputs="${4:?verified private inputs directory}"
@@ -70,12 +70,12 @@ else
   clang -arch "$arch" "$root/packaging/macos/personal-launch.c" -o "$mac/QQ Daddy"
 fi
 cp "$mac/QQ Daddy" "$mac/QQ Daddy CLI"
-python3 - "$app" <<'PY'
+python3 - "$app" "$MACOSX_DEPLOYMENT_TARGET" <<'PY'
 import plistlib,sys
 from pathlib import Path
 p=Path(sys.argv[1])/'Contents/Info.plist'
 name='QQ Daddy Lite' if (p.parent/'Resources/edition-lite').exists() else 'QQ Daddy'
-p.write_bytes(plistlib.dumps(dict(CFBundleIdentifier='com.qingaudio.qqdaddy',CFBundleName='QQ Daddy',CFBundleDisplayName=name,CFBundleExecutable='QQ Daddy',CFBundlePackageType='APPL',CFBundleIconFile='QQDaddy',CFBundleShortVersionString='1.5.4',CFBundleVersion='1.5.4',LSMinimumSystemVersion='14.0',CFBundleDevelopmentRegion='zh_CN',CFBundleLocalizations=['zh_CN','en'],NSHighResolutionCapable=True)))
+p.write_bytes(plistlib.dumps(dict(CFBundleIdentifier='com.qingaudio.qqdaddy',CFBundleName='QQ Daddy',CFBundleDisplayName=name,CFBundleExecutable='QQ Daddy',CFBundlePackageType='APPL',CFBundleIconFile='QQDaddy',CFBundleShortVersionString='1.5.6',CFBundleVersion='1.5.6',LSMinimumSystemVersion=sys.argv[2],CFBundleDevelopmentRegion='zh_CN',CFBundleLocalizations=['zh_CN','en'],NSHighResolutionCapable=True)))
 PY
 icons="$work/QQDaddy.iconset"; mkdir "$icons"
 for z in 16 32 128 256 512; do
@@ -90,6 +90,7 @@ ditto "$native/$arch/QQ Daddy.vst3" "$vst"; ditto "$native/universal/QQ Daddy.co
 # Isolate all user state for the tests. The installed application writes in the user's own Library.
 mkdir -p "$work/test-home" "$work/temporary"
 export HOME="$work/test-home" TMPDIR="$work/temporary" NUMBA_CACHE_DIR="$work/jit"
+"$py" -B "$root/packaging/macos/ventura_runtime.py" smoke "$arch" "${QQ_EDITION:-full}"
 "$mac/QQ Daddy CLI" --check-runtime --result-file "$work/runtime.json"
 echo '{"op":"instrument.help"}' | "$mac/QQ Daddy CLI" --project-api - | grep -q instrument.parameters
 echo '{"op":"instrument.live.ports"}' | "$mac/QQ Daddy CLI" --project-api - | grep -q inputs
@@ -99,7 +100,7 @@ if [[ "${QQ_EDITION:-full}" == lite ]]; then
   "$py" -c 'import json,sys; from pathlib import Path; assert "QQ Daddy Lite" in Path(sys.argv[1]).read_text()' "$work/runtime.json"
 fi
 "$py" -B "$root/packaging/macos/functional-check.py" "$mac/QQ Daddy CLI" "$work"
-"$py" -B "$root/packaging/edition_docs.py" "${QQ_EDITION:-full}" 1.5.4 installer "$res/Manuals"
+"$py" -B "$root/packaging/edition_docs.py" "${QQ_EDITION:-full}" 1.5.6 installer "$res/Manuals"
 cp "$root/packaging/agent-kits/${QQ_EDITION:-full}/请把这个喂给agent.zip" "$res/Manuals/"
 # Exercise the exact user kit with the bundled CLI, outside the application.
 sample="$work/agent-first-run"
@@ -114,12 +115,12 @@ python3 "$root/packaging/macos/check_minimum.py" "$work/payload" "$arch" "$MACOS
 codesign --force --deep --sign - "$app"
 codesign --verify --deep --strict "$app"
 codesign --verify --strict "$vst"; codesign --verify --strict "$au"
-pkg="$work/out/QQ-Daddy-1.5.4-macOS-$arch-personal.pkg"
+pkg="$work/out/QQ-Daddy-1.5.6-macOS-$arch-personal.pkg"
 echo "Available space and size of this build before pkgbuild:"
 df -h "$work"
 du -sh "$work/payload" "$work/test-home" "$work/temporary"
 if [[ "${QQ_EDITION:-full}" == lite ]]; then
-  pkg="$work/out/QQ-Daddy-Lite-1.5.4-macOS-$arch.pkg"
+  pkg="$work/out/QQ-Daddy-Lite-1.5.6-macOS-$arch.pkg"
   python3 "$root/packaging/macos/lite-component.py" "$work/payload" "$pkg"
 else
   python3 "$root/packaging/macos/split_components.py" "$work" "$pkg" "$arch"

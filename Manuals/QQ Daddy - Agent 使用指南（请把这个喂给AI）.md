@@ -6,7 +6,13 @@
 
 ### 先选最短路径
 
+**全曲对拍，保持人声不动**　先读 [06-Cubase 全曲对拍.md](06-Cubase%20全曲对拍.md)。在解压目录运行 `python3 cpr_tempo.py inspect "TempoDemo.cpr"`（Windows 可用 python），再依次分析伴奏、核对锚点、另存、回读。示例有 4 个音频事件，3 个按拍定位、1 个按秒定位。真实工程要换成自己的速度图。脚本也为 1.5.4 和 1.5.5 CLI 提供兼容路径。分开汇报音频位置、节拍线和宿主回放的验收情况。
+
+**已有 CPR / NPR 从这里开始。** 解压整个 ZIP，在解压目录用 Python 3.10+ 运行 `python saved_cpr.py "已有工程.cpr" --out "盘点01"`。这是只读盘点，输出目录须为新目录。先读 [04-已有工程离线操作.md](04-已有工程离线操作.md)。按 ID 查轨道、总线和有效片段，再选 8 秒试听，核对已有插件和可写字段，另存副本并回读。推子前试听无法证明编组后的声音。现有插槽的任意新增和移位只能先列方案。遇到缺失字段，报告轨道 ID、阶段和缺口。
+
 **Windows 单独提供了离线 CLI 时**　若安装版号与指南不一致，先查看用户提供的本版 ZIP 旁有没有 `Windows 离线 CLI` 文件夹。确认程序来源后，把 `--cli "该文件夹里 QQ Daddy CLI.exe 的完整路径"` 加在下面的 Python 脚本命令末尾。也可以只为本次进程设置 `QQ_DADDY_CLI`。请保持 EXE 与同目录的 `_internal` 配套。
+
+**要做 Cubase 14 原生鼓机轨？** 先读 [05-Cubase 14 Drum Machine.md](05-Cubase%2014%20Drum%20Machine.md)。Windows 解压后运行 `python drum_machine14.py demo --out DrumDemo`，可用合成采样练习。脚本也能接收自己的 WAV 和 MIDI。它只新建独立 CPR，属于 ZIP 内的实验工具。不要给 `create_project` 编造 `drum` 类型，也不要把备用试听说成宿主回放。
 
 - **从零写 CPR**　用下面的 `create_and_verify.py`。现有工程先 `summary` 和 `query`，绑定原文件指纹，用 `apply` 另存，重新查询。新建与修改都要返回实际路径和回读结果。
 - **需要带音色或处理插件**　先读 [03-Cubase 离线音源与效果器.md](03-Cubase%20离线音源与效果器.md)。先用 `python check_instrument.py "工程绝对路径.cpr"` 列出已存实例，再选轨验音。脚本默认不加载音源。模板不兼容、缺库、无信号和隔离进程报错有不同的处理办法。
@@ -103,13 +109,13 @@ QQ Daddy 1.4.66 起，完整版和 Lite 都能在 FL Studio 关闭时生成原�
 
 ## Pro Tools 12.5 的音频工程交接
 
-ACE 转 DAWproject 用 transfer，format 传 dawproject。1.5.4 对大文件按块核对素材与音符，外部归档导入上限仍是 512 MiB（压缩前后分别计算）。本地 MP3、FLAC、AIFF 自动解码为 WAV。静音、独奏和片段启用状态影响音频轨数量。核对 audio_events、audio_tracks、midi_notes 和 warnings。淡化时长及静态声像写入文件，轨道音量包含共有增益，差额写入 WAV。切勿再次套用原推子。交付前注意整段媒体可能包含未使用的源音频。
+ACE 转 DAWproject 用 transfer，format 传 dawproject。1.5.6 对大文件按块核对素材与音符，外部归档导入上限仍是 512 MiB（压缩前后分别计算）。本地 MP3、FLAC、AIFF 自动解码为 WAV。静音、独奏和片段启用状态影响音频轨数量。核对 audio_events、audio_tracks、midi_notes 和 warnings。淡化时长及静态声像写入文件，轨道音量包含共有增益，差额写入 WAV。切勿再次套用原推子。交付前注意整段媒体可能包含未使用的源音频。
 
 ACEP → DAWproject 的淡化有两种交付方式。先询问或依据任务判断是否需要保留可编辑的手柄。未指定时保留片段淡化数据。Studio One 有读出音频但忽略淡化的反馈，请在目标机试听。若接收端优先保证播放，重新从原 ACEP 输出，在 MCP 的 `transfer_project` 或离线 `transfer` 请求里加 `"bake_fades":true`，或在 CLI 转换命令中加 `--bake-fades`。MCP 先用 `transfer_inspect` 取得源文件摘要，再传 `source`、`source_sha256`、`output_dir` 和 `"format":"dawproject"`。检查 `result.dawproject_fades.mode` 为 `rendered`，逐条核对 `events` 中以秒计的原始时长和源偏移。仅有淡化的音频块会单独渲染，平滑 S 曲线近似，输出淡化字段清零。请勿再叠加一次。默认 `clip` 模式由宿主解释手柄，文件回读不能证明目标宿主已显示或播放。
 
 已收到 Pro Tools 12.5 接收端打开 AAF 和 PTX 失败的反馈。不得将 readback_verified 当成宿主已经打开。请先用短样例测试，在新会话尝试导入 AAF，另备共用起点的 WAV 分轨。
 
-用于把已保存的 ACE 配乐送到 Pro Tools，或把 Pro Tools 12 的 PTX、导出的音频 AAF 转给其他 DAW。用本机 QQ Daddy 1.5.4 的离线接口，无需打开 DAW、配置 MIDI 或连接实时控制。可以新建原生试用 PTX。已有 PTX 只读，不在原文件写入。没有 Pro Tools 实时操控或宿主打开验证。
+用于把已保存的 ACE 配乐送到 Pro Tools，或把 Pro Tools 12 的 PTX、导出的音频 AAF 转给其他 DAW。用本机 QQ Daddy 1.5.6 的离线接口，无需打开 DAW、配置 MIDI 或连接实时控制。可以新建原生试用 PTX。已有 PTX 只读，不在原文件写入。没有 Pro Tools 实时操控或宿主打开验证。
 
 ### 直接生成 Project.ptx
 
@@ -177,7 +183,7 @@ ACEP → DAWproject 的淡化有两种交付方式。先询问或依据任务判
 
 ### 选择一个本机入口
 
-- Windows 的 QQ Daddy 1.5.4 完整版与 Lite 版 CLI 均提供这些工具。使用已有的 `--daw-mcp` 或 `--project-api`。只做 Logic 离线任务，无需 MIDI 端口或监听插件。
+- Windows 的 QQ Daddy 1.5.6 完整版与 Lite 版 CLI 均提供这些工具。使用已有的 `--daw-mcp` 或 `--project-api`。只做 Logic 离线任务，无需 MIDI 端口或监听插件。
 - Mac 上若没有对应 CLI，可从这个 ZIP 解压 `QQ Daddy Logic.pyz`，使用本机 Python 3.10 或更新版本。无需 pip。先运行 `python3 "QQ Daddy Logic.pyz" --version`。MCP 客户端添加本地 stdio 服务时，command 设为本机 python3 的绝对路径，args 设为 `["/实际目录/QQ Daddy Logic.pyz","--daw-mcp"]`。用 `tools/list` 确认 7 个工具。这个便携入口只处理已保存的 Logic 工程和 DAWproject 导入。
 - 无 MCP 客户端时，每次运行 `python3 "QQ Daddy Logic.pyz" --project-api "请求.json"`。Windows 可改用 `& $qq --project-api "请求.json"`。下面给出的请求带 op，供 CLI 使用。调用 MCP 时把 op 换成表中工具名，arguments 只传其余字段。
 
@@ -400,14 +406,15 @@ for row in meters:
 dest = P.with_name(P.stem + "-tempo-01" + P.suffix)
 clock = ask("set_tempo_map", source=str(P), destination=str(dest),
             source_sha256=summary["source_sha256"],
+            preserve_audio_absolute_seconds=True,
             tempos=[{"tick": 0, "bpm": 120}, {"tick": 1920, "bpm": 96}])["result"]
-print(clock["output_sha256"], clock["checked_nonclock_records"])
+print(clock["output_sha256"], clock["checked_nonclock_records"], clock["audio_timing"])
 print([r["values"] for r in rows(dest, kind="tempo")])
 print([r["values"] for r in rows(dest, kind="meter")])
 print([(r["values"]["start_tick"], r["values"]["pitch"]) for r in rows(dest, kind="note")])
 ```
 
-`tempos` 替换**整张**速度表并启用速度轨，省略 `meters` 会保留原拍号表。只改拍号时可只传 `meters=[{"tick":0,"numerator":3,"denominator":4}]`。每张传入的表从 tick 0 开始，后续位置严格递增。现有工程如果只改一个已有速度点，优先核对该行 `writable` 是否含 `bpm`，可写时用下节的 `apply`。不要为改一个点而拿示例的两行覆盖整首曲子；当前 `set_tempo_map` 写出阶梯点，用户要求保留的渐变段需另行核对。
+`tempos` 替换**整张**速度表并启用速度轨，省略 `meters` 会保留原拍号表。只改拍号时可只传 `meters=[{"tick":0,"numerator":3,"denominator":4}]`。每张传入的表从 tick 0 开始，后续位置严格递增。如需保护已录音频的绝对起点，请用上面的保护开关或全曲对拍脚本。直接改速度点会使音乐时基事件的秒数变化。仅在明确希望跟随拍位、只改一个已有速度点时，才核对该行 `writable` 是否含 `bpm`，可写时用下节的 `apply`。不要为改一个点而拿示例的两行覆盖整首曲子；当前 `set_tempo_map` 写出阶梯点，用户要求保留的渐变段需另行核对。
 
 ### 第三步：写 MIDI、改已有音符、读取和修改 CC
 

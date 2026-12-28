@@ -3,6 +3,7 @@ import argparse
 import struct
 from pathlib import Path
 
+TARGET=Path(__file__).with_name('minimum-macos.txt').read_text(encoding='ascii').strip()
 CPUS={'arm64':0x0100000c,'x86_64':0x01000007}
 MAGICS={b'\xcf\xfa\xed\xfe',b'\xca\xfe\xba\xbe',b'\xca\xfe\xba\xbf'}
 
@@ -36,6 +37,14 @@ def minimum(data, arch):
     return None
 
 
+def verify_launcher(data):
+    expected=tuple(map(int,TARGET.split('.')))+(0,)
+    for arch in CPUS:
+        actual=minimum(data,arch)
+        if actual!=expected:
+            raise ValueError(f'Universal Setup {arch} requires {actual}, expected {expected}')
+
+
 def inspect(root,arch):
     results={}
     for path in root.rglob('*'):
@@ -56,7 +65,14 @@ if __name__=='__main__':
     args=parser.parse_args()
     limit=tuple(int(i) for i in args.target.split('.'))
     limit=(*limit,0,0)[:3]
+    if args.target!=TARGET: raise SystemExit('Unexpected deployment target')
+    import plistlib
+    app='Applications/QQ Daddy.app/Contents/'
+    info=plistlib.loads((args.root/app/'Info.plist').read_bytes())
+    if info.get('LSMinimumSystemVersion')!=TARGET: raise SystemExit('Application minimum mismatch')
     rows=inspect(args.root,args.arch)
+    for name in ['QQ Daddy','QQ Daddy CLI']:
+        if rows.get(app+'MacOS/'+name)!=limit: raise SystemExit('Launcher minimum mismatch: '+name)
     if not rows: raise SystemExit('No matching native binaries to verify')
     failures={k:v for k,v in rows.items() if v>limit}
     if failures:raise SystemExit(f'Binaries exceed requested macOS minimum {limit}: {failures}')

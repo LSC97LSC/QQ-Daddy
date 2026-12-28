@@ -7,7 +7,6 @@ import math
 import os
 from pathlib import Path
 import sys
-import tempfile
 
 from convert_project import VERSION
 from parameter_model import number
@@ -71,6 +70,14 @@ def records(idx,q):
                     yield dict(item,parameter=key,value=v,writable=key in r.setters)
         else:
             vals=r.values if r.kind!='channel' else {k:r.values[k] for k in ('device_flags','fader_db','pan') if k in r.values}
+            if r.kind == 'audio' and hasattr(idx,'audio_positions'):
+                item['timebase'] = ('musical' if 'start_tick' in vals else
+                                    'linear' if 'start_seconds' in vals else 'unknown')
+                if r.id in idx.audio_positions:
+                    key, _, _, lo, hi, prev, nxt, extent = idx.audio_positions[r.id]
+                    item['position_limits'] = dict(parameter=key, minimum=lo, maximum=hi,
+                                                   previous_id=prev, next_id=nxt, track_end=extent,
+                                                   scope='single_edit_preserve_final_order')
             yield dict(item,values=vals,writable=sorted(r.setters))
 
 
@@ -133,6 +140,30 @@ def review(idx,q):
                    candidate_id=octave or alternate,requires_confirmation=True)
 
 
+def audio_moves(idx, requested, collect):
+    """Constrain the final order, independent of the order of edits in a request."""
+    from parameter_model import scalar
+    positions = getattr(idx, 'audio_positions', {})
+    for rid, changes in requested.items():
+        if rid not in positions:
+            continue
+        key, address, scale, low, high, prev, nxt, extent = positions[rid]
+        if key not in changes:
+            continue
+        lo = requested.get(prev, {}).get(key, low)
+        hi = requested.get(nxt, {}).get(key, high)
+        row = idx.rows[rid]
+        try:
+            lo = number(lo, 0, extent)
+            hi = number(hi, 0, extent)
+            for patch in scalar(address, '>d', lo, hi, lambda v: v/scale)(changes[key]):
+                collect(patch)
+        except (ValueError, OverflowError) as exc:
+            raise ValueError(f'{rid} ({row.track}) {key}={changes[key]!r} outside [{lo}, {hi}]. '
+                             f'Adjacent events: {prev}, {nxt}. Keep final order and track extent. '
+                             'For tempo alignment use set_tempo_map with preserve_audio_absolute_seconds=true.') from exc
+
+
 def apply_copy(source,idx,q):
     if q.get('source_sha256')!=idx.sha:raise ValueError('Source fingerprint changed or missing')
     destination=Path(q['destination']).absolute()
@@ -160,8 +191,16 @@ def apply_copy(source,idx,q):
         if q.get('parameter') and q['parameter'].casefold() not in key.casefold():raise ValueError('Edit outside parameter filter')
         if key not in row.setters or key in requested[rid]:raise ValueError(f'Unsupported or repeated edit {rid}/{key}')
         if row.values[key]!=edit['expect']:raise ValueError(f'Original value changed: {rid}/{key}')
-        for patch in row.setters[key](edit['value']):collect(patch)
+        if key in ('start_tick','start_seconds') and rid in getattr(idx, 'audio_positions', {}):
+            if type(edit['value']) not in (int,float) or not math.isfinite(edit['value']):
+                raise ValueError(f'{rid} ({row.track}) {key}: expected a finite number')
+        else:
+            try:
+                for patch in row.setters[key](edit['value']):collect(patch)
+            except ValueError as exc:
+                raise ValueError(f'{rid} ({row.track}) {key}: {exc}') from exc
         requested[rid][key]=edit['value']
+    audio_moves(idx, requested, collect)
     native=source.suffix.lower() in ('.npr','.cpr')
     if native and any('start_tick' in v and 'end_tick' in v for v in requested.values()):
         raise ValueError('Edit native start and end in separate verified copies')
@@ -174,10 +213,11 @@ def apply_copy(source,idx,q):
     spans=sorted((p,size,data) for p,(size,data) in patches.items() if source_data[p:p+size]!=data)
     prev=0
     destination.parent.mkdir(parents=True,exist_ok=True)
-    with tempfile.NamedTemporaryFile(prefix='.ace-daw-',suffix=source.suffix,dir=destination.parent,delete=False) as f:
-        temp=Path(f.name)
+    from project_stage import open_stage
+    temp = None
     try:
-        with temp.open('wb') as f:
+        with open_stage(destination, '.ace-daw-') as f:
+            temp=Path(f.name)
             for start,size,data in spans:
                 if start<prev:raise ValueError('Overlapping writes')
                 f.write(memoryview(source_data)[prev:start])
@@ -243,7 +283,8 @@ def apply_copy(source,idx,q):
         return dict(write_mode='verified_source_edit',destination=str(destination),source_sha256=idx.sha,
                     output_sha256=back.sha,changes=receipts,span_count=len(spans),
                     checked_records=len(idx.rows),untouched_bytes=len(source_data)-sum(n for _,n,_ in spans))
-    finally:temp.unlink(missing_ok=True)
+    finally:
+        if temp is not None:temp.unlink(missing_ok=True)
 
 
 def transfer_project(q):
@@ -361,6 +402,9 @@ def execute(q):
             return create_seconds(q,VERSION)
         from native_create import create_from_request
         return dict(version=VERSION, result=create_from_request(q))
+    if op == 'analyze_tempo':
+        from tempo_analysis import analyze
+        return dict(version=VERSION, result=analyze(q))
     if op == 'set_tempo_map':
         from native_clock import write_clock
         return dict(version=VERSION, result=write_clock(q))
@@ -381,6 +425,13 @@ def execute(q):
     from portable_projects import FORMATS, execute as edit_portable
     if path.suffix.lower() in FORMATS:
         return edit_portable(path,q,VERSION)
+    if op == 'query' and path.suffix.lower() in ('.cpr','.npr') and q.get('kind'):
+        kinds = ('track','channel','audio','tempo','meter','note','cc','pitch_bend','program','aftertouch',
+                 'poly_pressure','automation','automation_lane','chord','scale','marker','video',
+                 'arranger_section','arranger_chain')
+        if q['kind'] not in kinds:
+            raise ValueError(f"Unknown CPR/NPR kind {q['kind']!r}. For audio events use kind=audio. "
+                             "Use summary.counts and follow next_offset. Available kinds: "+', '.join(kinds))
     idx=index(path)
     if 'articulations' in q:
         if op!='query':raise ValueError('Articulation maps apply to queries')

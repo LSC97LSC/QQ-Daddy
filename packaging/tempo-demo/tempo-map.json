@@ -1,0 +1,16 @@
+{
+  "anchors": [
+    {
+      "beat": 0,
+      "seconds": 0
+    },
+    {
+      "beat": 8,
+      "seconds": 4
+    },
+    {
+      "beat": 16,
+      "seconds": 9
+    }
+  ]
+}

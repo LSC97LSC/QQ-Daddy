@@ -1,4 +1,4 @@
-# QQ Daddy 1.5.4 · Agent 编辑工程
+# QQ Daddy 1.5.6 · Agent 编辑工程
 
 ### Pro Tools 12.5 · 离线 PTX 试读与音频 AAF
 

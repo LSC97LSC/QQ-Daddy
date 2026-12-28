@@ -3,10 +3,11 @@ import hashlib
 import os
 from pathlib import Path
 import struct
-import tempfile
+from project_stage import open_stage
 
 from convert_project import sha
 from native_archive_graph import ArchiveGraph
+from native_audio_clock import audio_timing, plan_audio, project_rate
 from native_arrange import NATIVE, fix_relative_audio_paths
 from native_clock_fields import rebuild_signature_cache, replace_clock_tables
 from native_create import keys, path_value
@@ -60,7 +61,7 @@ def stored_table(archive, bounds, fmt):
     return records, stop
 
 
-def verify_other_events(before, after):
+def verify_other_events(before, after, targets=None):
     def content(index):
         return {k: row for k, row in index.rows.items() if row.kind not in ('tempo', 'meter')}
 
@@ -68,6 +69,14 @@ def verify_other_events(before, after):
     need(original.keys() == saved.keys(), 'Tracks or events changed during the clock edit')
     for key, row in original.items():
         check = saved[key]
+        if targets is not None and row.kind == 'audio':
+            domain, pos = targets[key]
+            expected = dict(row.values)
+            if domain == 'tick' and 'start_tick' in expected:
+                expected['start_tick'] = pos
+            need((row.track, row.kind, expected) == (check.track, check.kind, check.values),
+                 f'{key} ({row.track}): unexpected clip data or time base change')
+            continue
         need((row.track, row.kind, row.values) == (check.track, check.kind, check.values),
              'Non-clock data changed: ' + key)
         # Musical tracks retain ticks. Linear tracks retain physical time.
@@ -77,7 +86,13 @@ def verify_other_events(before, after):
 
 
 def write_clock(request):
-    keys(request, 'op source destination source_sha256 tempos meters')
+    keys(request, 'op source destination source_sha256 tempos meters preserve_audio_absolute_seconds anchors')
+    preserve = request.get('preserve_audio_absolute_seconds', False)
+    need(type(preserve) is bool, 'preserve_audio_absolute_seconds must be true or false')
+    if 'anchors' in request:
+        from tempo_analysis import anchor_tempos
+        need('tempos' not in request, 'Supply anchors or tempos, not both')
+        request = dict(request, tempos=anchor_tempos(request['anchors']))
     source = path_value(request.get('source'), NATIVE)
     dest = path_value(request.get('destination'), NATIVE)
     need(source.suffix.lower() == dest.suffix.lower(), 'Keep the original CPR or NPR extension')
@@ -97,12 +112,15 @@ def write_clock(request):
             old_meters, _ = stored_table(archive, before_meter, '>IHHII')
             fixed_bpm, old_mode = struct.unpack_from('>fH', archive.view, footer)
             graph = ArchiveGraph(archive)
+            rate = project_rate(archive)
+            if preserve:
+                need(rate, 'Cannot determine project sample rate for absolute time protection')
+            targets = plan_audio(archive, graph, original, tempos or original.clock) if preserve else None
             replace_clock_tables(graph, before_tempo[0], before_meter[0], tempos, meters, request)
             if source.parent != dest.parent:
                 fix_relative_audio_paths(archive, graph, dest, graph.data)
             dest.parent.mkdir(parents=True, exist_ok=True)
-            with tempfile.NamedTemporaryFile(dir=dest.parent, prefix='.qq-clock-', suffix=dest.suffix,
-                                             delete=False) as staged:
+            with open_stage(dest, '.qq-clock-') as staged:
                 temp = Path(staged.name)
                 archive.write_arrangement(staged, graph.render())
                 staged.flush()
@@ -130,7 +148,12 @@ def write_clock(request):
                     cache = written_graph.data[begin:end]
                     need(rebuild_signature_cache(cache, meters) == cache, 'Metronome signature data differs')
         saved = read(temp)
-        checked = verify_other_events(original, saved)
+        checked = verify_other_events(original, saved, targets)
+        timing = audio_timing(original, saved, rate, targets)
+        warnings = []
+        if timing['moved_count'] or timing['unchecked_ids']:
+            warnings.append('Audio positions changed or were not verified. To keep seconds, restart from the original '
+                            'with preserve_audio_absolute_seconds=true. Check audio_timing before delivery.')
         need(sha(source) == original.sha, 'Source changed before publishing the clock edit')
         if os.name == 'nt':
             os.rename(temp, dest)  # Never replaces an existing file on Windows.
@@ -138,7 +161,7 @@ def write_clock(request):
             os.link(temp, dest)
         return dict(write_mode='set_tempo_map', source_sha256=original.sha, output_sha256=saved.sha,
                     destination=str(dest), ppq=480, tempo_points=len(new_tempos), meter_points=len(new_meters),
-                    checked_nonclock_records=checked)
+                    checked_nonclock_records=checked, audio_timing=timing, warnings=warnings)
     finally:
         if temp is not None:
             temp.unlink(missing_ok=True)

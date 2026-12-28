@@ -22,7 +22,20 @@ TOOLS = {t['name']:t for t in [
     tool('project_formats','List supported local file formats separately from live DAW control.',{},[]),
     tool('project_summary','Read a saved project or .logicx package using an absolute local path, returning SHA256 and counts. '
          'Does not include unsaved changes.',dict(source=PATH),['source']),
-    tool('project_query','Read IDs, values and writable fields. FLP kinds: note, channel, playlist_item, tempo. Use selected_arrangement and file PPQ. Logic kinds: track, region, note, tempo, audio_region. 960 PPQ.',
+    tool('project_analyze_tempo','Offline only. Provide a backing WAV (source) for pulse/section candidates OR '
+         'reviewed {beat, seconds} anchors starting at 0,0 to obtain a step tempo map. Review downbeats before writing.',
+         dict(source=PATH, bpm_hint=dict(type='number'), project_start_seconds=dict(type='number'),
+              anchors=dict(type='array',minItems=2,items=dict(type='object',properties=dict(
+                  beat=dict(type='number'),seconds=dict(type='number')),required=['beat','seconds'],additionalProperties=False))), []),
+    tool('project_set_tempo_map','Write a NEW saved CPR/NPR. Supply reviewed anchors or step tempos. '
+         'Keep recorded audio at its original seconds by default. Use source_sha256 from project_summary. Check audio_timing, then verify the musical grid separately.',
+         dict(source=PATH,destination=PATH,source_sha256=dict(type='string',pattern='^[a-fA-F0-9]{64}$'),
+              preserve_audio_absolute_seconds=dict(type='boolean', default=True),
+              tempos=dict(type='array',minItems=1,items=dict(type='object',properties=dict(tick=dict(type='number'),bpm=dict(type='number')),required=['tick','bpm'])),
+              anchors=dict(type='array',minItems=2,items=dict(type='object',properties=dict(beat=dict(type='number'),seconds=dict(type='number')),required=['beat','seconds'])),
+              meters=dict(type='array',minItems=1,items=dict(type='object',properties=dict(tick=dict(type='integer'),numerator=dict(type='integer'),denominator=dict(type='integer')),required=['tick','numerator','denominator']))),
+         ['source','destination','source_sha256'],True),
+    tool('project_query','Read IDs, values and writable fields. CPR/NPR audio events: kind=audio, 480 PPQ. Follow next_offset. FLP kinds: note, channel, playlist_item, tempo. Use selected_arrangement and file PPQ. Logic kinds: track, region, note, tempo, audio_region. 960 PPQ.',
          dict(source=PATH,track=TEXT,id=TEXT,kind=TEXT,parameter=TEXT,limit=dict(type='integer',minimum=1,maximum=100),
               offset=dict(type='integer',minimum=0,maximum=1000000000)),['source']),
     tool('project_apply_copy','Edit writable fields in a NEW same-format project. For Logic use a new .logicx directory. Supply source_sha256 '
@@ -95,6 +108,19 @@ def execute(name,args):
     schema=TOOLS[name]['inputSchema']
     if set(args)-schema['properties'].keys() or set(schema['required'])-args.keys():
         raise ValueError('Missing or unexpected argument')
+    if name=='project_analyze_tempo':
+        if 'source' in args:
+            wav=Path(args['source'])
+            if not wav.is_absolute() or wav.is_symlink() or str(wav).startswith(('//',chr(92)*2)):
+                raise ValueError('Use a local WAV path')
+        return project_api.execute(dict(op='analyze_tempo',**args))
+    if name=='project_set_tempo_map':
+        src,dest=local_path(args['source']),local_path(args['destination'])
+        if src.suffix.lower() not in ('.cpr','.npr') or src.suffix.lower()!=dest.suffix.lower() or dest.exists():
+            raise ValueError('Choose a new CPR or NPR next to the saved project')
+        request=dict(args)
+        request.setdefault('preserve_audio_absolute_seconds', True)
+        return dict(project_api.execute(dict(op='set_tempo_map',**request)),scope='saved_file_copy')
     if name=='ptx_inspect':
         return project_api.execute(dict(op='ptx.inspect',**args))
     if name=='transfer_formats':

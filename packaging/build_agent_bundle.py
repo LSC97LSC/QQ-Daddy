@@ -117,6 +117,64 @@ def logic_example():
                               for i,p in enumerate([60,64,67])])]),ensure_ascii=False,indent=2).encode('utf8')
 
 
+def drum_machine_example(index):
+    """A standalone file exercise, deliberately outside the live MCP and project-api lists."""
+    guide = '05-Cubase 14 Drum Machine.md'
+    script = 'drum_machine14.py'
+    layout = 'drum_machine14.layout.gz'
+    source = (HERE/script).read_bytes()
+    data = (HERE/layout).read_bytes()
+    if ("LAYOUT_SHA256 = '" + sha256(data).hexdigest() + "'").encode() not in source:
+        raise ValueError('Drum Machine layout does not match the Agent exercise')
+    # SMF 0, channel 10, alternating source notes 36 / 64 at 480 PPQ.
+    track = bytearray.fromhex('00ff510307a12000ff580404021808')
+    for i in range(16):
+        pitch = 36 if i % 2 == 0 else 64
+        track.extend((0 if i==0 else 60, 0x99, pitch, 80+i, 60, 0x89, pitch, 0))
+    track.extend(bytes.fromhex('00ff2f00'))
+    midi = struct.pack('>4sIHHH4sI',b'MThd',6,0,1,480,b'MTrk',len(track)) + track
+    config = dict(bpm=120, bars=1, notes=[], pads=[
+        dict(key=36,file='DrumDemo/Audio/36 Tone.wav'),
+        dict(key=38,from_key=64,file='DrumDemo/Audio/38 Tone.wav')])
+    index['drum_machine_14'] = dict(
+        guide=guide, script=script, layout=layout, mode='experimental_offline_example',
+        demo='python drum_machine14.py demo --out DrumDemo',
+        verify='python drum_machine14.py verify DrumDemo',
+        build='python drum_machine14.py build kit.json --out NewKit',
+        midi='python drum_machine14.py build drum-map.json --midi drum-hits.mid --out DrumMidi',
+        requires='Windows and Python 3.10+. Importing .mid also requires the matching QQ Daddy CLI.',
+        cli_for_midi_only=['summary','query'], requires_mcp=False, requires_live_host=False,
+        template='Cubase 14.0.41.374, Drum Machine 1.0.20, one instance, RIF2',
+        media='stereo PCM24 WAV 48000 Hz, 44-byte header, MIDI keys 36..51 including 36',
+        output=['Drum Machine.cpr','Audio/','kit.json','verified.json'],
+        overwrite=False, supports_existing_projects=False, preview='independent, muted',
+        host_open_verified=False, host_playback_verified=False)
+    return {guide:(HERE.parent/'Manuals'/guide).read_bytes(),script:source,layout:data,
+            'drum-hits.mid':midi,'drum-map.json':json.dumps(config,ensure_ascii=False,indent=2).encode('utf8')}
+
+
+def tempo_example(index):
+    guide='06-Cubase 全曲对拍.md'
+    script='cpr_tempo.py'
+    example=HERE/'tempo-demo'
+    index['tempo_alignment']=dict(
+        guide=guide,script=script,default='offline_cli',preserve_audio_absolute_seconds=True,
+        cli_ops=['summary','query','analyze_tempo','set_tempo_map'],audio_kind='audio',
+        compatibility_helper_only=['1.5.4','1.5.5'],mcp_offline=['project_analyze_tempo','project_set_tempo_map'],
+        commands=['python cpr_tempo.py inspect TempoDemo.cpr',
+                  'python cpr_tempo.py analyze tempo-click.wav --out proposal.json',
+                  'python cpr_tempo.py align TempoDemo.cpr --map tempo-map.json --out TempoDemo-aligned.cpr',
+                  'python cpr_tempo.py verify TempoDemo.cpr TempoDemo-aligned.cpr'],
+        expected=dict(checked_events=4,moved_count=0,positions_verified=True),
+        caveat='Review beat anchors first. CLI set_tempo_map requires explicit preserve_audio_absolute_seconds=true. '
+               'Event positions, beat alignment and DAW playback are separate checks.')
+    files={guide:(HERE.parent/'Manuals'/guide).read_bytes(),script:(HERE/script).read_bytes(),
+           'tempo_analysis.py':(HERE.parent/'App/tempo_analysis.py').read_bytes()}
+    for name in ('TempoDemo.cpr','tempo-click.wav','tempo-map.json'):
+        files[name]=(example/name).read_bytes()
+    return files
+
+
 def build(cli, lite):
     edition = LITE if lite else FULL
     kit = HERE / "agent-kits" / ("lite" if lite else "full") / AGENT_BUNDLE_FILENAME
@@ -137,6 +195,18 @@ def build(cli, lite):
         requires=dict(flp='QQ Daddy CLI', cpr='QQ Daddy CLI', npr='QQ Daddy CLI', logicx='bundled QQ Daddy Logic.pyz'),
         example=dict(bpm=100, tracks_with_notes=2, notes=5, verified=True))
     troubleshooting = '03-Cubase 离线音源与效果器.md'
+    existing = '04-已有工程离线操作.md'
+    index['saved_project_workflow'] = dict(
+        guide=existing, default='offline_cli', entry='python saved_cpr.py "Mix.cpr" --out "Inventory01"',
+        cli_read=['summary', 'track_tree', 'query', 'gaps'], cli_copy=['apply', 'query'],
+        sample='python saved_cpr.py --demo --out "Exercise01"',
+        scripts=dict(inventory='saved_cpr.py', preview='preview_cpr.py', simulation_only='routing_lab.py'),
+        preview=dict(transport='local_stdio_optional', live_host=False, point='before_fader',
+                     tools='render_sources render_chain render_parameters render_segment listen_render compare_renders release_render'.split(),
+                     persistent_changes=False),
+        cached='Read-only CLI pages only. No media or audio cache.',
+        not_general_cli_features=['move existing insert', 'add arbitrary slot to a saved project',
+                                  'complete routing or post-fader/group/master bounce', 'automatic DSP cache invalidation'])
     index['default_workflow'] = dict(transport='cli', offline=True, requires_daw=False, requires_mcp=False,
         requires_midi_port=False, new_cpr='create_project', edit_copy=['summary','query','apply','query'],
         live_mcp='experimental, only for explicit live requests')
@@ -161,7 +231,10 @@ def build(cli, lite):
     aaf_guide='## Pro Tools 12.5 '+guide.split('## Pro Tools 12.5 ',1)[1].split('\n## ',1)[0]
     start = guide.index('### 先选最短路径')
     end = guide.index('### 第一次操作 Ableton Live', start)
-    extras = {troubleshooting: (HERE.parent/'Manuals'/troubleshooting).read_bytes(),
+    extras = {**drum_machine_example(index), **tempo_example(index),
+              troubleshooting: (HERE.parent/'Manuals'/troubleshooting).read_bytes(),
+              existing: (HERE.parent/'Manuals'/existing).read_bytes(),
+              **{name: (HERE/name).read_bytes() for name in ('saved_cpr.py','preview_cpr.py','routing_lab.py')},
               'check_instrument.py': (HERE/'check_instrument.py').read_bytes(),
               'PTXFormatWriter-LICENSE.txt':(HERE.parent/'App/ptxformatwriter/LICENSE.txt').read_bytes(), '02-Pro Tools AAF.md':aaf_guide.encode('utf8'),live: (HERE.parent/'Manuals'/live).read_bytes(),
               'live_check.py': (HERE/'live_check.py').read_bytes(),

@@ -24,8 +24,26 @@ PY
 cmake_bin="$(command -v cmake || true)"
 if [[ -z "$cmake_bin" ]]; then
     py="$work/payload/Applications/QQ Daddy.app/Contents/Resources/Stem Engine/bin/python3"
-    "$py" -m pip install --only-binary=:all: --no-deps --retries 6 --timeout 120 \
-        --target "$work/instrument-build-tools" 'cmake==3.31.6'
+    # HOME is isolated for each run. Cache only the pinned, verified tool
+    # across runs. Retry a truncated wheel without skipping digest checks.
+    cache="${QQ_DADDY_PIP_CACHE:-$work}/qq-cmake"
+    mkdir -p "$cache"
+    wheel=cmake-3.31.6-py3-none-macosx_10_10_universal2.whl
+    url="https://files.pythonhosted.org/packages/7f/09/516b0d709672bc430eb13278f0316acd34869269447744f5d136daeef689/$wheel"
+    expected=da9d4fd9abd571fd016ddb27da0428b10277010b23bb21e3678f8b9e96e1686e
+    valid_tool() { test -f "$1" && echo "$expected  $1" | shasum -a 256 -c - >/dev/null; }
+    if ! valid_tool "$cache/$wheel"; then
+        part="$work/$wheel.partial"
+        for attempt in 1 2 3 4; do
+            curl -fsSL --connect-timeout 20 --max-time 420 -C - "$url" -o "$part" || true
+            if valid_tool "$part"; then
+                mv "$part" "$cache/$wheel"
+                break
+            fi
+        done
+    fi
+    valid_tool "$cache/$wheel" || { echo "CMake wheel failed verification" >&2; exit 1; }
+    "$py" -m pip install --no-index --no-deps --target "$work/instrument-build-tools" "$cache/$wheel"
     cmake_bin="$work/instrument-build-tools/cmake/data/bin/cmake"
 fi
 "$cmake_bin" -S "$root/App/instrument_host" -B "$work/instrument-build" -DCMAKE_BUILD_TYPE=Release \

@@ -2,6 +2,23 @@
 
 这份手册帮助 Agent 从空白开始建立 CPR / NPR，或在已保存的工程里定位音源、检查插件、另存修改和试听。默认在后台使用 QQ Daddy CLI，不需要运行 Cubase。只在音乐人要求操作当前窗口时才尝试实时 MCP。音乐人决定用哪个音色、改哪个参数和改到多少。
 
+**Cubase 14 原生 Drum Machine 另有入口。** `MDrumTrackEvent` 使用专门的鼓机状态和采样引用。要新建这种轨道，请按 [第 05 篇](05-Cubase%2014%20Drum%20Machine.md) 操作。普通音源清单中找不到它，无法据此判断宿主缺少鼓机。
+
+## 有工程和空工程走两条路径
+
+**手上有 CPR / NPR。** 从 [04-已有工程离线操作.md](04-已有工程离线操作.md) 的只读盘点开始。用 `query` 读现有插槽的保存字段，`apply` 只能修改已确认可写的字段。菜单里的空位、插件内部旋钮和自动化并不通用。需要往现有工程加插件或换槽时，先列冲突和无法完成的项。
+
+**想先练习。** 在解压目录运行下面第一条。第二条只适用于已安装并信任 QQ Super Compression 的机器，另建一份带效果器引用的示例。
+
+```text
+python saved_cpr.py --demo --out "练习01"
+python saved_cpr.py --demo --with-compressor --out "练习02"
+```
+
+脚本生成单声道与立体声 WAV，两条同名 Take、静音的 Bus Print、停用事件、源偏移和淡入淡出。它从素材定位立体声那条，把通道推子从 0 dB 改为 −6 dB，生成 `Edited.cpr`，重新读取各声道并核对原文件指纹。查看 `verified.json` 和 `inventory-*.json`。保留同目录的 WAV。这里的文件夹只管理层级，Bus Print 也是音频轨。两级编组、曲线、禁用轨和首格冲突另由 `python routing_lab.py` 做模拟演练，见第 04 篇。不要把这部分写成真实工程的路由或槽位变动。
+
+**想听效果。** 按第 04 篇用 `preview_cpr.py` 取 8 秒。压缩器的 Output Gain 覆盖只影响内存试听，重新读取工程不会得到这个临时值。写入工程、插件状态可重载、声音变化和宿主打开分别验收。
+
 ## 第一次做，先跑通一条轨
 
 解压整个 ZIP，用 Python 3.10 以上版本在解压目录运行。Mac 通常将 `python` 换成 `python3`。找不到程序或两版同时安装时，在命令末尾加 `--cli "实际安装目录/QQ Daddy CLI.exe"`。CLI 要与 ZIP 版本一致，不能单独搬走 EXE。脚本只依赖 Python 标准库及本机 CLI。

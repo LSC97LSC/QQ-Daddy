@@ -91,25 +91,25 @@ def install_guide(kind, product, version):
             'Choose an application directory with sufficient space. Open ' + product + '.exe from that directory. The system plug-in uses the standard VST3 location.',
             'Open the illustrated user guide in this folder to try the examples.']
     if kind == 'installer':
-        zh += ['macOS 14 或更高版本的 Apple 芯片和 Intel Mac 使用同一个 Universal 包。先退出所有音频宿主，解压 Lite 版 ZIP，双击 Install QQ Daddy Lite。确认安装文件夹，点「安装」。如需更改上次的目录，点「更改」。',
+        zh += ['macOS 13.3 或更高版本的 Apple 芯片和 Intel Mac 使用同一个 Universal 包。先退出所有音频宿主，解压 Lite 版 ZIP，双击 Install QQ Daddy Lite。确认安装文件夹，点「安装」。如需更改上次的目录，点「更改」。',
                '安装后在所选目录打开 QQ Daddy.app。完整版和 Lite 使用同一个应用名称，安装到相同目录会替换原版本。安装器采用本地签名，未经 Apple 公证。']
-        en += ['On macOS 14 or later use one Universal ZIP for both Apple silicon and Intel. Close all audio hosts, unzip Lite, open Install QQ Daddy Lite and click Install. Use Change to choose a different folder.',
+        en += ['On macOS 13.3 or later use one Universal ZIP for both Apple silicon and Intel. Close all audio hosts, unzip Lite, open Install QQ Daddy Lite and click Install. Use Change to choose a different folder.',
                'Open QQ Daddy.app in the selected folder. Both editions use this application name and replace one another in the same folder. The installer is ad hoc signed and has not been notarized by Apple.']
         if product == 'QQ Daddy':
             zh = ['保存工程并退出 DAW、QQ Host 及 QQ Daddy。请按自己的操作系统选择下方步骤。',
                   'Windows 首次安装分两步。① 运行 QQ Daddy 本体安装程序（文件名带产品版本号），选择安装目录。② 运行 QQ Daddy Resources 安装程序，选择分轨引擎和模型的位置，可选另一块硬盘。请使用本版两个安装程序，它们各自记住上次选择的文件夹，也能点「浏览」修改。',
                   '请保留 Resources 安装程序旁的 StemResources 数据文件夹。安装程序会自动读取、合并和校验文件，不必手动解压或运行脚本。建议在资源盘预留至少 15 GB 可用空间。',
                   'Windows 日常升级只需运行本体安装程序，保留原目录。只有首次安装、分轨资源更新或缺失时，才需要运行 Resources。不要先卸载旧版。自己下载的模型留在原处。',
-                  'macOS 14 及以上的 Apple 芯片和 Intel Mac 共用 Universal 包。首次安装请优先解压文件名带 Complete 的 ZIP，双击 Install QQ Daddy Complete，分别选择应用目录和分轨资源目录后点「安装」。本体、插件和分轨资源会一起装好，无需再装更新包。',
-                  '如果拿到的是分开的本体和 Resources，请把两个 ZIP 解压到同一个文件夹。若附带 StemResources 文件夹，请把它留在安装器旁。双击 Install QQ Daddy。若只提示「已准备好」，再运行另一个安装器。两个位置各自记忆，可以分盘。资源目录内会创建 QQ Daddy Resources。找不到配套数据时，点「选择安装数据」指定另一个解压后的安装器或 StemResources 文件夹。',
+                  'Apple 芯片和 Intel Mac 共用 Universal 安装包，系统要求 macOS 13.3 或更高。首次安装完整版需下载两个 ZIP。本体包含应用和插件，Resources 包含分轨资源。',
+                  '将两个 ZIP 解压到同一个文件夹，双击 Install QQ Daddy。选择应用目录和分轨资源目录，可以分盘。如果提示还缺分轨资源，再运行 Install QQ Daddy Resources。也可先装资源再装本体，两个目录分别记忆。',
                   '更新 Mac 本体时只下载普通 Universal 本体包。保留上次的目录，点「安装」即可复用兼容资源。点「更改」可另选目录。只有资源缺失或有新版本时才需要 Resources。安装完成后，从所选位置打开 QQ Daddy.app。安装器采用本地签名，未经 Apple 公证。',
                   '打开 QQ Daddy，在「拆分分轨」中选择基础模型，即可使用。可选模型在软件内按需下载。']
             en = ['Save projects and quit the DAW, QQ Host and QQ Daddy. Follow the instructions for your platform.',
                   'On Windows, first run the QQ Daddy application installer. Then run QQ Daddy Resources Setup from this release. The installers remember separate destinations, even on different drives. Use Browse to change it.',
                   'Keep the StemResources data folder next to Resources Setup. The installer joins and checks the files automatically. Leave at least 15 GB free on the resource drive.',
                   'For normal Windows updates, install only the application in the existing directory. Run Resources on first installation, for a resource update or to replace missing data. Do not uninstall first. Your own optional models stay in place.',
-                  'On macOS 14 or later the Universal installer selects Apple silicon or Intel automatically. For a first installation, unzip Complete and open Install QQ Daddy Complete. Choose the app and resource destinations independently and click Install. The application, plug-ins and stem resources install together.',
-                  'With separate downloads, extract both the app and Resources ZIPs to the same folder. Keep StemResources beside them if supplied. Open Install QQ Daddy. If only one part was staged, run the other installer. The two locations are saved separately. Resources go in QQ Daddy Resources under the selected folder. Use Locate installer data to select the companion installer or StemResources folder.',
+                  'On macOS 13.3 or later, both Universal installers support Apple silicon and Intel. For a first installation, download two ZIPs. One contains the application and plug-ins. The Resources ZIP contains the stem separation files.',
+                  'Extract both ZIPs into the same folder. Open Install QQ Daddy. Choose the two destinations, on different drives if desired. Run Install QQ Daddy Resources if prompted. You can also install the resources first. Both locations are remembered.',
                   'For an application update, download only the Universal app installer. Keep the previous folder to reuse compatible resources or use Change to select a new one. Obtain Resources only if missing or updated. Launch QQ Daddy.app from the chosen folder. The installer is ad hoc signed and has not been notarized by Apple.',
                   'Open QQ Daddy and choose a base model in Stem Separation. Optional models can be downloaded as needed.']
     def steps(rows):

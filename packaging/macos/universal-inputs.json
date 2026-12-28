@@ -1,8 +1,43 @@
 {
   "full-arm64": {
-    "name": "QQ-Daddy-1.5.4-macOS-arm64-personal.pkg",
-    "bytes": 268931029,
-    "sha256": "7d161fc950735342aa247492a27398ffbcfa7c08dbd9f672c08824879d910da9"
+    "name": "QQ-Daddy-1.5.6-macOS-arm64-personal.pkg",
+    "bytes": 277946976,
+    "sha256": "534d3d286e9e1ce87fe8ae82f6cd34e1b77c09ebcdbdca1c02f656052161939a"
+  },
+  "runtime-arm64": {
+    "name": "QQ-Daddy-Stems-1.0.0-arm64-runtime-ba7a209e35a543b9.pkg",
+    "bytes": 155259210,
+    "sha256": "e36564ce1c0fed86cf8630e840d7322207f215ec598e98242103c848ac331a8a"
+  },
+  "worker-arm64": {
+    "name": "QQ-Daddy-Stems-1.0.0-arm64-worker-7f8346b2234529ec.pkg",
+    "bytes": 77097,
+    "sha256": "4f1eb757f4766fd8bb7f0c5c447973d7a5e1858c27653bfda9d9f89b8636b308"
+  },
+  "full-x86_64": {
+    "name": "QQ-Daddy-1.5.6-macOS-x86_64-personal.pkg",
+    "bytes": 262045335,
+    "sha256": "c2420c48d567373ecb6cc470e134294b008010cb47446de6f3a478309d3927af"
+  },
+  "runtime-x86_64": {
+    "name": "QQ-Daddy-Stems-1.0.0-x86_64-runtime-e7431870305a6d6e.pkg",
+    "bytes": 238764110,
+    "sha256": "c4e95f9a5cccb787a9c48c742b813f329f23bd1539951ab50237ea09b7520a1b"
+  },
+  "worker-x86_64": {
+    "name": "QQ-Daddy-Stems-1.0.0-x86_64-worker-7f8346b2234529ec.pkg",
+    "bytes": 73795,
+    "sha256": "3208c4a97624139f149a2dfcf50800085869cdf3eba429c094b456c4c14e29cc"
+  },
+  "lite-arm64": {
+    "name": "QQ-Daddy-Lite-1.5.6-macOS-arm64.pkg",
+    "bytes": 227805562,
+    "sha256": "52d57af000f674d0785a706fafc6c5d5d7dfc23374f9d6d1b9f9d429e6a85f25"
+  },
+  "lite-x86_64": {
+    "name": "QQ-Daddy-Lite-1.5.6-macOS-x86_64.pkg",
+    "bytes": 215974592,
+    "sha256": "db519ae504e31b71def47270820f43001623c06a8cccfca4c3b09f1ba5744b83"
   },
   "drumsep5": {
     "name": "QQ-Daddy-Stems-1.0.0-arm64-drumsep5-e317edee328dc5f5.pkg",
@@ -14,54 +49,19 @@
     "bytes": 405744454,
     "sha256": "37aac018f113990e3434171602913f77c3083aa9ea990ed84c4db8fda50941c5"
   },
-  "htdemucs": {
-    "name": "QQ-Daddy-Stems-1.0.0-arm64-htdemucs-13972a300d3e8810.pkg",
-    "bytes": 50821597,
-    "sha256": "f4fd358176fc898ac7ac5a86936dd2fcf09422a678a0f05d012b9d78c22a3559"
-  },
   "karaoke": {
     "name": "QQ-Daddy-Stems-1.0.0-arm64-karaoke-2306cbdd5795e86a.pkg",
     "bytes": 848170005,
     "sha256": "f47e5def18ef86985e75d75d1143a43712f85167d8a4f8fe5fe729f6bcb91df3"
-  },
-  "runtime-arm64": {
-    "name": "QQ-Daddy-Stems-1.0.0-arm64-runtime-bd69b4266dc072f1.pkg",
-    "bytes": 147551265,
-    "sha256": "ed452692311a1bb42b7ff7c93fc4250dc3a495cbe7082a755417798345360ac5"
   },
   "sw6": {
     "name": "QQ-Daddy-Stems-1.0.0-arm64-sw6-d2f301b0403cbf0f.pkg",
     "bytes": 422881043,
     "sha256": "7d8d7d8117d705fa35f0d9c60d93ec47e06b356452c97cae397c6bacdc96825f"
   },
-  "worker-arm64": {
-    "name": "QQ-Daddy-Stems-1.0.0-arm64-worker-7f8346b2234529ec.pkg",
-    "bytes": 77090,
-    "sha256": "b30a9a8d7db351c21282c4da5bd40546de47469d72bb78544eda7e5d9126491b"
-  },
-  "lite-arm64": {
-    "name": "QQ-Daddy-Lite-1.5.4-macOS-arm64.pkg",
-    "bytes": 218773862,
-    "sha256": "5cd02f60d07809294fe88b6cedf2ce3a9ce32de96cfa33861694be5ff28fd559"
-  },
-  "full-x86_64": {
-    "name": "QQ-Daddy-1.5.4-macOS-x86_64-personal.pkg",
-    "bytes": 262067160,
-    "sha256": "faf63e3725632d97463c1df9e165a7db3bf296755c096997c63a29ce59c1d242"
-  },
-  "runtime-x86_64": {
-    "name": "QQ-Daddy-Stems-1.0.0-x86_64-runtime-231a395bf640e5ed.pkg",
-    "bytes": 225204657,
-    "sha256": "6dbb539c87930b77827d52536b94949fba3770fe4cbdd654c142392b9eef6544"
-  },
-  "worker-x86_64": {
-    "name": "QQ-Daddy-Stems-1.0.0-x86_64-worker-7f8346b2234529ec.pkg",
-    "bytes": 73780,
-    "sha256": "df47ea36c41992c66245f4bdf1b8563a4cfd4aaf0969d7b530263dfbff1929a5"
-  },
-  "lite-x86_64": {
-    "name": "QQ-Daddy-Lite-1.5.4-macOS-x86_64.pkg",
-    "bytes": 215995776,
-    "sha256": "7134a67745516bc6ce10d1a3aff164fc55df2888c6de70f6af42cbd1e8571663"
+  "htdemucs": {
+    "name": "QQ-Daddy-Stems-1.0.0-arm64-htdemucs-13972a300d3e8810.pkg",
+    "bytes": 50821597,
+    "sha256": "f4fd358176fc898ac7ac5a86936dd2fcf09422a678a0f05d012b9d78c22a3559"
   }
 }

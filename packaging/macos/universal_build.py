@@ -1,26 +1,28 @@
 """Build the sealed Universal 2 installer shells on macOS and test in an isolated home.
 Windows rehydrates the ZIPs using identical data, never touching a signed file."""
 from pathlib import Path
+from check_minimum import TARGET, verify_launcher
 from universal_cache import cache,inputs,path,here,checkdir,sha,transfer
 import hashlib,json,os,platform,plistlib,shutil,stat,subprocess,sys,tempfile,zipfile
 
 def run(*args,**kwargs):
     return subprocess.run([str(arg) for arg in args],check=True,**kwargs)
 cpus=('arm64','x86_64')
-roles={'full':'Install QQ Daddy','resources':'Install QQ Daddy Resources','complete':'Install QQ Daddy Complete','lite':'Install QQ Daddy Lite','external':'Install QQ Daddy Resources'}
+from universal_zip import roles, payload_keys, validate_inputs, validate_split, MODELS
 output=Path(os.environ['RUNNER_TEMP'])/('mac-universal-'+os.environ['GITHUB_RUN_ID']+'.zip')
-names=['drumsep5','drumsep6','htdemucs','karaoke','sw6']
+names=list(MODELS)
 def package(work):
     source=here/'UniversalInstaller.swift'
     native=platform.machine()
     assert native in cpus
-    print('Compiling Universal 2 on',native,flush=True)
+    print('Compiling Universal 2 on',native,platform.mac_ver()[0],flush=True)
     for cpu in cpus:
-        run('xcrun','swiftc','-swift-version','5','-target',cpu+'-apple-macosx14.0','-O',source,'-o',work/cpu)
+        run('xcrun','swiftc','-swift-version','5','-target',cpu+'-apple-macosx'+TARGET,'-O',source,'-o',work/cpu)
     main=work/'Setup'
     run('lipo','-create',*[work/a for a in cpus],'-output',main)
     assert set(subprocess.check_output(['lipo','-archs',main],text=True).split())==set(cpus)
-    run('xcrun','swiftc','-swift-version','5','-D','INSTALL_TEST',source,'-o',work/'test')
+    verify_launcher(main.read_bytes())
+    run('xcrun','swiftc','-swift-version','5','-target',native+'-apple-macosx'+TARGET,'-D','INSTALL_TEST',source,'-o',work/'test')
     for cpu in cpus:
         tree=work/('source-'+cpu)
         run('/usr/sbin/pkgutil','--expand',path('full-'+cpu),tree)
@@ -40,7 +42,7 @@ def package(work):
     shells={}
     records={}
     for mode,title in roles.items():
-        role='resources' if mode=='external' else mode
+        role=mode
         folder=work/mode/(title+'.app')
         shells[mode]=folder
         res=folder/'Contents/Resources'
@@ -51,19 +53,19 @@ def package(work):
         app=mac/'Setup'
         shutil.copyfile(main,app)
         app.chmod(0o755)
-        ver='1.5.4'
+        ver='1.5.6'
         info=dict(CFBundleIdentifier='com.qingaudio.qqdaddy.setup.'+mode,CFBundleName=title,
             CFBundleDisplayName=title,CFBundleExecutable='Setup',CFBundleIconFile='Setup',
             CFBundlePackageType='APPL',CFBundleShortVersionString=ver,CFBundleVersion=ver,QQInstallerRole=role,
-            LSMinimumSystemVersion='14.0',NSHighResolutionCapable=True,CFBundleDevelopmentRegion='en',CFBundleLocalizations=['zh_CN','en'])
+            LSMinimumSystemVersion=TARGET,NSHighResolutionCapable=True,CFBundleDevelopmentRegion='en',CFBundleLocalizations=['zh_CN','en'])
         (folder/'Contents/Info.plist').write_bytes(plistlib.dumps(info))
         keys=[k for k in inputs if k.startswith('lite-')==(role=='lite')]
         (res/'payload.json').write_text(json.dumps({k:{a:inputs[k][a] for a in ('bytes','sha256')} for k in keys},sort_keys=True))
         if role!='lite':
             for cpu in cpus:shutil.copyfile(work/(cpu+'.list'),res/(cpu+'.list'))
             for cpu in cpus:
-                # Tiny worker changes and the native diffq extension travel with
-                # setup so a legacy app can be migrated without another model ZIP.
+                # The body-only update also replaces the old macOS 14 SciPy
+                # wheel without re-downloading the user's separation models.
                 for part in ['runtime','worker']:
                     expanded=work/(part+'-payload-'+cpu)
                     if not expanded.exists():
@@ -71,15 +73,20 @@ def package(work):
                     lines=(work/('source-'+cpu)/'Scripts'/(part+'.sha256')).read_text().splitlines()
                     for line in lines:
                         rel=line[66:]
-                        if part=='runtime' and not ('/diffq/bitpack.' in rel and rel.endswith('-darwin.so')):
+                        if part=='runtime' and not (('/diffq/bitpack.' in rel and rel.endswith('-darwin.so'))
+                            or (mode=='full' and any('/site-packages/'+name+'/' in rel
+                                                    for name in ('scipy','scipy.libs')))):
                             continue
                         patch=expanded/'Payload'/rel
-                        assert not patch.is_symlink() and patch.stat().st_size<8*1024**2 and sha(patch)==line[:64]
+                        # Intel SciPy ships a 68,424,032-byte OpenBLAS dylib.
+                        # The signed package digest and per-file inventory are authoritative.
+                        if patch.is_symlink() or not patch.is_file() or sha(patch)!=line[:64]:
+                            raise ValueError('Invalid runtime patch for '+cpu+': '+rel)
                         dest=res/'RuntimeUpdate'/cpu/(line[:64]+'.bin')
                         dest.parent.mkdir(parents=True,exist_ok=True)
                         if not dest.exists():
                             shutil.copy2(patch,dest)
-        embed=[k for k in keys if mode in ('complete','lite') or (mode=='full' and k.startswith('full-')) or (mode=='resources' and not k.startswith('full-'))]
+        embed=payload_keys(mode)
         records[mode]={'app':folder.name,'data':embed}
         for k in embed:
             (res/'Data').mkdir(exist_ok=True)
@@ -87,6 +94,11 @@ def package(work):
         run('/usr/bin/codesign','-f','-s','-',folder)
         run('/usr/bin/codesign','--verify','--strict','--deep',folder)
         run('lipo','-archs',app)
+        report=subprocess.check_output([app,'--check-compatibility'],text=True,timeout=45).strip()
+        if report!=f'QQ Daddy {ver} {role} {native} {TARGET}':
+            raise RuntimeError('Wrong installer startup report: '+report)
+        print('Started',report,flush=True)
+    validate_split(records)
     with zipfile.ZipFile(output,'x',compression=zipfile.ZIP_DEFLATED) as z:
         z.writestr('shells.json',json.dumps(records))
         for mode,folder in shells.items():
@@ -135,11 +147,13 @@ def test(work,shells):
     replacements=[]
     for line in (work/(cpu+'.list')).read_text().splitlines():
         rel=line[66:]
-        if '/diffq/bitpack.' in rel and rel.endswith('-darwin.so'):
+        if ('/diffq/bitpack.' in rel and rel.endswith('-darwin.so')) or (
+                '/site-packages/scipy/' in rel and rel.endswith('.so') and not any('/scipy/' in a for a,_ in replacements)):
             old=ext/rel
             assert sha(old)==line[:64] and not old.is_symlink()
             old.write_bytes(b'simulated previous extension')
             replacements.append((rel,line[:64]))
+    assert any('/scipy/' in a for a,_ in replacements)
     install('full','改选目录')
     audit('改选目录')
     for rel,digest in replacements:
@@ -153,19 +167,22 @@ def test(work,shells):
     assert not (work/'先装本体/QQ Daddy.app/Contents/Resources/Models/DrumSep5/drumsep.onnx').exists()
     install('resources','previous',stem='第二资源目录')
     audit('先装本体')
-    install('complete','一键安装',stem='第三资源目录')
-    audit('一键安装')
+    install('resources','previous',stem='第三资源目录')
+    install('full','previous')
+    audit('先装本体')
     assert json.loads(state.read_text())['resourceFolder']==str(work/'第三资源目录')
-    run(sys.executable,here/'functional-check.py',work/'一键安装/QQ Daddy.app/Contents/MacOS/QQ Daddy CLI',work,env=env,timeout=1200)
+    run(sys.executable,here/'functional-check.py',work/'先装本体/QQ Daddy.app/Contents/MacOS/QQ Daddy CLI',work,env=env,timeout=1200)
     # Simulate a damaged external input in an isolated installer copy.
-    external=shells['external'].parent/'StemResources'
+    damaged=work/'damaged'/shells['resources'].name
+    shutil.copytree(shells['resources'],damaged,ignore=shutil.ignore_patterns('Data'))
+    external=damaged.parent/'StemResources'
     external.mkdir()
     for k in names+['runtime-'+platform.machine(),'worker-'+platform.machine()]:
         target=external/(k+'.qqdata')
         if k=='drumsep5':target.write_bytes(b'corrupted')
         else:os.link(path(k),target)
     before=state.read_bytes()
-    bad=subprocess.run([work/'test',work,shells['external'],'bad-input','bad-resources'],env=env)
+    bad=subprocess.run([work/'test',work,damaged,'bad-input','bad-resources'],env=env)
     assert bad.returncode==1 and state.read_bytes()==before and not (work/'bad-input/QQ Daddy.app').exists()
     assert not list((work/'bad-input').glob('.QQ-Daddy-*'))
     print('Rejected damaged resource package',flush=True)
@@ -173,15 +190,18 @@ def test(work,shells):
 
 def main():
     if sys.argv[1:]==['transfer']:
+        # Body-only updates can include two sets of compiled SciPy libraries.
+        # Use the same digest-verified transport as the packages for large shells.
         lib,assets=transfer()
-        data=output.read_bytes()
-        assert len(data)<16*1024*1024
-        lib['upload'](output.name,data,hashlib.sha256(data).hexdigest(),assets)
-        print(output.name,hashlib.sha256(data).hexdigest())
+        if output.stat().st_size >= (16 << 20):
+            lib['main'](output)
+        else:
+            data=output.read_bytes()
+            lib['upload'](output.name,data,hashlib.sha256(data).hexdigest(),assets)
+        print(output.name,sha(output))
         return
     checkdir()
-    if not all('1.5.4' in inputs[k]['name'] for k in inputs if k.startswith(('full-','lite-'))):
-        raise ValueError('Refresh the 1.5.4 application lockfile before assembling installers')
+    validate_inputs(inputs)
     assert shutil.disk_usage(cache).free > (10<<30)
     with tempfile.TemporaryDirectory(prefix='qq-install-test-',dir=cache) as tmp:
         work=Path(tmp)

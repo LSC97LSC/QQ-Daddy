@@ -73,7 +73,7 @@ let resources="Contents/Resources"
 let resourceFolder="Install QQ Daddy Resources.app"
 let mainFolder="Install QQ Daddy.app"
 let plugs=["VST3/QQ Daddy.vst3","Components/QQ Daddy.component"]
-let version="1.5.4"
+let version="1.5.6"
 let cver="1.0.0"
 
 final class Installer {
@@ -91,7 +91,7 @@ final class Installer {
         self.global=global
         self.root=root
         role=properties(root)["QQInstallerRole"] as? String ?? ""
-        guard ["full","resources","lite","complete"].contains(role) else {throw problem("Invalid QQ Daddy installer")}
+        guard ["full","resources","lite"].contains(role) else {throw problem("Invalid QQ Daddy installer")}
         index=try JSONDecoder().decode([String:Package].self,from:Data(contentsOf:root.child(resources+"/payload.json")))
         let prefs=home.child("Library/Application Support/Qing Audio/QQ Daddy")
         state=prefs.child(role=="lite" ? "lite-install.json" : "full-install.json")
@@ -208,7 +208,7 @@ final class Installer {
         let validOld=properties(old)["CFBundleIdentifier"] as? String == appID && !old.link && !old.child(resources+"/edition-lite").exists
         let legacy=validOld && old.child(resources+"/Models/DrumSep5/drumsep.onnx").exists
         let gotAll=parts.allSatisfy{locate($0) != nil}
-        if (isResources || role=="complete") && !gotAll {throw problem(L("请保留 StemResources 文件夹，或选择其位置。","Keep the StemResources folder beside the installer or select its location."))}
+        if isResources && !gotAll {throw problem(L("分轨资源缺失，请重新解压 Resources 安装包或选择数据位置。","Extract the Resources installer again or locate its data."))}
         if !isResources && (app.link || (app.exists && properties(app)["CFBundleIdentifier"] as? String != appID)) {throw problem(L("目标目录已有同名的其他应用。","Another application has the same name."))}
         var staged=[(URL,URL,URL)](), committed=[(URL,URL?)]()
         var scratch=[URL]()
@@ -367,7 +367,7 @@ final class Panel:NSObject, NSApplicationDelegate {
         let a=cpu=="arm64" ? "Apple Silicon" : "Intel"
         let detail=setup.isLite ? L("包含主程序、VST3 和 AU，无需分轨资源。","Includes the app, VST3 and AU. No stem resources needed.") :
             setup.isResources ? L("单独安装分轨资源，保留本体所在位置。","Install resources without changing the app location.") :
-            L("可选不同磁盘。兼容资源将自动复用，首次安装建议使用 Complete。","Choose separate drives if desired. Use Complete for a first install.")
+            L("首次安装请同时取得本体与分轨资源。可分盘安装，更新时复用兼容资源。","Get both the app and Resources for the first install. Select separate drives if needed. Updates reuse compatible resources.")
         _=label(a+"   ·   "+detail,284,54)
         _=label(L("应用所在文件夹","Application folder"),255)
         path.stringValue=setup.previous.path
@@ -462,6 +462,23 @@ let selection=args.count>4 ? fixture.child(args[4]) : setup.previousResources
 precondition(selection.standardizedFileURL.path.hasPrefix(fixture.path+"/"))
 do { print(try setup.install(target,selection)) } catch {print(error);exit(1)}
 #else
+// Exercise the actual signed executable without starting an installation.
+if CommandLine.arguments.dropFirst().elementsEqual(["--check-compatibility"]) {
+    do {
+        let bundle=Bundle.main.bundleURL
+        let setup=try Installer(root:bundle,home:fm.homeDirectoryForCurrentUser,global:URL(fileURLWithPath:"/"))
+        guard let minimum=properties(bundle)["LSMinimumSystemVersion"] as? String,
+              properties(bundle)["CFBundleShortVersionString"] as? String == version,
+              setup.index[(setup.isLite ? "lite-" : "full-")+cpu] != nil else {
+            throw problem("Invalid installer metadata")
+        }
+        print("QQ Daddy",version,setup.role,cpu,minimum)
+        exit(0)
+    } catch {
+        print(error)
+        exit(1)
+    }
+}
 let delegate=Panel()
 let app=NSApplication.shared
 app.setActivationPolicy(.regular)

@@ -358,6 +358,7 @@ def read(path):
     from parameter_lanes import automation,harmony
     from parameter_arranger import arranger
     idx=Index()
+    idx.audio_positions = {}
     with Arrangement(path) as a:
         idx.sha=hashlib.sha256(a.mapping).hexdigest()
         rows=[]
@@ -411,6 +412,11 @@ def read(path):
                                 clip.values[key]=val
                                 if left*scale<=val<=right*scale:
                                     clip.setters[key]=scalar(a.offset+b+2,'>d',left*scale,right*scale,lambda v,u=scale:v/u)
+                                    idx.audio_positions[eid] = (
+                                        key, a.offset+b+2, scale, left*scale, right*scale,
+                                        f'{tid}/e{j-1}' if j else None,
+                                        f'{tid}/e{j+1}' if j+1<len(stored) else None,
+                                        a.geometry(s,e)[2]*scale)
                         elif k in ('MMarkerEvent','MRangeMarkerEvent'):
                             title,p=a.text(b,z)
                             _,pos,length,_=a.geometry(p+4,z)

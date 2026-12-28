@@ -51,6 +51,10 @@ a=Analysis([str(app/entry)],pathex=[str(app),str(prism),str(audio_runtime),str(m
 sys.path.insert(0, SPECPATH)
 from tkdnd_package import collect_safe_indexes
 a.datas=collect_safe_indexes(a.datas, CONF['workpath'])
+# Both executables go through app.py, including CLI --check-runtime.
+# PyInstaller can silently exclude tkinter when its isolated interpreter cannot initialize Tcl.
+if 'tkinter' not in {entry[0] for entry in a.pure} or not any(Path(entry[0]).name.lower()=='_tkinter.pyd' for entry in a.binaries):
+    raise RuntimeError('Missing tkinter in Windows payload. Check the build interpreter and Tcl/Tk runtime.')
 pyz=PYZ(a.pure)
 def product(name,console,resource):
     version=str(root/'packaging'/resource)

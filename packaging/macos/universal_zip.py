@@ -2,13 +2,49 @@
 private wrapper skeleton and original per-architecture PKGs for the same lockfile."""
 from pathlib import Path
 import argparse, hashlib, json, os, shutil, stat, struct, sys, zipfile, plistlib
+from check_minimum import TARGET, verify_launcher
 from universal_cache import inputs,sha
 filenames={
-    'full':'QQ-Daddy-1.5.4-macOS-Universal.zip',
-    'complete':'QQ-Daddy-1.5.4-macOS-Universal-Complete.zip',
-    'lite':'QQ-Daddy-Lite-1.5.4-macOS-Universal.zip',
-    'resources':'QQ-Daddy-Resources-1.0.0-Installer-1.5.4-macOS-Universal.zip',
-    'external':'QQ-Daddy-Resources-1.0.0-Installer-1.5.4-macOS-Universal-Setup.zip'}
+    'full':'QQ-Daddy-1.5.6-macOS-Universal.zip',
+    'lite':'QQ-Daddy-Lite-1.5.6-macOS-Universal.zip',
+    'resources':'QQ-Daddy-Resources-1.0.0-Installer-1.5.6-macOS-Universal.zip',
+}
+
+roles={'full':'Install QQ Daddy', 'resources':'Install QQ Daddy Resources', 'lite':'Install QQ Daddy Lite'}
+
+
+CPUS=('arm64','x86_64')
+MODELS=('drumsep5','drumsep6','htdemucs','karaoke','sw6')
+PAYLOADS={
+    'full': tuple('full-'+arch for arch in CPUS),
+    'lite': tuple('lite-'+arch for arch in CPUS),
+    'resources': MODELS+tuple(part+'-'+arch for part in ('runtime','worker') for arch in CPUS),
+}
+
+
+def payload_keys(mode):
+    if mode not in PAYLOADS:
+        raise ValueError('Unknown macOS installer role: ' + mode)
+    return list(PAYLOADS[mode])
+
+
+def validate_inputs(records):
+    keys=[k for group in PAYLOADS.values() for k in group]
+    if len(keys)!=len(set(keys)) or set(records)!=set(keys):
+        raise ValueError('Incomplete or unexpected Mac payload set. Check the application, runtime, worker and model locks.')
+    for mode in ('full','lite'):
+        if any('-1.5.6-macOS-' not in records[k]['name'] for k in PAYLOADS[mode]):
+            raise ValueError('Refresh the 1.5.6 application lockfile before assembling installers')
+
+
+def validate_split(shells):
+    if any(set(x)!=set(PAYLOADS) for x in (shells,roles,filenames)):
+        raise ValueError('Expected only the universal application, resources and Lite packages')
+    for mode, info in shells.items():
+        if info['app'] != roles[mode]+'.app' or sorted(info['data']) != sorted(payload_keys(mode)):
+            raise ValueError('Missing or duplicate macOS installer payload in '+mode)
+
+
 def verify(path,mode,meta):
     with zipfile.ZipFile(path) as z:
         names=z.namelist()
@@ -20,8 +56,10 @@ def verify(path,mode,meta):
         assert executable[:4]==bytes.fromhex('cafebabe') and struct.unpack_from('>I',executable,4)[0]==2
         assert {struct.unpack_from('>I',executable,i)[0] for i in (8,28)}=={0x1000007,0x100000c}
         info=plistlib.loads(z.read(app+'Info.plist'))
-        assert info['QQInstallerRole']==('resources' if mode=='external' else mode)
-        assert info['LSMinimumSystemVersion']=='14.0'
+        assert info['QQInstallerRole']==mode
+        verify_launcher(executable)
+        if info.get('LSMinimumSystemVersion')!=TARGET or info.get('CFBundleShortVersionString')!='1.5.6':
+            raise ValueError('Installer target or version mismatch')
         seal=plistlib.loads(z.read(app+'_CodeSignature/CodeResources'))['files2']
         data=[app+'Resources/Data/'+k+'.qqdata' for k in meta['data']]
         assert sorted(n for n in names if n.endswith('.qqdata'))==sorted(data)
@@ -36,6 +74,9 @@ def verify(path,mode,meta):
         assert z.read(app+'Info.plist')
         print('Validated',mode,len(data),path.stat().st_size,flush=True)
 def build(skeleton,root,dest):
+    validate_inputs(inputs)
+    if any(p.name not in filenames.values() for p in dest.glob('QQ-Daddy-*-macOS-Universal*.zip')):
+        raise ValueError('Choose a new Mac delivery folder. Older packages must stay separate.')
     dest.mkdir(exist_ok=True,parents=True)
     sources={}
     for k,item in inputs.items():
@@ -45,7 +86,7 @@ def build(skeleton,root,dest):
     with zipfile.ZipFile(skeleton) as z:
         assert z.testzip() is None
         shells=json.loads(z.read('shells.json'))
-        assert set(filenames)==set(shells)
+        validate_split(shells)
         for mode,meta in shells.items():
             out=dest/filenames[mode]
             if not out.exists():
@@ -66,12 +107,7 @@ def build(skeleton,root,dest):
                 verify(tmp,mode,meta)
                 tmp.rename(out)
             else:verify(out,mode,meta)
-            if mode=='resources':
-                for k in meta['data']:
-                    sidecar=dest/'StemResources'/(k+'.qqdata')
-                    sidecar.parent.mkdir(exist_ok=True)
-                    if not sidecar.exists():shutil.copyfile(sources[k],sidecar)
-                    assert sha(sidecar)==inputs[k]['sha256'] and sidecar.stat().st_size<=1073741824
+
 if __name__=='__main__':
     if not __debug__:raise RuntimeError('Verification requires assertions')
     args=argparse.ArgumentParser()
