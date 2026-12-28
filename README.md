@@ -1,12 +1,12 @@
 # QQ Daddy · 1.5.44 Stable
 
-**[下载 QQ Daddy 1.5.44 和说明书 / Downloads and manuals](#downloads)**　·　[找 Agent ZIP](#怎样查找和使用-qq-daddy)　·　[查看 DAW 支持](#daw-support)
+**[下载 QQ Daddy 1.5.44 和说明书 / Downloads and manuals](#downloads)**　·　[找 Agent ZIP](#怎样查找和使用-qq-daddy)　·　[MIDI 编辑教程](#midi-editor)　·　[查看 DAW 支持](#daw-support)
 
 ## 1. 产品介绍 / About the product
 
 “QQ Daddy最核心的功能是，提供了一套可以让你的Agent离线CLI处理DAW工程的操作平台。”
 
-“SkyDive、MCP和Computer Use都弱爆了，离线CLI处理才是王道——原作者的话”
+## “SkyDive、MCP和Computer Use都弱爆了，离线CLI处理才是王道——原作者的话”
 
 “试想你让AI帮你通过MCP操作了几步，结果你并不满意。但是AI操作的步骤繁琐，你已经很难快速恢复，只能等你的Agent慢慢撤回。”
 
@@ -16,21 +16,34 @@
 
 “离线CLI操作，AI自己帮你挂插件、加音源、写MIDI、画自动化、自己听前后差异，自己调整。而你甚至连DAW都不用打开，它就可以直接把结果送到你面前。如果你不满意，你可以打开AI提供的的工程文件给你进去修改。不满意可以直接退回到你上一版的工程。”
 
-QQ Daddy是所有音乐人的爸爸。他让音乐人不再需要等待新版本的GAW。而可以直接使用自己手上最趁手的DAW来与自己的Agent进行协作。
+## QQ Daddy是所有音乐人的爸爸。他让音乐人不再需要等待新的已经被时长验证过的稳定的GAW问世，也不需要等待官方发布自己常用的DAW的MCP支持。而可以直接使用自己手上最趁手的DAW来与自己的Agent进行协作。
 
-*QQ Daddy is every musician’s daddy. You don’t have to wait for the next generation of music software. You can work with your agent in the DAW you already know best.*
+*QQ Daddy is every musician’s daddy. You don’t have to wait for a new GAW to prove its stability over time, or for your DAW’s maker to add official MCP support. You can work with your agent in the DAW you already know best.*
 
 **QQ Daddy 是什么？** QQ Daddy 是一套供音乐制作人和 AI 助手读写音乐工程、迁移工程和试听声部的工具。比如，制作人说“在副歌的钢琴轨上补两小节”，Agent 可以用它找到原来的乐器轨，在工程副本里写入 MIDI，再逐音回读核对。处理已保存的 DAW 工程时，许多操作可以在后台完成，无需先打开宿主。
 
+QQ Daddy还有工程迁徙，音频转MIDI，以及拆分分轨的功能。
+
+- **[第一章　离线处理](#offline-cli)**　让 Agent 改一份工程副本，听完修改前后的差别，再决定用哪一版。
+- **[第二章　工程迁徙](#project-transfer)**　你用 Logic 编曲，朋友用 Nuendo 混音。把工程转给他，音符和片段还能接着改。
+- **[第三章　音频转 MIDI](#midi-editor)**　把一段录音扒成音符。哪几个音已经改好了，可以先冻结，再换算法扒剩下的部分。
+- **[第四章　拆分分轨](#stem-separation)**　从一首歌里分出人声和伴奏，或把鼓拆成几条轨道单独调。仅完整版提供。
+
+<a name="offline-cli"></a>
+
+### 第一章　离线处理 / Offline CLI
+
+先保存工程，把你要改的地方告诉 Agent。它可以在后台读取工程、另存一版，再把修改前后的试听交给你。只要这次用到的功能支持离线处理，整个过程都可以关着 DAW。
+
 **Agent 去哪里学用法？** 每次新对话接手时，先从本机安装目录读取 `~:\Program Files\QQ Daddy\请把这个喂给agent.zip`，按[怎样查找和使用 QQ Daddy](#怎样查找和使用-qq-daddy)核对版本、查阅本轮任务的用法。能读到配套资料包时，制作人只需提供这份指南，无需再传 ZIP。
 
-### 怎样查找和使用 QQ Daddy
+#### 怎样查找和使用 QQ Daddy
 
 把 **请把这个喂给agent.zip** 整包拖进 Agent 的对话框，告诉它「检查一下QQ Daddy的功能」。
 
 ![拖入 Agent ZIP，输入“检查一下QQ Daddy的功能”的操作示意图](Manuals/editions/images/1.5.44/agent-start.png)
 
-#### 去哪里找「请把这个喂给agent.zip」？
+##### 去哪里找「请把这个喂给agent.zip」？
 
 安装 QQ Daddy 时，这个压缩包就已经放到你的电脑里了。
 
@@ -74,7 +87,7 @@ Drop the entire ZIP into an agent chat and ask it to check what QQ Daddy can do.
 
 </details>
 
-### 离线 CLI · 让 Agent 在后台处理工程 / Offline CLI
+#### 让 Agent 在后台改一段弦乐 / Edit a string part
 
 > 只改副歌的弦乐。先检查能不能读取现有音色。保留音符和力度，把表情曲线改得平缓一点。用同一段 MIDI 连续试听修改前后，给我两段试听和一份新工程。不要覆盖原稿。做不到的部分告诉我。
 
@@ -87,7 +100,7 @@ Drop the entire ZIP into an agent chat and ask it to check what QQ Daddy can do.
 | 听完再调 | 可让助手用同一句 MIDI 和表情曲线连续试听音源，或比较插入效果前后。支持的插件还可看独立重放画面。现场历史需插件授权且留有数据。 | Audition a phrase with expression, compare inserts and inspect supported plug-in displays. Live history requires permission and retained data. |
 | 交最终混音 | 单轨试听可能漏掉修音、伸缩、发送、侧链和总线。需要完整声音时，要交给能重放这份工程的宿主导出。 | For tuning, time edits, sends, sidechains and the master bus, check a full export in the DAW. |
 
-### Agent 能听到什么，又能看到什么？ / Listening and plug-in displays
+#### Agent 能听到什么，又能看到什么？ / Listening and plug-in displays
 
 QQ Daddy让Agent在后台离线处理的同时，既能听到处理前后的声音。又能看到所挂插件上面Display的内容。例如Pro Q 4的频谱。例如SpecCraft的动态频谱。
 
@@ -100,8 +113,6 @@ QQ Daddy让Agent在后台离线处理的同时，既能听到处理前后的声�
 | ![Pro-Q 4 处理中的频谱](Manuals/editions/images/1.5.44/offline-pro-q-4.png) | ![SpecCraft 处理中的频谱与动态曲线](Manuals/editions/images/1.5.44/offline-speccraft.png) |
 | **Cenozoix Compressor · 压缩曲线 / Gain reduction** | **QQ Super Compression · 电平历史 / Level history** |
 | ![Cenozoix 压缩曲线](Manuals/editions/images/1.5.44/offline-cenozoix.png) | ![QQ Super Compression 电平历史](Manuals/editions/images/1.5.44/offline-super.png) |
-
-**已经在 DAW 里放过一遍，能直接看刚才的数据吗？**
 
 同时，它对QQ系列的其他产品，例如QQ Chainscope、QQ Super Compression、QQ Host、DB5035等等这些插件的兼容性非常好。QQ Chainscope可以为QQ Daddy提供更多频谱、波形、响度等数据支持，减少AI自己分析的流程，节省token
 
@@ -120,7 +131,7 @@ With permission, QQ ChainScope can share retained spectra, waveforms and loudnes
 
 </details>
 
-**工程迁徙、音频转 MIDI、独立分轨，这三件事你都可以自己操作，也可以直接交给 Agent 在后台完成。**
+**工程迁徙、音频转 MIDI 和拆分分轨，既可以自己操作，也可以让 Agent 直接在后台完成。**
 
 自己做，打开 QQ Daddy，点下图中对应的按钮。交给 Agent，告诉它要处理哪个文件、结果放在哪儿就行。下面每个例子都可以直接发给它。
 
@@ -130,9 +141,11 @@ With permission, QQ ChainScope can share retained spectra, waveforms and loudnes
 
 *You can use the app yourself or ask your agent to run these tasks in the background. Both editions include project transfer and audio-to-MIDI on Windows and macOS. The Full edition adds stem separation with separately installed models.*
 
-### 工程迁徙 · 换一个 DAW 接着做 / Project transfer
+<a name="project-transfer"></a>
 
-你用 Logic Pro 编曲，接手混音的朋友用 Nuendo。想让他还能改音符、挪片段，可以先把编曲转成他能打开的工程。
+### 第二章　工程迁徙 / Project transfer
+
+工程迁徙就是把已保存的工程转成另一款 DAW 能继续编辑的文件。能带走哪些轨道、音符和音频片段，取决于你从哪款软件转到哪款软件。
 
 **交给 Agent**
 
@@ -151,7 +164,9 @@ Ask your agent to convert a saved Logic Pro project to Nuendo in a new folder, c
 
 </details>
 
-### 音频转 MIDI · 把录音变成能改的音符 / Audio to MIDI
+<a name="midi-editor"></a>
+
+### 第三章　音频转 MIDI / Audio to MIDI
 
 录了一段钢琴，想换个音色，或者只想改其中几个音，可以先把它转成 MIDI。
 
@@ -161,7 +176,9 @@ Ask your agent to convert a saved Logic Pro project to Nuendo in a new folder, c
 
 **自己操作**　点「音频转MIDI」，拖入录音。可以先用「自动」，也可以按声部选「通用复音」「贝斯」或「钢琴」。切换「原音」和「钢琴导听」，对着波形改音高、起点、时值和力度。改好后点「拖出 MIDI」或「保存 MIDI」。
 
-![音频转 MIDI 界面，上方是录音波形，中间是识别出的音符，下方是力度，左侧可以切换原音和钢琴导听](Manuals/editions/images/score.png)
+点亮左上角的 **PITCH**，就能看到音高。再点亮 **MIDI**，音符就叠在上面了。
+
+![QQ Daddy 音频转 MIDI 编辑器，PITCH 已打开，蓝色音高分布与上方录音波形对齐](Manuals/editions/images/1.5.44/score-pitch.png)
 
 识别出来的音符可以继续改，保存的 `.qqscore` 谱面也能重新打开。多件乐器叠在一起时容易多音、漏音，先分出要扒的声部会更好听辨。MIDI 不带原乐器的音色。用 Cubase、Nuendo 等兼容宿主时，也可以通过 ARA 直接分析音频事件。
 
@@ -186,10 +203,50 @@ QQ Daddy 的音频转 MIDI 编辑器，操作上主要参考了 Prism 的用法�
 
 **QQ Daddy 不提供 Prism 的下载和安装。** 1.5.44 的 Windows 版附带生成参照的工具，Mac 版没有附带这个工具。
 
+#### MIDI 编辑器 · 冻结已经改好的音符，再换算法
+
+假如第二小节的两个和弦已经改好了，后面还有几处没扒准。你想换个模式试试，又不想把第二小节重做一遍，可以这样操作。
+
+**1. 听一遍，选中要留下的音。** 点亮「MIDI」，把音符叠在 PITCH 上。切换左侧的「原音」和「钢琴导听」，听哪几个音需要改。从空白处拖框选中要保留的音，按住 Ctrl 或 Shift 单击可以补选，也可以取消某个音的选择。
+
+**2. 右键点选中的音符，选「跨模式冻结选中音符」。** 看下图第 2 小节，两组和弦的 8 个音都变成了紫色。下面显示的是 **B · QQ Daddy**。
+
+![在 B · QQ Daddy 中冻结第二小节的两个和弦，8 个紫色音符及下方的紫色力度柱](Manuals/editions/images/1.5.44/score-frozen-qq.png)
+
+**3. 换个算法听听。** 可以在下方把「自动」换成「通用复音」「贝斯」或「钢琴」。已经生成 Prism 参照的，也可以点「B · QQ Daddy」切到「A · Prism」。下图换到了 **A · Prism**，其他地方的识别结果变了，第 2 小节的 8 个紫色音符还在原位。
+
+![同一段录音切到 A · Prism，第二小节仍是相同的 8 个紫色音符，其他小节显示 Prism 的识别结果](Manuals/editions/images/1.5.44/score-frozen-prism.png)
+
+**选音符时留意整个小节。** 只有选中的音会跟着你切换。为保留空拍，新算法在这些音所在的小节里不会再添音。想留下整个和弦，就把每个声部都选上。长音跨了小节，记得连下一小节也检查一下。
+
+**4. 满意后留在当前模式。** 紫色音符仍能移动、拉长、缩短和改力度。只选中要解冻的紫色音符，右键选「解冻并保留在当前模式」。当前听到的修改会留在这个模式里。想让这几个音继续跟着你切换，就先别解冻。
+
+**5. 导出前再对一遍。** 用「对照原稿」看改动，再切换原音和钢琴导听，确认当前页和模式，再点「拖出 MIDI」或「保存 MIDI」。还要继续改的话，保留 `.qqscore` 谱面和同目录的配套文件。
+
+<details>
+<summary>常用快捷键和容易忽略的操作</summary>
+
+把鼠标停在按钮或音符上可以看提示。下面几项改音符时最常用。
+
+| 想做什么 | 怎么操作 |
+|---|---|
+| 放大查看一小段 | Ctrl 加滚轮横向缩放，按 F 看全览 |
+| 补一个漏音 | Alt 加单击写入一格，按住拖动可写长音 |
+| 改音高 | ↑ 或 ↓ 移半音，按住 Shift 移八度 |
+| 对齐网格 | Q 只对齐音头，W 对齐音头和音尾，至少保留一格 |
+| 剪掉同音重叠 | 选中同音高的前后音，按 E 把前一个音过长的尾巴剪到后一个音头 |
+| 撤销或重做 | Windows 用 Ctrl + Z 或 Ctrl + Shift + Z，Mac 用 Command + Z 或 Command + Shift + Z |
+
+</details>
+
 <details>
 <summary>English · Turn a recording into editable notes</summary>
 
 Ask your agent for a MIDI file and an editable score from a piano recording. In the app, drop in the audio and try automatic, polyphonic, bass or piano mode. Compare the original and the piano preview, adjust pitch, timing and velocity, then drag out or save MIDI. You can reopen the `.qqscore` file. Check for missing and extra notes, especially in a busy mix. Choose an instrument for playback. ARA can analyze an audio event in compatible DAWs.
+
+**Keep the part you like when switching algorithms.** Turn on PITCH to see the pitch display, then turn on MIDI to edit notes. Select every note you want to keep, right-click a selected note and choose **Freeze across modes**. In these screenshots, the eight purple notes in bar 2 stay in place when switching from B (QQ Daddy) to A (Prism). You can also switch between QQ Daddy’s built-in modes without Prism. Other modes leave the bars touched by frozen notes clear of extra detections, including rests. Check both bars when a note crosses a bar line.
+
+Frozen notes remain editable. To keep the result in the current mode, select only the purple notes you want to release and choose **Unfreeze and keep in this mode**. Compare the edit with the original, then drag or save MIDI from the active take.
 
 The editor takes its workflow cues from Prism. QQ Daddy has its own transcription algorithm and runs without Prism. If you have installed and authorized the original Prism VST3 on Windows, choose **Generate Prism A**. It runs in a separate process. Switch between **A · Prism** and **B · QQ Daddy**, edit them independently with the same shortcuts, and export the active take.
 
@@ -199,7 +256,9 @@ QQ Daddy does not supply or install Prism. Version 1.5.44 includes the reference
 
 </details>
 
-### 独立音频分轨 · 仅完整版 / Stem separation · Full only
+<a name="stem-separation"></a>
+
+### 第四章　拆分分轨（仅完整版） / Stem separation · Full only
 
 想要一份伴奏，或者想把鼓里的底鼓、军鼓单独拿出来调，直接给 QQ Daddy 一份 WAV 或 MP3 就行，不用先建 DAW 工程。
 
