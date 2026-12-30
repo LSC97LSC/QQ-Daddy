@@ -4,8 +4,6 @@ import re
 from platform_support import media_directory
 from pathlib import Path, PureWindowsPath
 
-from ace_file import load_project
-from convert_project import sha
 from native_events import Arrangement, need
 
 
@@ -60,6 +58,8 @@ def saved_project_folder(a):
 
 def ace_sources(ace, manifest):
     """Resolve pristine samples by hash; old manifests can use a still-present original to verify."""
+    from ace_file import load_project
+    from convert_project import sha
     ace=Path(ace).resolve()
     result={}
     for old,item in manifest.get('source_media',{}).items():
@@ -226,6 +226,7 @@ def compact_pool(project):
 
 def reference_media(project,destination,samples):
     """Store the new pool location so original absolute media paths stay external."""
+    from convert_project import sha
     with Arrangement(project) as a:
         ar,w=a.archive,a.width
         data=bytes(a.view)

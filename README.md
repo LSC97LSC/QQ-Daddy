@@ -1,6 +1,6 @@
-# QQ Daddy · 1.5.44 Stable
+# QQ Daddy · 1.5.54 Stable
 
-**[下载 QQ Daddy 1.5.44 和说明书 / Downloads and manuals](#downloads)**　·　[找 Agent ZIP](#怎样查找和使用-qq-daddy)　·　[MIDI 编辑教程](#midi-editor)　·　[查看 DAW 支持](#daw-support)
+**[下载 QQ Daddy 1.5.54 和说明书 / Downloads and manuals](#downloads)**　·　[找 Agent ZIP](#怎样查找和使用-qq-daddy)　·　[MIDI 编辑教程](#midi-editor)　·　[查看 DAW 支持](#daw-support)
 
 ## 1. 产品介绍 / About the product
 
@@ -157,6 +157,14 @@ With permission, QQ ChainScope can share retained spectra, waveforms and loudnes
 
 不同格式能带走的内容各有差别，反过来转也可能不同。**发给对方时记得带上音频素材。** 插件音色、路由、自动化和淡化可能要重新设置。看完报告，再用目标 DAW 打开听一遍，尤其留意静音、MIDI 通道和输出。
 
+**从 Logic 转到 Cubase 或 Nuendo，怎么确认剪辑没跑位？**
+
+1.5.54 从 Logic 转出的 Cubase 或 Nuendo 工程使用 48 kHz。假如人声录在 44.1 kHz，QQ Daddy 会在新目录里生成 48 kHz 的副本，分别换算每段录音从哪里开始、在哪里结束。原来的录音留在原处。同采样率的录音无需重采样。
+
+转换后把整个结果目录发给对方。要是对方又另存了一份，保留第一次的转换结果，交给 Agent [对照另存件](Manuals/19-Logic原生工程读取与复测.md)。它能指出哪些片段的位置发生了变化。拿到标有「仅供核对」的副本时，先看报告里的疑点，尤其是静音和无法定位的 MIDI 片段。旧工程里已经错位的片段，需要从原 Logic 工程重新转换。
+
+*For Logic to Cubase or Nuendo, version 1.5.54 creates a 48 kHz project and makes a separate copy when a recording uses a different sample rate. Both trim points are converted. Send the whole output folder and keep the first report to check a resaved project. Reconvert from Logic to correct timing in older transfers. Check mute conflicts and unplaced MIDI before using a review copy.*
+
 <details>
 <summary>English · Move an arrangement between DAWs</summary>
 
@@ -201,7 +209,7 @@ QQ Daddy 的音频转 MIDI 编辑器，操作上主要参考了 Prism 的用法�
 
 **Windows 上保存后再打开工程**　按作者反馈，在部分 DAW 里直接挂载 Prism，保存工程后下次打开可能会崩溃。作者使用 QQ Daddy 时没有遇到同样的问题。用 QQ Daddy 独立编辑器处理完、只把 MIDI 拖回 DAW，工程重开时就不需要为这段 MIDI 加载 Prism。[Prism 1.3 的更新记录](https://aurallysound.com/pages/release-notes-prism)也提到修复了工程恢复时可能发生的崩溃。
 
-**QQ Daddy 不提供 Prism 的下载和安装。** 1.5.44 的 Windows 版附带生成参照的工具，Mac 版没有附带这个工具。
+**QQ Daddy 不提供 Prism 的下载和安装。** 1.5.54 的 Windows 版附带生成参照的工具，Mac 版没有附带这个工具。
 
 #### MIDI 编辑器 · 冻结已经改好的音符，再换算法
 
@@ -252,7 +260,7 @@ The editor takes its workflow cues from Prism. QQ Daddy has its own transcriptio
 
 The author prefers QQ Daddy’s editing shortcuts and has encountered crashes reopening some Windows DAW projects with Prism loaded directly. The author has not encountered the same issue in QQ Daddy. Moving only the MIDI from the standalone editor into the DAW avoids needing Prism for that part. [Prism 1.3 release notes](https://aurallysound.com/pages/release-notes-prism) also describe a fix for potential crashes during project restoration.
 
-QQ Daddy does not supply or install Prism. Version 1.5.44 includes the reference capture helper on Windows only.
+QQ Daddy does not supply or install Prism. Version 1.5.54 includes the reference capture helper on Windows only.
 
 </details>
 
@@ -301,7 +309,7 @@ Ask your agent to check the local models and split a drum recording into five WA
 
 | 软件或文件 | 离线能做什么 | 实时控制与使用限制 |
 | --- | --- | --- |
-| **Logic Pro** | 可新建工程，改部分纯 MIDI 区域。复杂的 d109 编排可读出音符、控制器、弯音和可识别的 WAV，转到 CPR 或 NPR。 | d109 和混合事件区域只读。堆栈可按确认范围转为文件夹，总线需重设，AU 音色不会自动变成 VST3。无实时控制。 |
+| **Logic Pro** | 可新建工程，改部分纯 MIDI 区域。复杂的 d109 编排可读出音符、控制器、弯音和可识别的 WAV，转到 CPR 或 NPR。1.5.54 起会单独转换采样率不同的录音。 | d109 和混合事件区域只读。堆栈可按确认范围转为文件夹，总线需重设，AU 音色不会自动变成 VST3。无实时控制。 |
 | **Studio One** | 直接另存 .song，改音符、静音、简单音频块的位置、长度和淡化。符合条件的固定速度 4/4 工程可改速度。 | 转入新 SONG 需宿主模板和占位轨。连同 Media 文件夹交付。Mackie 控制只做过模拟测试。 |
 | **Fender Studio Pro** | 可直接改 .song 副本，也可用模板接收 MIDI 和简单 WAV。转出前看跳过了哪些片段。 | 复杂淡化、插件与路由要复查。与 Studio One 一样，现场控制待实机确认。 |
 | **Fender Studio** | 普通版可诊断会话格式，编辑已导出的兼容交换文件。 | 原生会话不能直接写入。无实时控制。 |
@@ -354,7 +362,7 @@ The middle column covers saved files. The last column covers live control and wh
 
 | DAW or format | What you can do offline | Live control and limits |
 | --- | --- | --- |
-| **Logic Pro** | Create projects and edit supported MIDI-only regions. Move readable d109 notes, controllers, bends and WAV clips to CPR or NPR. | d109 arrangements and mixed regions are read-only. Confirmed stacks can become folders. Rebuild buses and replace AU sounds manually. No live control. |
+| **Logic Pro** | Create projects and edit supported MIDI-only regions. Move supported notes, controllers, bends and WAV clips to CPR or NPR. Copies are resampled when needed. | d109 arrangements and mixed regions are read-only. Confirmed stacks can become folders. Rebuild buses and replace AU sounds manually. No live control. |
 | **Studio One** | Edit native .song copies, including notes, mute, simple clip timing, fades and eligible fixed-tempo 4/4 sessions. | New SONG output needs a host template and placeholders. Include Media. Mackie control has simulated tests only. |
 | **Fender Studio Pro** | Edit .song copies or bring MIDI and simple WAV parts into a template. Review skipped items. | Check complex fades, plug-ins and routing. Live control still needs testing in the DAW. |
 | **Fender Studio** | Inspect the standard edition’s session format and work on compatible exchange files. | No native session writes or live control. |
@@ -392,7 +400,7 @@ A Windows Cubase 14 Stereo Out export matched a manual reference sample for samp
 
 | 头像 | 老师 / Contributor | 帮助过我们的地方 | Contribution |
 |:---:|---|---|---|
-| <img src="Manuals/editions/images/1.5.44/contributor-ayas.png" alt="Ayas 阿亚斯" width="56" height="56"> | Ayas 阿亚斯 | 多轮复测 Logic Pro 迁徙。在 Nuendo 14 打开转换后的工程副本，核对素材、音符、弯音和位置，还指出堆栈及输出连接需要进一步核实。 | Repeated Logic Pro transfers and checked media, notes, bends and timing in Nuendo 14, calling attention to unresolved stacks and output routing. |
+| <img src="Manuals/editions/images/1.5.44/contributor-ayas.png" alt="Ayas 阿亚斯" width="56" height="56"> | Ayas 阿亚斯 | 特别感谢 Ayas 阿亚斯老师。为了让 Logic Pro 的工程能顺利转到 Nuendo，阿亚斯老师连续几天在 Mac 上反复转换、打开工程、另存、重开，帮我们核对了四份工程。音符、弯音、速度和拍号，他都帮忙查过。后来遇到 44.1 kHz 录音放进 48 kHz 工程时声音错位，他又帮我们做了两轮对照测试。这几天来来回回，花了他不少时间，也用了他不少 AI 额度。谢谢阿亚斯老师一直陪我们把问题查到底。 | Special thanks to Ayas for spending days and his own AI quota testing Logic transfers on Mac. He opened, saved and reopened four projects in Nuendo, checked notes, bends, tempo and meter, and helped trace a timing error with 44.1 kHz clips in 48 kHz projects. |
 | <img src="Manuals/editions/images/1.5.44/contributor-shaoming.png" alt="韶鸣绝句" width="56" height="56"> | 韶鸣绝句 | 在 Mac 上为 Fender Studio Pro 原生工程和控制桥适配提供测试资料。 | Provided Mac test material for native Fender Studio Pro projects and the control bridge. |
 | <img src="https://avatars.githubusercontent.com/u/25725102?v=4&amp;s=96" alt="小光♫" width="56" height="56"> | 小光♫（[Crazymidi](https://github.com/crazymidi)） | 提供 Mac 构建与测试环境，长期支持多个音乐软件项目。 | Provided a Mac runner and sustained support across our audio software projects. |
 | <img src="Manuals/editions/images/1.5.44/contributor-zhongjing.png" alt="仲景" width="56" height="56"> | 仲景 | 协助复查 Cubase 12 的实际使用问题，帮助我们改进旧版兼容性。 | Reproduced Cubase 12 compatibility issues and helped us improve support for older hosts. |
@@ -429,7 +437,7 @@ Modification date and summary: 2026-12-28 — Public source snapshots, build not
 
 ## 3. 最新版本下载与说明书 / Latest downloads and manuals
 
-**[下载 QQ Daddy 1.5.44 / Latest release](https://github.com/Qing-Audio/QQ-Daddy/releases/latest)　·　1.5.44 Stable　·　2026-12-28**
+**[下载 QQ Daddy 1.5.54 / Latest release](https://github.com/Qing-Audio/QQ-Daddy/releases/latest)　·　1.5.54 Stable　·　2026-12-30**
 
 **先选版本。** 不用分轨可选 **Lite**。**完整版**下载仅含本体，使用分轨还需匹配资源。已有兼容资源可复用。分轨权重再分发许可仍在核实，本页只列相关包的历史和校验值。
 **Choose an edition.** Pick **Lite** if you do not need stem separation. **Full** is the base installer. Separation requires matching resources. Reuse a compatible installation. Bundles with unconfirmed weight redistribution rights are listed by name and hash only.
@@ -448,27 +456,45 @@ Check SHA-256, save your work and quit the DAW before updating plug-ins. Stop an
 
 | 版本 / Edition | Windows x64 | macOS · Apple Silicon & Intel |
 |---|---|---|
-| Lite | [下载 Windows 安装包 / EXE](https://github.com/Qing-Audio/QQ-Daddy/releases/download/v1.5.44/QQ-Daddy-Lite-1.5.44-Windows-x64-Setup.exe) | [下载 Mac 安装包 / Universal ZIP](https://github.com/Qing-Audio/QQ-Daddy/releases/download/v1.5.44/QQ-Daddy-Lite-1.5.44-macOS-Universal.zip) |
-| 完整版 / Full | [下载 Windows 安装包 / EXE](https://github.com/Qing-Audio/QQ-Daddy/releases/download/v1.5.44/QQ-Daddy-1.5.44-Windows-x64-Setup.exe) | [下载 Mac 安装包 / Universal ZIP](https://github.com/Qing-Audio/QQ-Daddy/releases/download/v1.5.44/QQ-Daddy-1.5.44-macOS-Universal.zip) |
+| Lite | [下载 Windows 安装包 / EXE](https://github.com/Qing-Audio/QQ-Daddy/releases/download/v1.5.54/QQ-Daddy-Lite-1.5.54-Windows-x64-Setup.exe) | [下载 Mac 安装包 / Universal ZIP](https://github.com/Qing-Audio/QQ-Daddy/releases/download/v1.5.54/QQ-Daddy-Lite-1.5.54-macOS-Universal.zip) |
+| 完整版 / Full | [下载 Windows 安装包 / EXE](https://github.com/Qing-Audio/QQ-Daddy/releases/download/v1.5.54/QQ-Daddy-1.5.54-Windows-x64-Setup.exe) | [下载 Mac 安装包 / Universal ZIP](https://github.com/Qing-Audio/QQ-Daddy/releases/download/v1.5.54/QQ-Daddy-1.5.54-macOS-Universal.zip) |
 
 | 版本 / Edition | 使用说明 / Manual | 安装说明 / Installation | AI |
 |---|---|---|---|
-| Lite | [中文说明书 / English manual](https://github.com/Qing-Audio/QQ-Daddy/releases/download/v1.5.44/QQ-Daddy-1.5.44-Lite-Manual.html) | [中文安装说明 / Installation guide](https://github.com/Qing-Audio/QQ-Daddy/releases/download/v1.5.44/QQ-Daddy-1.5.44-Lite-Install.html) | [Agent ZIP](https://github.com/Qing-Audio/QQ-Daddy/releases/download/v1.5.44/QQ-Daddy-1.5.44-Lite-Agent.zip) |
-| 完整版 / Full | [中文说明书 / English manual](https://github.com/Qing-Audio/QQ-Daddy/releases/download/v1.5.44/QQ-Daddy-1.5.44-Full-Manual.html) | [中文安装说明 / Installation guide](https://github.com/Qing-Audio/QQ-Daddy/releases/download/v1.5.44/QQ-Daddy-1.5.44-Full-Install.html) | [Agent ZIP](https://github.com/Qing-Audio/QQ-Daddy/releases/download/v1.5.44/QQ-Daddy-1.5.44-Full-Agent.zip) |
+| Lite | [中文说明书 / English manual](https://github.com/Qing-Audio/QQ-Daddy/releases/download/v1.5.54/QQ-Daddy-1.5.54-Lite-Manual.html) | [中文安装说明 / Installation guide](https://github.com/Qing-Audio/QQ-Daddy/releases/download/v1.5.54/QQ-Daddy-1.5.54-Lite-Install.html) | [Agent ZIP](https://github.com/Qing-Audio/QQ-Daddy/releases/download/v1.5.54/QQ-Daddy-1.5.54-Lite-Agent.zip) |
+| 完整版 / Full | [中文说明书 / English manual](https://github.com/Qing-Audio/QQ-Daddy/releases/download/v1.5.54/QQ-Daddy-1.5.54-Full-Manual.html) | [中文安装说明 / Installation guide](https://github.com/Qing-Audio/QQ-Daddy/releases/download/v1.5.54/QQ-Daddy-1.5.54-Full-Install.html) | [Agent ZIP](https://github.com/Qing-Audio/QQ-Daddy/releases/download/v1.5.54/QQ-Daddy-1.5.54-Full-Agent.zip) |
 
-[宿主支持表 / DAW support](https://github.com/Qing-Audio/QQ-Daddy/releases/download/v1.5.44/QQ-Daddy-1.5.44-DAW.html) · [校验与历史清单 / SHA-256 inventory](https://github.com/Qing-Audio/QQ-Daddy/releases/download/v1.5.44/QQ-Daddy-1.5.44-SHA256.txt)
+[宿主支持表 / DAW support](https://github.com/Qing-Audio/QQ-Daddy/releases/download/v1.5.54/QQ-Daddy-1.5.54-DAW.html) · [下载校验 / SHA-256](https://github.com/Qing-Audio/QQ-Daddy/releases/download/v1.5.54/QQ-Daddy-1.5.54-SHA256.txt)
+
+[安装说明（中文）](https://github.com/Qing-Audio/QQ-Daddy/releases/download/v1.5.54/QQ-Daddy-1.5.54-Setup-ZH.txt) · [Installation guide (English)](https://github.com/Qing-Audio/QQ-Daddy/releases/download/v1.5.54/QQ-Daddy-1.5.54-Setup-EN.txt)
+
+**1.5.54 验证范围。** Windows 两版均已核对安装包和 VST3／ARA。Windows 与 Mac 都用合成工程测试了 CPR 和 NPR，每种格式核对 100 个音频片段，测试信号最大偏差为 1 个采样点。此前阿亚斯老师在 Nuendo 里验证了修正方案，首开、另存重开后导出的声音一致。
+
+[Mac 自动验证](https://github.com/Qing-Audio/QQ-Daddy/actions/runs/52721360471)覆盖两版安装、升级、插件加载及音频处理。Apple 芯片原生运行，Intel 组件通过 Rosetta 运行。这次还没在 Intel Mac 真机上验证，也没在 Mac 的 Cubase、Nuendo 或 Logic Pro 中用 1.5.54 实测首次扫描、打开和重新保存工程。插件使用本地签名，未经 Apple 公证。
+
+*Windows and Mac tests used generated CPR and NPR fixtures with 100 audio clips per format and a maximum timing difference of one sample. The earlier Nuendo playback test covered the proposed fix. Mac checks covered both installers, upgrade, plug-in loading and audio processing on Apple silicon, including x86_64 under Rosetta. Native Intel hardware and first scan or project reopen in Mac DAWs were not verified for 1.5.54. Mac binaries are ad hoc signed and not notarized.*
 
 <a id="history"></a>
 ## 4. 逐版本更新记录 / Version history
 
-1.5.24 至 1.5.26 随 1.5.27 合并交付，1.5.28 至 1.5.31 随 1.5.32 合并交付，两段均无独立安装包。
-Development between 1.5.24 and 1.5.26 shipped with 1.5.27. Work from 1.5.28 through 1.5.31 shipped with 1.5.32. Neither group had separate installers.
+1.5.45 至 1.5.53 的改进合并到 1.5.54 对外发行，其中 1.5.53 是独立验证工具。1.5.24 至 1.5.26 随 1.5.27 合并交付，1.5.28 至 1.5.31 随 1.5.32 合并交付，两段均无独立安装包。
+Versions 1.5.45 through 1.5.53 are documented together in 1.5.54. Version 1.5.53 was a diagnostic tool. Development between 1.5.24 and 1.5.26 shipped with 1.5.27. Work from 1.5.28 through 1.5.31 shipped with 1.5.32. Neither group had separate installers.
 
 有日期的行对应原发布页的正式记录（北京时间）。其余行是开发沿革，Stable 表示当时确认的稳定基线。
 Dated rows mark original releases in UTC+8. Other rows describe development milestones. Stable marks a confirmed baseline at the time.
 
 | 版本 / Version | 中文 | English |
 |---|---|---|
+| **1.5.54** Stable<br>2026-12-30 | 修正从 Logic 转到 Cubase 或 Nuendo 后部分录音从错误位置开始播放的问题。采样率不同的录音会在新目录中生成副本，保留剪入、剪出位置。 | Fixes incorrect playback offsets after Logic transfer to Cubase or Nuendo. New copies match the project sample rate and preserve both edit boundaries. |
+| **1.5.53** | 独立测试工具。用四轨测试工程核对不同采样率下的声音位置，比较首次打开和另存重开后的结果。 | Standalone test for mixed rates. Compared transients across four tracks before and after a DAW save and reopen. |
+| **1.5.52** Stable | 可拿另存的工程与转换记录比对。指出音频文件与素材池采样率不一致的位置。简化了日常编辑的 Agent 指南。 | Compare a resaved project with its transfer report. Flag file and pool sample rate differences. Simplified everyday Agent checks. |
+| **1.5.51** | 修复拍号列表夹有调号信息时，后面的拍号变化可能漏读的问题。 | Preserves later meter changes when the sequence also contains key signatures. |
+| **1.5.50** | 单独记录能读到内容却无法确定位置的 MIDI 片段，避免把它放错小节。 | Records unplaced MIDI separately without guessing where it belongs. |
+| **1.5.49** | 部分静音标记冲突的工程可按明确要求另做核对副本，并列出待确认的位置。 | Offers a separate review copy for supported mute conflicts and identifies positions to confirm. |
+| **1.5.48** | 一次报告多处迁徙问题，补充单声道 24 位 AIFF 的读取。 | Groups transfer issues into one report and handles padding in mono 24-bit AIFF files. |
+| **1.5.47** | 排查时可越过已知边界的异常区段继续检查，未识别内容仍会阻止常规写入。 | Continues inspection past bounded records. Unresolved data still blocks normal export. |
+| **1.5.46** | 细查 MIDI 区域边界与静音标记，缩小出错范围。 | Narrows down problems with MIDI region boundaries and mute flags. |
+| **1.5.45** | 交叉核对部分 Logic 工程的速度、时间位置与 MIDI 块类型。 | Cross-checks tempo, timeline positions and MIDI records in affected Logic projects. |
 | **1.5.44** Stable<br>2026-12-28 | Logic 转入 Cubase 或 Nuendo 时可按确认的轨道范围建立嵌套文件夹，并检查层级、静音、通道和未识别区域。不指定范围时保留平铺。总线路由和实际声音仍需核对。 | Map confirmed Logic track ranges to nested folders in Cubase or Nuendo. Check hierarchy, mutes, channels and unrecognized regions. Without a map, tracks stay flat. Verify bus routing and sound in the DAW. |
 | **1.5.43** | REAPER 后台渲染允许空扩展区块及已识别的 OSARA 默认未绑定峰值监听记录。活动监听或未知扩展会停止任务并说明原因。 | REAPER rendering accepts empty extension blocks and recognized default unbound OSARA Peak Watcher records. Active watchers and unknown extensions still stop rendering. |
 | **1.5.42** Stable | 手动启用配套 ReaScript 后，Agent 可读取 REAPER 7 未保存的现场，调整音量、声像、静音、独奏和轨道效果，支持撤销、同名轨区分及跨工程保护。 | An opt-in ReaScript bridge reads unsaved REAPER 7 sessions and controls volume, pan, mute, solo and track FX. It supports undo, duplicate track names and project identity checks. |

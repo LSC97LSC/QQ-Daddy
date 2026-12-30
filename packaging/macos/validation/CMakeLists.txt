@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.22)
+project(QQPluginSmoke VERSION 1.0.0 LANGUAGES C CXX)
+set(CMAKE_CXX_STANDARD 17)
+add_subdirectory("${JUCE_PATH}" "${CMAKE_BINARY_DIR}/JUCE" EXCLUDE_FROM_ALL)
+juce_add_console_app(QQPluginSmoke PRODUCT_NAME "QQPluginSmoke")
+target_sources(QQPluginSmoke PRIVATE smoke.cpp)
+target_link_libraries(QQPluginSmoke PRIVATE juce::juce_audio_processors_headless)
+target_compile_definitions(QQPluginSmoke PRIVATE JUCE_PLUGINHOST_VST3=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)

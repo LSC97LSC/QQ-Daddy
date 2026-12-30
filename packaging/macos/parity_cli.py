@@ -24,7 +24,7 @@ if [[ -f "$res/edition-lite" ]]; then edition=lite; py="$res/Runtime/bin/python3
 [[ "$edition" == "@ED@" && -x "$py" ]] || { echo "Missing or wrong edition of the QQ Daddy runtime." >&2; exit 2; }
 case "${1:-}" in
   --daw-mcp|--cubase-mcp|--nuendo-mcp|--project-api) ;;
-  *) echo "QQ Daddy 1.5.44 | @ED@ | macOS CLI test kit | use --daw-mcp or --project-api" >&2; exit 2 ;;
+  *) echo "QQ Daddy 1.5.54 | @ED@ | macOS CLI test kit | use --daw-mcp or --project-api" >&2; exit 2 ;;
 esac
 exec "$py" -I -B -X utf8 "$here/personal-entry.pyc" "$here/QQ Daddy CLI" "$@"
 '''

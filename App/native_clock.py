@@ -9,41 +9,11 @@ from convert_project import sha
 from native_archive_graph import ArchiveGraph
 from native_audio_clock import audio_timing, plan_audio, project_rate
 from native_arrange import NATIVE, fix_relative_audio_paths
-from native_clock_fields import rebuild_signature_cache, replace_clock_tables
+from native_clock_fields import requested_table, rebuild_signature_cache, replace_clock_tables
 from native_create import keys, path_value
 from native_events import Arrangement, need
 from parameter_model import number
 from parameter_native import coordinates, read
-
-
-def requested_table(request, name):
-    if name not in request:
-        return None
-    rows = request[name]
-    need(isinstance(rows, list) and 1 <= len(rows) <= 1_000_000,
-         f'{name} must be a nonempty array with at most one million events')
-    tempo = name == 'tempos'
-    result = []
-    previous_tick = None
-    seconds = 0.
-    for row in rows:
-        keys(row, 'tick bpm source_tick' if tempo else 'tick numerator denominator source_tick')
-        tick = number(row.get('tick'), 0, 1e12 if tempo else 0xffffffff, integral=not tempo)
-        need(tick == 0 if previous_tick is None else tick > previous_tick,
-             f'{name} must start at tick zero, then increase strictly')
-        if tempo:
-            bpm = number(row.get('bpm'), 1, 1000)
-            period = struct.unpack('>f', struct.pack('>f', 60. / bpm))[0]
-            if result:
-                seconds += (tick - previous_tick) * result[-1][0] / 480.
-            result.append((period, seconds, float(tick), 0))
-        else:
-            numerator = number(row.get('numerator'), 1, 32, integral=True)
-            denominator = number(row.get('denominator'), 1, 64, integral=True)
-            need(denominator & (denominator - 1) == 0, 'Meter denominators must be powers of two')
-            result.append((tick, numerator, denominator))
-        previous_tick = tick
-    return result
 
 
 def active_clock(archive):

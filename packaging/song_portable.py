@@ -56,7 +56,7 @@ def run(q,cli):
         result=convert(source,q.get('song_source_sha256'))
     else:
         require(ext in ('.cpr','.npr') and cli,
-                'For CPR/NPR use the installed QQ Daddy 1.5.44 CLI directly or pass --cli pointing to your installed QQ Daddy CLI.')
+                'For CPR/NPR use the installed QQ Daddy 1.5.54 CLI directly or pass --cli pointing to your installed QQ Daddy CLI.')
         h=digest(source)
         require(q.get('song_source_sha256',h)==h,'Source changed')
         parent.mkdir(exist_ok=True,parents=True)

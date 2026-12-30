@@ -24,7 +24,7 @@ python3 -I "QQ Daddy SONG.pyz" --version
 python3 -I "QQ Daddy SONG.pyz" --project-api request.json
 ~~~
 
-这个随包工具可独立编辑 .song、将 MIDI 转为 .song。传入 CPR 或 NPR 时，在命令末尾加 `--cli "本机 QQ Daddy CLI 的实际完整路径"`。它会调用该 CLI 在新临时目录提取 MIDI，核验后写入 .song，最后释放临时文件。此路径受 MIDI 时间精度限制。已装 1.5.44 的电脑请直接用本体 CLI 处理 CPR/NPR。所有路径都不经过 DAWproject。下文示例路径、ID、原值、哈希须换成本机实查结果。
+这个随包工具可独立编辑 .song、将 MIDI 转为 .song。传入 CPR 或 NPR 时，在命令末尾加 `--cli "本机 QQ Daddy CLI 的实际完整路径"`。它会调用该 CLI 在新临时目录提取 MIDI，核验后写入 .song，最后释放临时文件。此路径受 MIDI 时间精度限制。已装 1.5.54 的电脑请直接用本体 CLI 处理 CPR/NPR。所有路径都不经过 DAWproject。下文示例路径、ID、原值、哈希须换成本机实查结果。
 
 ## 2　已有工程，只改用户指定的音符
 
@@ -101,15 +101,15 @@ destination 用全新文件名，尽量与原件同目录以保留外部媒体�
 ~~~
 
 4. 查 result.project、track_mapping、extended_parts、midi_notes、warnings、partial。默认以首段速度写入，源变速按实际时间换算到固定拍速。多片段按起点和范围匹配，最后一个片段可延长。发生重叠、跨段、空隙、未匹配片段时请换用每轨一个独立长片段的模板。
-5. 音符迁徙保留音高、起点、时长和力度。含简单 WAV 的迁徙用本机 1.5.44 CLI，每条音频轨准备一个独立 WAV 占位，按顺序匹配，带上输出的 Media 文件夹。便携工具仅用于迁入音符。音色、CC、通道、演奏法、效果器、混音、路由和自动化不能随这条路径还原。新工程需要在宿主分配音源。检查模板设备是否合适，再试听。
+5. 音符迁徙保留音高、起点、时长和力度。含简单 WAV 的迁徙用本机 1.5.54 CLI，每条音频轨准备一个独立 WAV 占位，按顺序匹配，带上输出的 Media 文件夹。便携工具仅用于迁入音符。音色、CC、通道、演奏法、效果器、混音、路由和自动化不能随这条路径还原。新工程需要在宿主分配音源。检查模板设备是否合适，再试听。
 
 ## 5　反向迁徙与 MCP
 
-反向用已安装 CLI 的 `{"op":"transfer","source":"/Music/Base.song","format":"cpr","output_dir":"/Music/Output","presets_only":true}`，可换为 npr、rpp、dawproject 或 mid。来自 SONG 的 MIDI 只写音符。1.5.44 本体转 CPR/NPR、RPP 或 DAWproject 还可迁徙工程目录及其子目录中能准确匹配的单声道或立体声 WAV、简单事件的位置、时长、淡入淡出时长及可核实的音频轨静音。直接引用源 WAV 的输出应随附源媒体，DAWproject 则检查包内媒体。未重建乐器轨静音、插件、复杂包络、循环或场景。比较时以拍为单位，CPR/NPR 的 start_tick 和 end_tick 先除以回复的 ppq，.song 注意加回片段起点。检查实际播放所用轨道和音色。
+反向用已安装 CLI 的 `{"op":"transfer","source":"/Music/Base.song","format":"cpr","output_dir":"/Music/Output","presets_only":true}`，可换为 npr、rpp、dawproject 或 mid。来自 SONG 的 MIDI 只写音符。1.5.54 本体转 CPR/NPR、RPP 或 DAWproject 还可迁徙工程目录及其子目录中能准确匹配的单声道或立体声 WAV、简单事件的位置、时长、淡入淡出时长及可核实的音频轨静音。直接引用源 WAV 的输出应随附源媒体，DAWproject 则检查包内媒体。未重建乐器轨静音、插件、复杂包络、循环或场景。比较时以拍为单位，CPR/NPR 的 start_tick 和 end_tick 先除以回复的 ppq，.song 注意加回片段起点。检查实际播放所用轨道和音色。
 
 检查 result.partial、result.song_audio（若存在）的 total、migrated、skipped、examples 及 warnings。跳过素材时必须告诉使用者缺了哪些项。素材在外盘或工程目录外时，先在原宿主收集媒体到测试工程内并另存，再重新核对。不能按同名直接替换。便携工具自身不输出 CPR 或 NPR。
 
-1.5.44 的文件型 MCP 可用 project_summary、project_query、project_apply_copy。整段替换用 CLI。做迁徙时先 transfer_formats、transfer_inspect，再 transfer_project。输出 song 时传 source_sha256、song_template、song_template_sha256、output_dir 和 format。模板指纹来自 project_summary。它们都处理磁盘上的文件，不控制正在运行的 Studio One。Fender Studio Pro 和普通 Fender Studio 不能混用。
+1.5.54 的文件型 MCP 可用 project_summary、project_query、project_apply_copy。整段替换用 CLI。做迁徙时先 transfer_formats、transfer_inspect，再 transfer_project。输出 song 时传 source_sha256、song_template、song_template_sha256、output_dir 和 format。模板指纹来自 project_summary。它们都处理磁盘上的文件，不控制正在运行的 Studio One。Fender Studio Pro 和普通 Fender Studio 不能混用。
 
 ## 6　跨机验收
 

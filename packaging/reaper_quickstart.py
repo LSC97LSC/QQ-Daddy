@@ -19,11 +19,11 @@ def main():
         proc=subprocess.run([str(a.cli.resolve(strict=True)),'--project-api','-'],
             input=json.dumps(dict(op=op,**args),ensure_ascii=False).encode('utf8'),
             stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=90)
-        if not proc.stdout:raise RuntimeError('Check the executable. Use QQ Daddy CLI, version 1.5.44 or later.')
+        if not proc.stdout:raise RuntimeError('Check the executable. Use QQ Daddy CLI, version 1.5.54 or later.')
         result=json.loads(proc.stdout.decode('utf-8-sig'))
         if proc.returncode:raise RuntimeError(result.get('error','CLI error'))
         if tuple(int(x) for x in result['version'].split('.')[:3])<(1,5,41):
-            raise RuntimeError('Use QQ Daddy CLI 1.5.44 or later')
+            raise RuntimeError('Use QQ Daddy CLI 1.5.54 or later')
         return result
     if a.source:
         source=a.source.resolve(strict=True)

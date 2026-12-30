@@ -1,4 +1,4 @@
-# QQ Daddy 1.5.44 · Windows 与 macOS DAW MCP 联调包
+# QQ Daddy 1.5.54 · Windows 与 macOS DAW MCP 联调包
 
 涉及 RPP 双向迁徙、Logic 配速、SONG 模板音频或 Studio One / Fender Studio Pro 实时操作，先读 [第 17 篇 · 工程迁徙与实时控制](17-工程迁徙与实时控制.md)。已保存的文件优先走 CLI。控制已打开工程时按宿主选择连接方式。
 

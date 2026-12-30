@@ -55,7 +55,7 @@ def package(work,reuse_resources=False):
         app=mac/'Setup'
         shutil.copyfile(main,app)
         app.chmod(0o755)
-        ver='1.5.44'
+        ver='1.5.54'
         info=dict(CFBundleIdentifier='com.qingaudio.qqdaddy.setup.'+mode,CFBundleName=title,
             CFBundleDisplayName=title,CFBundleExecutable='Setup',CFBundleIconFile='Setup',
             CFBundlePackageType='APPL',CFBundleShortVersionString=ver,CFBundleVersion=ver,QQInstallerRole=role,
@@ -196,7 +196,7 @@ def test(work,shells):
             result=json.loads(subprocess.check_output([sys.executable,'-B',demo/'cpr_restore_cc.py','--demo-merge',demo/'对照','--cli',cli],env=env,timeout=180))
             assert result['repeat_check']=='nothing_missing' and result['verified'] and result['total_cc']==5
             live=json.loads(subprocess.check_output([sys.executable,'-B',demo/'live_arrangement_check.py','--cli',cli,'--out',demo],env=env,timeout=420))
-            assert live['version']=='1.5.44' and live['source_unchanged'] and live['warped_rpp'] and live['template_als']
+            assert live['version']=='1.5.54' and live['source_unchanged'] and live['warped_rpp'] and live['template_als']
             print('LIVE_ARRANGEMENT_PASS',tag,platform.machine(),flush=True)
             # The Xcode interpreter can be 3.9. Exercise the runtime installed for this edition.
             logic_py=product/'Resources'/('Stem Engine' if tag=='full' else 'Runtime')/'bin/python3'

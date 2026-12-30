@@ -8,8 +8,8 @@ from check_minimum import TARGET
 from split_components import RES, PREFIX
 ROOT=here.parents[1]
 LOCK=json.loads((here/'body-lock.json').read_bytes())
-BASE=json.loads((here/'universal-test.json').read_bytes())
-VER='1.5.44'
+BASE=json.loads((here/'universal-test.json').read_bytes()) if (here/'universal-test.json').is_file() else {}
+VER='1.5.54'
 APP=Path('Applications/QQ Daddy.app')
 def validate_sources(root,lock):
     found=set(lock)
@@ -114,7 +114,7 @@ def preflight():
     if shutil.disk_usage(cache).free < 28*(1<<30): raise ValueError('Not enough space for isolated QA')
     print('BODY_ONLY verified baseline, both architectures. Network stem bytes 0.',flush=True)
 def run(*args,**kw):return sp.run([str(s) for s in args],check=True,**kw)
-def stage(prev,install,tag):
+def stage(prev,install,tag,cpu=None):
     # Extract only an old signed program package. No model or worker file is staged.
     prefix=install/'payload'/RES
     source=install/'baseline'
@@ -128,7 +128,7 @@ def stage(prev,install,tag):
     for name in ['QQDaddyInstrument','QQDaddyDisplay','QQDaddyCubaseAX']:
         host=old/'product/instrument_host'/name
         run('codesign','--verify','--strict',host)
-        if sp.check_output(['lipo','-archs',host],text=True).strip()!=platform.machine():raise ValueError(name)
+        if sp.check_output(['lipo','-archs',host],text=True).strip()!=(cpu or platform.machine()):raise ValueError(name)
     if tag=='full':
         files=source/'Scripts'
         marker=old/'external-stems.list'

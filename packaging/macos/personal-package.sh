@@ -83,7 +83,7 @@ import plistlib,sys
 from pathlib import Path
 p=Path(sys.argv[1])/'Contents/Info.plist'
 name='QQ Daddy Lite' if (p.parent/'Resources/edition-lite').exists() else 'QQ Daddy'
-p.write_bytes(plistlib.dumps(dict(CFBundleIdentifier='com.qingaudio.qqdaddy',CFBundleName='QQ Daddy',CFBundleDisplayName=name,CFBundleExecutable='QQ Daddy',CFBundlePackageType='APPL',CFBundleIconFile='QQDaddy',CFBundleShortVersionString='1.5.44',CFBundleVersion='1.5.44',LSMinimumSystemVersion=sys.argv[2],CFBundleDevelopmentRegion='zh_CN',CFBundleLocalizations=['zh_CN','en'],NSHighResolutionCapable=True)))
+p.write_bytes(plistlib.dumps(dict(CFBundleIdentifier='com.qingaudio.qqdaddy',CFBundleName='QQ Daddy',CFBundleDisplayName=name,CFBundleExecutable='QQ Daddy',CFBundlePackageType='APPL',CFBundleIconFile='QQDaddy',CFBundleShortVersionString='1.5.54',CFBundleVersion='1.5.54',LSMinimumSystemVersion=sys.argv[2],CFBundleDevelopmentRegion='zh_CN',CFBundleLocalizations=['zh_CN','en'],NSHighResolutionCapable=True)))
 PY
 icons="$work/QQDaddy.iconset"; mkdir "$icons"
 for z in 16 32 128 256 512; do
@@ -114,7 +114,7 @@ fi
 if [[ "${QQ_BODY_ONLY:-0}" != 1 || "$QQ_EDITION" == lite ]]; then
   "$py" -B "$root/packaging/macos/functional-check.py" "$mac/QQ Daddy CLI" "$work"
 fi
-"$py" -B "$root/packaging/edition_docs.py" "${QQ_EDITION:-full}" 1.5.44 installer "$res/Manuals"
+"$py" -B "$root/packaging/edition_docs.py" "${QQ_EDITION:-full}" 1.5.54 installer "$res/Manuals"
 cp "$root/packaging/agent-kits/${QQ_EDITION:-full}/请把这个喂给agent.zip" "$res/Manuals/"
 # Exercise the exact user kit with the bundled CLI, outside the application.
 sample="$work/agent-first-run"
@@ -129,12 +129,12 @@ python3 "$root/packaging/macos/check_minimum.py" "$work/payload" "$arch" "$MACOS
 codesign --force --deep --sign - "$app"
 codesign --verify --deep --strict "$app"
 codesign --verify --strict "$vst"; codesign --verify --strict "$au"
-pkg="$work/out/QQ-Daddy-1.5.44-macOS-$arch-personal.pkg"
+pkg="$work/out/QQ-Daddy-1.5.54-macOS-$arch-personal.pkg"
 echo "Available space and size of this build before pkgbuild:"
 df -h "$work"
 du -sh "$work/payload" "$work/test-home" "$work/temporary"
 if [[ "${QQ_EDITION:-full}" == lite ]]; then
-  pkg="$work/out/QQ-Daddy-Lite-1.5.44-macOS-$arch.pkg"
+  pkg="$work/out/QQ-Daddy-Lite-1.5.54-macOS-$arch.pkg"
   python3 "$root/packaging/macos/lite-component.py" "$work/payload" "$pkg"
 elif [[ "${QQ_BODY_ONLY:-0}" == 1 ]]; then
   python3 -B "$root/packaging/macos/body_update.py" seal "$work" "$pkg" "$arch"

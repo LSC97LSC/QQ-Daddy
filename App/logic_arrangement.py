@@ -1,4 +1,4 @@
-"""Read and cross-check Logic arrangements. Never edit a d109 file in place."""
+"""Read and cross-check Logic arrangements. Never edit the original package."""
 import json, struct, tempfile
 from collections import Counter
 from pathlib import Path
@@ -38,13 +38,17 @@ def exchange(session,arr):
     session.skipped_cc+=dropped.get('cc',0)
     if dropped:session.warn('目标未写入的 Logic 事件 '+', '.join(f'{k} {v}' for k,v in dropped.items()))
 
-def summary(p,arr):
-    from migration import digest,outputs
+def summary(p,arr,*,portable=False):
+    if portable:
+        def digest(path):return lp.digest(lp.main_data(path))
+        def outputs(_):return ['cpr','npr']
+    else:
+        from migration import digest,outputs
     tracks,tempo,meter,stats,_=arr
     diag=describe(tracks,stats)
     audio=sum(bool(t['audio']) for t in tracks)
     notes=sum(bool(t['parts']) for t in tracks)
-    return dict(source_sha256=digest(p),bpm=tempo[0][1],midi_tracks=notes,audio_tracks=audio,empty_tracks=diag['no_region_count'],
+    return dict(source_sha256=digest(p),bpm=None if stats.get('unknown_initial_tempo') else tempo[0][1],midi_tracks=notes,audio_tracks=audio,empty_tracks=diag['no_region_count'],
                 midi_notes=stats.get('visible_note',0),midi_cc=stats.get('visible_cc',0),
                 midi_bends=stats.get('visible_pitch_bend',0),midi_programs=stats.get('visible_program',0),audio_events=stats['audio_events'],
                 logic_arrangement=stats,logic_diagnostics=diag,tracks=[t['name'] for t in tracks],outputs=outputs('.logicx'),
@@ -70,43 +74,122 @@ def copy_audio(src,new):
     end=src.stat()
     need(start.st_size==end.st_size and start.st_mtime_ns==end.st_mtime_ns,'Source media changed')
 
-def convert(p,parent,target,log,original,arr,logic_stacks=None):
+def save_supplementary(folder,source_sha,tracks,stats,*,version=None):
+    """Local companion only. Keep untranslatable bytes out of the destination events and feedback."""
+    kinds=('score_chord','note_attachment','other_0x51','framed_fe','prefix_32','unplaced_descriptor','unplaced_sequence','signature_key')
+    expected=sum(stats.get(k,0) for k in kinds)
+    if not expected:return None
+    records=[]
+    for tr in tracks:
+        for index,data in tr.pop('_signature_keys',()):
+            records.append(dict(row=None,placement=None,block=index,kind='signature_key',raw_hex=data.hex()))
+        for key,header,seq in tr.pop('_unplaced_pairs',()):
+            for kind,data in (('unplaced_descriptor',header),('unplaced_sequence',seq)):
+                records.append(dict(row=tr['id'],placement=None,block=None,kind=kind,
+                                    source_key=key,raw_hex=data.hex()))
+        for number,payload in tr.pop('_unplaced_frames',()):
+            records.append(dict(row=None,placement=number,block=None,kind='framed_fe',raw_hex=payload.hex()))
+        for part in tr['parts']:
+            for kind,index,payload in part.get('_logic_extra',()):
+                records.append(dict(row=tr['id'],placement=part['idx']+1,block=index,
+                                    kind=kind,raw_hex=payload.hex()))
+    counts=Counter(item['kind'] for item in records)
+    need(len(records)==expected and all(counts[k]==stats.get(k,0) for k in kinds),
+         'Logic 附加记录计数与源编排不符，已停止。')
+    if version is None:
+        from product_edition import current
+        version=current.version
+    obj=dict(schema=2,generator_version=version,record_kinds=dict(sorted(counts.items())),scope='unmapped_logic_records',source_sha256=source_sha,
+             applied_to_target=False,records=records)
+    dest=folder/'Logic附加记录.json'
+    payload=json.dumps(obj,ensure_ascii=False,separators=(',',':')).encode('utf8')
+    with dest.open('xb') as file:file.write(payload)
+    need(dest.read_bytes()==payload and json.loads(payload)==obj,'Logic 附加记录回读不一致。')
+    return dict(file=dest.name,records=expected,sha256=lp.digest(payload),applied_to_target=False)
+
+
+def convert(p,parent,target,log,original,arr,logic_stacks=None,*,portable=False,reference=False):
     from logic_audit import confirmed_folders, review_rows
-    from migration import VERSION,digest
+    if portable:
+        from product_edition import current
+        from logic_target import file_sha
+        from logic_media import copy_pcm
+        VERSION=current.version
+        def digest(path):return lp.digest(lp.main_data(path)) if path==p else file_sha(path)
+        need(target in ('cpr','npr'),'Expected CPR or NPR')
+    else:
+        from migration import VERSION,digest
     import rich_native
     tracks,tempos,meters,stats,media=arr
-    require_output(stats)
+    if reference:
+        from logic_reference import validate, messages
+        need(logic_stacks is None,'Unexpected reference folder mapping')
+        validate(arr,original)
+    else:
+        require_output(stats,preserve_extras=target in ("cpr","npr"))
     folders=confirmed_folders(tracks,stats,logic_stacks,original)
     review=review_rows(tracks,folders)
-    source=summary(p,arr)
+    source=summary(p,arr,portable=portable)
     need(source['source_sha256']==original,'Source has changed')
     parent.mkdir(parents=True,exist_ok=True)
-    folder=Path(tempfile.mkdtemp(prefix='QQ Daddy - '+target.upper()+' - ',dir=parent))
+    folder=Path(tempfile.mkdtemp(prefix=('REVIEW ONLY - ' if reference else 'QQ Daddy - ')+target.upper()+' - ',dir=parent))
+    supplemental=save_supplementary(folder,original,tracks,stats,version=VERSION)
+    if supplemental:
+        for tr in tracks:
+            for part in tr['parts']:part.pop('_logic_extra',None)
+    from logic_rate import bounds, project_clock, render
+    from native_document import BASE
+    rate=project_clock(BASE/'ACE-Empty-14.npr') if media else None
     converted={}
+    resampled={}
+    remapped=0
     stamps={f['path']:stamp(f['path']) for f in media.values()}
     if media:(folder/'Audio').mkdir()
     for i,(k,f) in enumerate(media.items(),1):
         new=folder/'Audio'/('Audio-%04d.wav'%i)
-        copy_audio(f['path'],new)
+        if f['info'].samplerate==rate:
+            (copy_pcm if portable else copy_audio)(f['path'],new)
+        else:
+            log(f"正在生成独立音频副本 {i}/{len(media)} · {f['info'].samplerate} → {rate} Hz")
+            _,proof=render(f['path'],rate,new)
+            need(proof['source_rate']==f['info'].samplerate and proof['source_frames']==f['info'].frames
+                 and proof['channels']==f['info'].channels,'Source media changed')
+            resampled[k]=dict(proof,file=new.name)
         converted[k]=str(new)
     for t in tracks:
         t['type']='midi' if not t['audio'] else 'audio'
         t['parts']=export_parts(t['parts'])
         for ev in t['audio']:
             ev['path']=converted[ev['key']]
+            if ev['key'] in resampled:
+                begin,end=bounds(ev,rate)
+                need(end<=resampled[ev['key']]['target_frames'],'Clip exceeds the resampled copy')
+                ev.update(sample_rate=rate,source_frame=begin,frames=end-begin,
+                          offset=begin/rate,duration=(end-begin)/rate)
+                remapped+=1
             # Match the independent verifier's tolerance for this source.
             ev['_verification_seconds']=min(.00005,.5/ev['sample_rate'])
         if t['audio']:t['events']=t['audio']
     log('正在写入速度图、拍号和分片，并回读逐条核对…')
     warnings=['文件级核对只覆盖编排、速度、拍号和可识别的媒体。请另行核对轨道静音、独奏及乐器分配。',
               '未自动推断堆栈层级，未重建音源、插件、混音、轨道自动化或路由。']
-    warnings.extend(cautions(stats))
-    dest=folder/('Project.'+target)
+    if reference:
+        warnings=messages(stats)+warnings
+    else:
+        warnings.extend(cautions(stats))
+    dest=folder/(('REVIEW-ONLY.' if reference else 'Project.')+target)
     verified=rich_native.write(dest,tracks,tempos[0][1],warnings.append,tempos,meters,folder_ends=folders)
+    need(not media or project_clock(dest)==rate,'目标与模板的采样率不同，请勿使用本次输出。')
     need(digest(p)==original,'Logic project changed')
     need(all(stamp(path)==value for path,value in stamps.items()),'Logic 音频在转换期间发生变化。请勿使用本次输出。')
     count={k:v for k,v in source.items() if k in ('audio_events','midi_notes','midi_cc','midi_bends','midi_programs','midi_tracks','audio_tracks','empty_tracks')}
     audit=audit_transfer(source,verified,len(converted),review)
+    audit['audio_copy']=dict(target_rate=rate,unchanged_pcm_files=len(converted)-len(resampled),
+                             resampled_files=len(resampled),resampled_regions=remapped,
+                             copies=list(resampled.values()))
+    if resampled:
+        warnings.append(f'已按工程采样率 {rate} Hz 转换 {len(resampled)} 份独立音频副本，重算 {remapped} 个片段的剪口。原文件未改。')
+    if supplemental:audit["unmapped_records"]=supplemental
     # Keep raw placement evidence local. Do not round unknown fractions or discard them from the receipt.
     audit['unresolved_placement_fields']=[
         dict(row=t['id'],kind=kind,placement=p['idx']+1,raw=p['subtick_raw'],
@@ -124,6 +207,10 @@ def convert(p,parent,target,log,original,arr,logic_stacks=None):
                 experimental=True,readback_verified=True,host_open_verified=False,source_counts=count,
                 output_directory=str(folder),project=str(dest),output_sha256=digest(dest),bpm=tempos[0][1],warnings=warnings,
                 logic_arrangement=stats,pcm_verified=len(converted))
+    if reference:
+        need(partial and not source['transfer_ready'],'Unexpected reference classification')
+        result.update(status='reference_only',reference_only=True,transfer_complete=False)
+        audit.update(scope='reference_only',reference_info=stats['reference_info'])
     (folder/'转换结果.json').write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding='utf8')
     (folder/'迁徙说明.txt').write_text(receipt(result),encoding='utf8')
     log(status_text(result))
@@ -131,6 +218,24 @@ def convert(p,parent,target,log,original,arr,logic_stacks=None):
     log(f"已核对 {count['midi_notes']} 个音符、{count['midi_cc']} 个 CC、{count['midi_bends']} 个弯音和 {count['audio_events']} 个音频区域。详见迁徙说明.txt。")
     log('已回读 · '+str(dest))
     return result
+
+def reference_copy(q):
+    """Explicit review-only operation. Ordinary transfer never falls back to this."""
+    from logic_reference import prepare
+    need(set(q)<={'op','source','source_sha256','format','output_dir','logic_review'}
+         and q.get('format') in ('cpr','npr'),'Expected a Logic reference copy request')
+    p=lp.location(q['source'])
+    parent=q.get('output_dir')
+    need(type(parent) is str and Path(parent).is_absolute(),'请指定本机输出目录的绝对路径。')
+    parent=Path(parent).resolve()
+    need(not parent.as_posix().startswith('//') and
+         not any(x.suffix.lower()=='.logicx' for x in (parent,*parent.parents)),'请选择 Logic 工程包外的目录。')
+    raw=lp.main_data(p)
+    digest=lp.digest(raw)
+    need(q.get('source_sha256')==digest,'制作核对副本时需要匹配源工程指纹。')
+    arr=prepare(p,raw,digest,q.get('logic_review'))
+    return convert(p,parent,q['format'],lambda _:None,digest,arr,reference=True)
+
 
 def read_audio(session,source,seconds):
     """Resolve only unambiguous 80-byte placements and local PCM for the earlier writer."""

@@ -13,6 +13,18 @@ def need(test, reason):
         raise NativeInventoryError(reason)
 
 
+def pcm_info(path):
+    try:
+        import soundfile
+    except ModuleNotFoundError as exc:
+        if exc.name!='soundfile':raise
+        from logic_reader import pcm_header
+        info=pcm_header(Path(path))
+        need(info is not None,'Unrecognized PCM header')
+        return info
+    return soundfile.info(str(path))
+
+
 class Arrangement:
     def __init__(self, project, media_paths=None):
         self.project = Path(project).resolve()
@@ -155,6 +167,16 @@ class Arrangement:
 
     def resolve_path(self, filename, directory, video=False):
         folder = stored_directory(directory)
+        if getattr(self,'local_transfer_media',False):
+            # Resave audits must not open arbitrary media paths from a project.
+            import re
+            from logic_project import link
+            base=self.project.parent/'Audio'
+            need(not video and folder in (base,Path('Audio')) and
+                 re.fullmatch(r'Audio-[0-9]{4,8}\.wav',filename),'Unbound transfer media')
+            p=base/filename
+            need(base.is_dir() and not link(base) and p.is_file() and not link(p),'Unbound transfer media')
+            return p
         first = folder / filename
         if not first.is_absolute():
             first = self.project.parent / first
@@ -214,7 +236,10 @@ class Arrangement:
             need(pos <= end, '素材属性超出对象范围。')
         return keys, pos
 
-    def audio_source(self, base, end):
+    def audio_source(self, base, end, *, inspect_rates=False):
+        # A host resave can change the clip period but keep the original WAV.
+        # Only the read-only inspector may report this case. Never cache such
+        # a result where a renderer or an edit can consume it as normal media.
         if base in self.audio_pool:
             return self.audio_pool[base]
         a, w = self.archive, self.width
@@ -246,6 +271,7 @@ class Arrangement:
         q += 6
         need(0 < streams <= min(65536,(e-q)//w), '音频流数量异常。')
         sources = {}
+        different_rate = False
         for _ in range(streams):
             typ, fs, fe, q = a.obj(q,e)
             need(typ == 'AudioFile' and fs+18+w <= fe, '音频池子流格式未知。')
@@ -254,8 +280,12 @@ class Arrangement:
             typ, actual_path, actual_end, _ = a.obj(fs+18,fe)
             need(typ == 'FNPath', '实际音频流缺少路径。')
             filename, directory = self.fnpath(actual_path,actual_end)
-            need(math.isfinite(rate) and abs(rate*period-1)<1e-5 and channels in (1,2),
-                 '未支持的音频声道或采样率。')
+            need(math.isfinite(rate) and rate>0 and channels in (1,2),'未支持的音频声道或采样率。')
+            if abs(rate*period-1)>=1e-5:
+                known=(44100,48000,88200,96000,192000)
+                need(inspect_rates and streams==1 and rate in known and
+                     any(abs(hz*period-1)<1e-5 for hz in known),'未支持的音频声道或采样率。')
+                different_rate = True
             sources[fs] = (filename,directory,frames,channels,int(rate))
         parts = a.uint(q+2,4,e)
         q += 6
@@ -272,16 +302,20 @@ class Arrangement:
             need(source_offset+length <= frames and position == cursor, '音频池分段不连续或超出源文件。')
             cursor += length
             path = self.resolve_path(name,directory)
-            import soundfile
-            info = soundfile.info(str(path))
+            info = pcm_info(path)
             need(info.samplerate == rate and info.channels == channels and info.frames >= source_offset+length,
                  '磁盘音频规格与工程池记录不一致：'+str(path))
+            if different_rate:
+                need(parts==1 and info.frames==frames,'混合采样率的素材身份或分段无法核实。')
             segments.append(dict(path=str(path),offset=source_offset,frames=length,
                                  position=position,channels=channels,rate=rate))
         need(q == e and len({(s['rate'],s['channels']) for s in segments}) == 1,
              '音频池声道映射或分段布局未知。')
         result = (clip_name, segments, cursor)
-        self.audio_pool[base] = result
+        if different_rate:
+            segments[0]['mixed_period'] = period
+        else:
+            self.audio_pool[base] = result
         return result
     def curve(self, pos, limit, typ, rate):
         a = self.archive

@@ -302,7 +302,7 @@ def transfer_project(q):
     from app import transfer
 
     bool_options = ('bake_fades', 'static_only', 'presets_only')
-    fields = {'op', 'source', 'format', 'output_dir', 'reuse_media_map', 'song_template', 'song_template_sha256', 'song_source_sha256','als_template','als_template_sha256','als_source_sha256','logic_stacks', *bool_options}
+    fields = {'op', 'source', 'format', 'output_dir', 'reuse_media_map', 'song_template', 'song_template_sha256', 'song_source_sha256','als_template','als_template_sha256','als_source_sha256','logic_stacks','logic_review', *bool_options}
     extra = q.keys() - fields
     if extra:
         raise ValueError('Unknown transfer field: ' + ', '.join(sorted(extra)))
@@ -316,6 +316,8 @@ def transfer_project(q):
         if field in q and type(q[field]) is not bool:
             raise ValueError('Expected a boolean for ' + field)
 
+    if 'logic_review' in q and type(q['logic_review']) is not dict:
+        raise ValueError('logic_review requires a source fingerprint and explicit decisions')
     if 'logic_stacks' in q and type(q['logic_stacks']) is not dict:
         raise ValueError('logic_stacks requires a source fingerprint and confirmed ranges')
     source = Path(q['source']).resolve(strict=True)
@@ -325,7 +327,7 @@ def transfer_project(q):
                       load_plugins=not q.get('presets_only', False), song_template=q.get('song_template'),
                       song_template_sha256=q.get('song_template_sha256'), song_source_sha256=q.get('song_source_sha256'),
                       als_template=q.get('als_template'),als_template_sha256=q.get('als_template_sha256'),als_source_sha256=q.get('als_source_sha256'),
-                      logic_stacks=q.get('logic_stacks'))
+                      logic_stacks=q.get('logic_stacks'),logic_review=q.get('logic_review'))
     return dict(version=VERSION, result=report)
 
 
@@ -368,9 +370,24 @@ def execute(q):
     if op=='fl.create':
         from fl_project import create
         return create(q,VERSION)
+    if op=='logic.reference_copy':
+        from logic_arrangement import reference_copy
+        return dict(version=VERSION,result=reference_copy(q))
     if op=='logic.verify_transfer':
         from logic_target import verify
-        return dict(version=VERSION,result=verify(q,index,records))
+        import logic_project as lp
+        args=dict(q)
+        reference=args.pop('reference_only',False)
+        lp.need(type(reference) is bool,'Expected boolean reference_only')
+        receipt=args.pop('host_receipt',None)
+        if 'host_receipt' in q:
+            lp.need(type(receipt) is str and receipt,'Expected the original transfer receipt')
+        if reference:
+            lp.need('source_sha256' in args and 'target_sha256' in args,'核对副本需要源和目标的指纹。')
+        from parameter_native import read as native_read
+        result=verify(args,lambda p:native_read(p,local_transfer_media=True),records,
+                      reference=reference,host_receipt=receipt)
+        return dict(version=VERSION,result=result)
     if op in ('logic.create','logic.import','logic.notes') or (
             op in ('query','summary','apply') and isinstance(q.get('source'),str)
             and Path(q['source']).suffix.lower()=='.logicx'):

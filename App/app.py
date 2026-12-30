@@ -149,7 +149,9 @@ def conversion_slot():
 
 @conversion_slot()
 def transfer(source, parent, target, log=print, bake_fades=False, static_only=True, reuse_file=None,load_plugins=True,
-             song_template=None,song_template_sha256=None,song_source_sha256=None,als_template=None,als_template_sha256=None,als_source_sha256=None,logic_stacks=None):
+             song_template=None,song_template_sha256=None,song_source_sha256=None,als_template=None,als_template_sha256=None,als_source_sha256=None,logic_stacks=None,logic_review=None):
+    if logic_review is not None and (Path(source).suffix.lower()!='.logicx' or target not in ('cpr','npr')):
+        raise ValueError('logic_review requires Logic to CPR/NPR')
     if logic_stacks is not None and (Path(source).suffix.lower()!='.logicx' or target not in ('cpr','npr')):
         raise ValueError('logic_stacks requires Logic to CPR/NPR')
     if target=='als':
@@ -168,7 +170,7 @@ def transfer(source, parent, target, log=print, bake_fades=False, static_only=Tr
     ext = Path(source).suffix.lower()
     import migration
     if migration.needs_general(Path(source),target):
-        return migration.transfer(source,parent,target,log,bake_fades=bake_fades,logic_stacks=logic_stacks)
+        return migration.transfer(source,parent,target,log,bake_fades=bake_fades,logic_stacks=logic_stacks,logic_review=logic_review)
     if target == 'acep':
         if ext in PROJECT_TYPES:
             return read_native(source, parent, log, bake_fades, static_only,load_plugins=load_plugins)
@@ -787,7 +789,8 @@ def gui(initial_files=()):
                             append_log('\n'.join(value['tracks']+value['warnings']))
                             continue
                         append_log('\n'.join(value['tracks']+value['warnings']))
-                        set_status(f"MIDI · {value['midi_notes']}    CC · {value.get('midi_cc',0)}    WAV · {value['audio_events']}    {value['bpm']:g} BPM")
+                        rate=f"{value['bpm']:g} BPM" if value.get('bpm') is not None else ('Initial tempo unknown' if lang=='en' else '起始速度待确认')
+                        set_status(f"MIDI · {value['midi_notes']}    CC · {value.get('midi_cc',0)}    WAV · {value['audio_events']}    {rate}")
                     elif kind in ('inspection','inspection_error'):
                         go.configure(state='disabled')
                         if kind=='inspection_error':

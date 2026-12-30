@@ -323,13 +323,26 @@ def audio(a,b,z,tid,track,mode,period,origin):
     absolute=a.offset+b
     row.setters['muted']=mute
     try:
-        _,segments,frames=a.audio_source(s,e)
+        _,segments,frames=a.audio_source(s,e,inspect_rates=True)
     except (OSError,ValueError,RuntimeError):
         segments=[]
     if len(segments)==1:
         seg=segments[0]
-        vals.update(source_path=seg['path'],source_offset_seconds=(seg['offset']+offset)/rate)
-        if not flags&~2 and 0<=offset<=frames-length:
+        if 'mixed_period' in seg:
+            # The legacy seconds fields above describe only the pool clock.
+            # Keep the identity separate from source_path: that field would
+            # enable consumers expecting usable playback geometry.
+            vals['mixed_rate']=dict(media_path=seg['path'],source_rate=seg['rate'],
+                pool_rate=rate,track_period=period,segment_start=seg['offset'],segment_frames=frames,
+                offset_units=offset,length_units=length,geometry_verified=False)
+            vals['pool_duration_seconds']=vals['duration_seconds']
+            vals['duration_seconds']=None
+            vals['geometry_status']='mixed_rate_unverified'
+        else:
+            vals.update(source_path=seg['path'],source_offset_seconds=(seg['offset']+offset)/rate)
+            if getattr(a,'local_transfer_media',False):
+                vals['transfer_media_rate']=seg['rate']
+        if 'mixed_period' not in seg and not flags&~2 and 0<=offset<=frames-length:
             bias=seg['offset']
             row.setters['duration_seconds']=scalar(absolute+10,'>d',1/rate,(frames-offset)/rate,lambda v:v*rate)
             row.setters['source_offset_seconds']=scalar(absolute+18,'>d',bias/rate,(bias+frames-length)/rate,
@@ -360,12 +373,13 @@ def audio(a,b,z,tid,track,mode,period,origin):
     return row
 
 
-def read(path):
+def read(path, *, local_transfer_media=False):
     from parameter_lanes import automation,harmony
     from parameter_arranger import arranger
     idx=Index()
     idx.audio_positions = {}
     with Arrangement(path) as a:
+        if local_transfer_media:a.local_transfer_media=True
         idx.sha=hashlib.sha256(a.mapping).hexdigest()
         rows=[]
         for row in a.track_rows():
@@ -421,7 +435,7 @@ def read(path):
                                 scale=1 if mode==0 else period
                                 val=clip.tick if mode==0 else clip.second
                                 clip.values[key]=val
-                                if left*scale<=val<=right*scale:
+                                if 'mixed_rate' not in clip.values and left*scale<=val<=right*scale:
                                     clip.setters[key]=scalar(a.offset+b+2,'>d',left*scale,right*scale,lambda v,u=scale:v/u)
                                     idx.audio_positions[eid] = (
                                         key, a.offset+b+2, scale, left*scale, right*scale,

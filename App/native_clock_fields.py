@@ -7,6 +7,38 @@ from native_events import need
 from native_mixer import _Fields
 
 
+def requested_table(request, name):
+    from native_create import keys
+    from parameter_model import number
+    if name not in request:
+        return None
+    rows = request[name]
+    need(isinstance(rows, list) and 1 <= len(rows) <= 1_000_000,
+         f'{name} must be a nonempty array with at most one million events')
+    tempo = name == 'tempos'
+    result = []
+    previous_tick = None
+    seconds = 0.
+    for row in rows:
+        keys(row, 'tick bpm source_tick' if tempo else 'tick numerator denominator source_tick')
+        tick = number(row.get('tick'), 0, 1e12 if tempo else 0xffffffff, integral=not tempo)
+        need(tick == 0 if previous_tick is None else tick > previous_tick,
+             f'{name} must start at tick zero, then increase strictly')
+        if tempo:
+            bpm = number(row.get('bpm'), 1, 1000)
+            period = struct.unpack('>f', struct.pack('>f', 60. / bpm))[0]
+            if result:
+                seconds += (tick - previous_tick) * result[-1][0] / 480.
+            result.append((period, seconds, float(tick), 0))
+        else:
+            numerator = number(row.get('numerator'), 1, 32, integral=True)
+            denominator = number(row.get('denominator'), 1, 64, integral=True)
+            need(denominator & (denominator - 1) == 0, 'Meter denominators must be powers of two')
+            result.append((tick, numerator, denominator))
+        previous_tick = tick
+    return result
+
+
 def pack_tempo_table(tempos):
     need(1 <= len(tempos) <= 1_000_000, 'Expected a nonempty native tempo map')
     return pack('I', len(tempos)) + b''.join(pack('fddH', *row) for row in tempos)

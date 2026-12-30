@@ -1,0 +1,76 @@
+name: Verify staged Windows installer bytes
+on:
+  workflow_dispatch:
+    inputs:
+      edition:
+        type: choice
+        required: true
+        options: [Lite, Full]
+permissions:
+  contents: write
+concurrency:
+  group: windows-verified-upload-${{ inputs.edition }}
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.repository_id == '1514964759' && github.repository == 'Qing-Audio/QQ-Daddy' && github.ref == 'refs/heads/main' && github.actor_id == '207011801'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Transfer original verified bytes to draft, no compilation
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EDITION: ${{ inputs.edition }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/join_draft.py?ref=$GITHUB_SHA" -H 'Accept: application/vnd.github.raw+json' > verify.py
+          python3 -I - <<'PY'
+          import hashlib, os, runpy, struct, subprocess, zlib
+          from pathlib import Path
+          util = runpy.run_path('verify.py')
+          check, gh, draft = [util[k] for k in ('check', 'gh', 'draft')]
+          version = '1.5.54'
+          ids = {entry['tag_name']: str(entry['id']) for entry in util['read_json']('releases?per_page=100') if entry['draft']}
+          dst, src = ids['v'+version], ids['transfer-qqd-'+version]
+          d, s = draft(dst, 'v'+version), draft(src, 'transfer-qqd-'+version)
+          check(not d['prerelease'] and s['prerelease'], 'unexpected roles')
+          lite = os.environ['EDITION'] == 'Lite'
+          name = 'QQ-Daddy-' + ('Lite-' if lite else '') + version + '-Windows-x64-Setup.exe'
+          if lite:
+              size, digest = 156755863, '10c22c982d549ab63de90dc451a7d856e6f3de25108706a280ef125440ab3a0c'
+              patch_digest = '323db520773716e382391b75c477e05479dcada78d4c6aa43d86209366bade5e'
+          else:
+              size, digest = 152289075, 'c6469d8298c4245a93a25b679238df610893ab9e9955c8b7cb64ec2830fe65ab'
+              patch_digest = '957286f937e610ff6730f37a4cfc8c0d51e66369648fd4a20374de78cc96b301'
+          check(name not in util['assets'](dst), 'destination exists')
+          item = util['assets'](src)[name+'.delta']
+          check(item['state']=='uploaded' and item['size'] <= 10000000, 'bad transfer')
+          patch = gh('releases/assets/'+str(item['id']), '-H','Accept: application/octet-stream')
+          check(hashlib.sha256(patch).hexdigest() == patch_digest, 'unexpected data')
+          with Path(name).open('xb') as sink:
+              if lite:
+                  util['recover_windows'](patch, util['windows_template'](), sink, size)
+              else:
+                  base = util['read_json']('releases/tags/v1.5.44')
+                  record = next(r for r in base['assets'] if r['name']==name.replace(version,'1.5.44'))
+                  template = gh('releases/assets/'+str(record['id']), '-H', 'Accept: application/octet-stream')
+                  check(hashlib.sha256(template).hexdigest() == '2355cf4c895f833d2f8e7a80efb0c4820c39f600d25b14b2189439d603e933d5','wrong base')
+                  changes = zlib.decompress(patch)
+                  pos = 0
+                  while pos < len(changes):
+                      mode, offset, length = struct.unpack_from('>BII', changes, pos)
+                      pos += 9
+                      chunk = template[offset:offset+length] if mode else changes[pos:pos+length]
+                      check(mode in (0,1) and 0 < length == len(chunk) and sink.tell()+length <= size,'bad range')
+                      sink.write(chunk)
+                      if not mode:
+                          pos += length
+          check(Path(name).stat().st_size == size and hashlib.sha256(Path(name).read_bytes()).hexdigest() == digest, 'restore mismatch')
+          draft(dst, 'v'+version)
+          subprocess.run(['gh','release','upload','v'+version,name,'--repo',util['REPO']], check=True)
+          item = util['assets'](dst)[name]
+          check(item['size']==size and item['digest']=='sha256:'+digest and item['state']=='uploaded','upload failed')
+          print(name, size, digest)
+          PY
