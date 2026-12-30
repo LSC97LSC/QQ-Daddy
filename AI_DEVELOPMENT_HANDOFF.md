@@ -2,6 +2,12 @@
 
 ## 1.5.54 Stable · 2026-12-30
 
+[Mac 自动验证](https://github.com/Qing-Audio/QQ-Daddy/actions/runs/52721360471)完成了两版安装、从 1.5.44 升级、CLI、VST3 和 AU 核对。Intel 代码通过 Rosetta 运行。此版本尚未在 Intel 真机上验证，Mac 的 Cubase、Nuendo 与 Logic Pro 首扫、重开和回放待实测。
+
+Logic 转 CPR 或 NPR 采用 48 kHz 工程。两端用同一组合成样例，每种格式核对 100 个片段，最大偏差 1 个采样点。若以后开放 44.1 或 88.2 kHz 输出，须先处理音频末尾正好落在半采样点的舍入差异。扩展测试中有 8 组因少 1 帧被拦截，保留长度保护。
+
+Both Mac editions passed installation, upgrade, CLI, VST3 and AU checks on Apple silicon, with x86_64 under Rosetta. Testing on physical Intel hardware and in Mac DAWs is still outstanding. The 48 kHz transfer template passed on Windows and Mac. Before enabling 44.1 or 88.2 kHz output, address the half-sample rounding cases that the frame-count check rejected in eight additional tests.
+
 上一个稳定基线为 1.5.52，上个公开版为 1.5.44。1.5.53 是单独的混合采样率验证工具。请保留原 Logic 工程和媒体。写入新 CPR、NPR 时优先保证片段的时间和长度，目标音频与原文件采样率不同就单独生成文件。回归检查两侧剪辑边界、同一音频被引用多次、静音冲突、拍号与调号交错、旧报告及被改动的副本。开发验证见 [CPR / NPR 写入器](packaging/cpr_npr_regression.md) 和 [构建说明](BUILD.md)。日常编辑只核对委托范围，已知异常仍应停下。
 
 The previous stable baseline was 1.5.52 and the last public release was 1.5.44. Check both edit boundaries, repeated audio, meter changes, mute conflicts and old receipts. A matched file does not establish playback or plug-in equivalence. Do not distribute private projects, feedback or unverified model weights.
