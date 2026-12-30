@@ -1,6 +1,7 @@
 """REAPER saved-file editing. Keep unrelated bytes (including opaque FX) verbatim."""
 from collections import Counter, defaultdict
 from pathlib import Path
+from uuid import uuid4
 import hashlib
 import math
 import os
@@ -17,6 +18,10 @@ from reaper_markers import index_markers
 LANES={'volume':b'VOLENV2','pan':b'PANENV2','mute':b'MUTEENV'}
 BOUNDS={'volume':(0,4),'pan':(-1,1),'mute':(0,1)}
 TMAX=1e9
+
+
+def guid():
+    return ('{'+str(uuid4()).upper()+'}').encode('ascii')
 
 
 def sha(b):
@@ -205,6 +210,15 @@ class Document:
 
     def basic(self,r,b):
         self.scalar(r,b,'NAME','NAME',0)
+        key = b'TRACKID' if r.kind == 'track' else b'IGUID'
+        ids = [self.lines[i].split()[1:] for i in b.fields.get(key, [])]
+        header = self.lines[b.start].split()
+        if r.kind == 'track' and len(header) == 2:
+            ids.append(header[1:])
+        if ids and len(ids[0]) == 1 and all(entry == ids[0] for entry in ids):
+            tag = ids[0][0].upper()
+            if re.fullmatch(rb'\{[A-F0-9]{8}(?:-[A-F0-9]{4}){3}-[A-F0-9]{12}\}', tag):
+                r.values['guid'] = tag.decode('ascii')
         if r.kind=='clip':
             self.scalar(r,b,'POSITION','POSITION',0,(-TMAX,TMAX))
             self.scalar(r,b,'LENGTH','LENGTH',0,(0,TMAX))
@@ -538,7 +552,7 @@ def compose(tracks,bpm,rate=48000):
         pan=val(track.get('pan',0),-1,1)
         mute=val(track.get('mute',0),0,1,True)
         solo=val(track.get('solo',0),0,2,True)
-        lines.extend([b'  <TRACK', b'    NAME '+encoded(track.get('name'),TEXT,True),
+        lines.extend([b'  <TRACK '+guid(), b'    NAME '+encoded(track.get('name'),TEXT,True),
                       b'    VOLPAN '+decimal(vol)+b' '+decimal(pan)+b' -1 -1 1',
                       b'    MUTESOLO %d %d 0'%(mute,solo)])
         items=track.get('items',[])
@@ -550,7 +564,7 @@ def compose(tracks,bpm,rate=48000):
             kind=item.get('type')
             keys={'type','name','position_seconds'}
             pos=val(item.get('position_seconds',0),0,TMAX)
-            lines.extend([b'    <ITEM',b'      POSITION '+decimal(pos),b'      LOOP 0',
+            lines.extend([b'    <ITEM',b'      POSITION '+decimal(pos),b'      LOOP 0',b'      IGUID '+guid(),
                           b'      NAME '+encoded(item.get('name',track['name']),TEXT,True)])
             if kind=='midi':
                 need(item.keys()<=keys|{'ppq','length_ticks','events'},'Check MIDI item fields')

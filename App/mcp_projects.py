@@ -32,6 +32,7 @@ TOOLS = {t['name']:t for t in [
               start=dict(type='number',minimum=0),end=dict(type='number',minimum=0),
               sample_rate=dict(type='integer',enum=[44100,48000,88200,96000,176400,192000]),
               trusted=dict(type='boolean'),timeout_seconds=dict(type='integer',minimum=5,maximum=7200),
+              render_delay=mcp_reaper_saved.RENDER_DELAY,
               compare_extensions=dict(type='boolean',default=False,
                                       description='Optional second pass without extensions. Compare samples and keep the original mix.')),
          ['action','source'],True),

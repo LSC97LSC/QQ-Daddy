@@ -211,15 +211,22 @@ local function norm(s)
   if package.config:sub(1,1)=='\\' then s=s:lower() end
   return s
 end
-local p,name=r.EnumProjects(-1)
-if r.EnumProjects(1) or r.GetPlayState()~=0 or norm(name)~=norm(root..'job.rpp')
-   or norm(r.get_ini_file())~=norm(root..'profile/reaper.ini') then return end
-local _,out=r.GetSetProjectInfo_String(p,'RENDER_FILE','',false)
-local _,stem=r.GetSetProjectInfo_String(p,'RENDER_PATTERN','',false)
-local _,targets=r.GetSetProjectInfo_String(p,'RENDER_TARGETS','',false)
-if norm(out)==norm(root) and stem=='mix' and norm(targets)==norm(root..'mix.wav') then
-  r.Main_SaveProjectEx(p, root..'loaded.rpp',0)
-  r.Main_OnCommand(42230,0)
+-- A shell may finish initialization on the main event loop. Let REAPER
+-- process its callbacks before starting the single offline render.
+local deadline=r.time_precise()+(shell and 1.5 or 0)
+local function render()
+  if r.time_precise()<deadline then return r.defer(render) end
+  local p,name=r.EnumProjects(-1)
+  if r.EnumProjects(1) or r.GetPlayState()~=0 or norm(name)~=norm(root..'job.rpp')
+     or norm(r.get_ini_file())~=norm(root..'profile/reaper.ini') then return end
+  local _,out=r.GetSetProjectInfo_String(p,'RENDER_FILE','',false)
+  local _,stem=r.GetSetProjectInfo_String(p,'RENDER_PATTERN','',false)
+  local _,targets=r.GetSetProjectInfo_String(p,'RENDER_TARGETS','',false)
+  if norm(out)==norm(root) and stem=='mix' and norm(targets)==norm(root..'mix.wav') then
+    r.Main_SaveProjectEx(p, root..'loaded.rpp',0)
+    r.Main_OnCommand(42230,0)
+  end
+  if r.IsProjectDirty(p)==0 and not r.EnumProjects(1) then r.Main_OnCommand(40004,0) end
 end
-if r.IsProjectDirty(p)==0 and not r.EnumProjects(1) then r.Main_OnCommand(40004,0) end
+render()
 """

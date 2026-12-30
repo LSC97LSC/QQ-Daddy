@@ -1,10 +1,8 @@
 """Arrange a saved REAPER project. All IDs belong to the input fingerprint."""
-from uuid import uuid4
-
 from mcp_mixdown import need
 from portable_projects import MAX_DOCUMENT
 from reaper_markers import markers
-from reaper_project import (Document, compose, decimal, destination, local_rpp, publish,
+from reaper_project import (Document, compose, decimal, destination, guid, local_rpp, publish,
                             read_project, sha, val)
 
 
@@ -79,10 +77,6 @@ def tracks(doc,q):
     return raw, dict(tracks_added=len(new_specs),tracks=len(saved.track_ids))
 
 
-def guid():
-    return ('{'+str(uuid4()).upper()+'}').encode('ascii')
-
-
 def place(doc, block, seconds, copy):
     lines = doc.lines[block.start:block.end+1]
     def put(i, data):
@@ -103,6 +97,8 @@ def place(doc, block, seconds, copy):
         for field in (b'IID',b'GROUP',b'SEL'):
             for i in block.fields.get(field,[]):
                 put(i,b'')
+        if not block.fields.get(b'IGUID'):
+            lines.insert(1, doc.pad(block.start)+b'  IGUID '+guid()+doc.nl)
     return b''.join(lines)
 
 

@@ -340,6 +340,12 @@ def execute(q):
     if op in ('als.notes','als.markers','als.preview'):
         from live_set import execute as live
         return live(Path(q['source']),q,VERSION)
+    if op=='reaper.preview':
+        from reaper_preview import preview
+        return dict(version=VERSION, **preview(q))
+    if op=='reaper.locate':
+        from reaper_timeline import locate
+        return dict(version=VERSION, **locate(q))
     if op=='reaper.create':
         from reaper_project import create as create_rpp
         return dict(version=VERSION,result=create_rpp(q))

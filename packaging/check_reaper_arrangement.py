@@ -173,7 +173,8 @@ class Saved(unittest.TestCase):
 
     def test_copies_have_fresh_identities(self):
         tag=b'{55555555-0000-0000-0000-000000000005}'
-        raw=self.src.read_bytes().replace(b'      LOOP 0', b'      LOOP 0\n      IID 1\n      IGUID '+tag)
+        existing = self.rows(self.src,'clip')[0]['values']['guid'].encode()
+        raw=self.src.read_bytes().replace(b'      IGUID '+existing, b'      IID 1\n      IGUID '+tag)
         raw=raw.replace(b'        HASDATA',b'        POOLEDEVTS '+tag+b'\n        GUID '+tag+b'\n        HASDATA')
         self.src.write_bytes(raw)
         copy=dict(action='copy',clip_id='node/2',position_seconds=7)

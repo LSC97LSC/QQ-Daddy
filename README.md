@@ -295,6 +295,8 @@ Ask your agent to check the local models and split a drum recording into five WA
 
 #### Cubase、Nuendo、REAPER
 
+**REAPER 试听（未发布）**　可查询标准 VST3 预设、已保存或导入的 REAPER 预设及 `.rpl` 中的 VST 和 JSFX 预设。首次使用陌生插件时，可验证加载、指定参数和预设、发声与重开结果。可用同一段旋律比较音色，也可在工程里单听轨道、听总线和完整伴奏。可临时调整参数，按相同响度对比两段试听。先确认所用版本有 `reaper_preview`。见[试听与预设](Manuals/16-REAPER%20渲染与%20Cubase%20Pattern.md#reaper-preview)。
+
 | 软件或文件 | 离线能做什么 | 实时控制与使用限制 |
 | --- | --- | --- |
 | **Cubase** | 在 CPR 副本上加轨、改名，写音符、踏板、弯音、速度和部分自动化。可从模板使用音源。 | 14.0.41 已测选轨、推子及部分参数。12 的 MCP 只诊断连接。15、16 待实测。 |
@@ -347,6 +349,8 @@ Ask your agent to check the local models and split a drum recording into five WA
 The middle column covers saved files. The last column covers live control and what to check in the DAW. Live MCP control is experimental.
 
 #### Cubase, Nuendo and REAPER
+
+**Unreleased REAPER previews**　Find standard VST3 presets, REAPER user presets and VST or JSFX presets in `.rpl` libraries. Probe one unfamiliar plug-in to check loading, requested edits, presets, audio and reload behavior. Audition a MIDI phrase or monitor a saved track, its bus path or the mix. Compare temporary settings at matched playback levels. Check for `reaper_preview` in the running build. See [monitoring and presets](Manuals/16-REAPER%20渲染与%20Cubase%20Pattern.md#reaper-preview).
 
 | DAW or format | What you can do offline | Live control and limits |
 | --- | --- | --- |

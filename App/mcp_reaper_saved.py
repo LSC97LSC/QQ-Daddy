@@ -6,6 +6,9 @@ INTEGER = dict(type='integer')
 TEXT = dict(type='string', maxLength=4096)
 TICK = dict(type='integer', minimum=0, maximum=0x7fffffff)
 TIME = dict(type='number', minimum=0, maximum=1e9)
+RENDER_DELAY = dict(type='integer', minimum=0, maximum=60,
+                    description='Wait in REAPER before rendering, in seconds. Normally 5 for instruments, 0 otherwise. '
+                                'Increase for large sample libraries. Use 0 for immediate rendering.')
 
 
 def obj(properties, *required):
@@ -29,10 +32,36 @@ ITEM = obj(dict(type=choice('midi','wav'), name=TEXT, position_seconds=TIME,
                 path=TEXT, offset_seconds=TIME, length_seconds=TIME,
                 fadein_seconds=TIME, fadeout_seconds=TIME), 'type')
 TRACK = dict(name=TEXT, volume=NUMBER, pan=NUMBER, mute=INTEGER, solo=INTEGER, items=array(ITEM,50000))
+POSITION = obj(dict(bar=dict(type='integer', minimum=1), beat=NUMBER), 'bar')
+PRESET_ID = dict(type='string', minLength=6, maxLength=8192)
+PARAMETERS = array(obj(dict(index=INTEGER, name=TEXT, expect=NUMBER, value=NUMBER),
+                       'index', 'name', 'expect', 'value'), 128, 1)
 
 
 def tools(tool, copy, change):
+    source = {k: copy[k] for k in ('source', 'source_sha256')}
     specs = [
+        tool('reaper_preview', 'Preview a trusted saved RPP. Check first. Render uses isolated REAPER. '
+             'Choose mix, solo through buses (bus), direct post-fader track, dry audio or instrument only. '
+             'Use seconds, two bar/beat positions (exclusive end), region_id or clip_id. Mix keeps accompaniment. '
+             'Up to 30 s including tail. RAM handle for listen_render, compare_renders and release_render. '
+             'Optional new WAV. Use name + phrase (MIDI item at zero) instead of source and source_sha256 '
+             'for a standalone instrument. Use preset_id from instrument_presets for .vstpreset files '
+             'or reaper_fx presets for REAPER libraries. Use track, bus or mix for JSFX. '
+             'Optional changes or preset affect only the preview. '
+             'For an unfamiliar plug-in, probe one trusted saved fx_id or name + phrase first. '
+             'Omit mode and destination. Probe can run multiple isolated passes. It checks the requested '
+             'changes on the original and tests a supplied preset separately. The preset takes audio priority. '
+             'Effects need local WAV input. Read checks individually. Listen and release any returned handle.',
+             dict(**source, action=choice('check','render','probe'), mode=choice('mix','bus','track','dry','instrument'),
+                  track=TEXT, clip_id=TEXT, region_id=TEXT, bars=array(POSITION,2,2), start=TIME, end=TIME,
+                  tail=TIME, preroll=TIME, render_delay=RENDER_DELAY, trusted=dict(type='boolean'), destination=copy['destination'],
+                  name=TEXT, phrase=ITEM, bpm=NUMBER, fx_id=TEXT, changes=PARAMETERS,
+                  preset_id=PRESET_ID, preset=copy['source'], preset_sha256=copy['source_sha256'],
+                  timeout_seconds=dict(type='integer',minimum=5,maximum=300)), [], True),
+        tool('reaper_locate', 'Resolve track/clip GUIDs after edits or convert bar and beat (both 1-based, '
+             'bar 1 at second 0, fixed tempo/meter) to project seconds. Read the latest fingerprint first.',
+             dict(**source, positions=array(POSITION, 4096, 1), guids=array(TEXT, 4096, 1)), list(source)),
         tool('reaper_gaps', 'Explain unsupported or locked records from a saved RPP. '
              'Read gap_count in project_summary first. Follow next_offset.',
              dict(source=copy['source'],offset=INTEGER,limit=dict(type='integer',minimum=1,maximum=100)),
@@ -53,16 +82,25 @@ def tools(tool, copy, change):
                                         seconds=TIME, value=NUMBER),'kind')),
                   delete=array(obj(dict(id=TEXT,expect=dict(type='object')),'id','expect')),
                   edit_loop_source=dict(type='boolean')), list(copy), True),
-        tool('reaper_fx', 'Separate REAPER process. Trusted VST/VSTi/VST3/VST3i only. Catalog accepts search. '
+        tool('reaper_fx', 'Separate REAPER process. Trusted VST/VSTi/VST3/VST3i and local JSFX. Catalog accepts '
+             'search, role and vendor (label hint). Use refresh after changing plug-ins or scripts. '
+             'For JSFX use a unique JS: menu name or JS: followed by the Effects-relative identifier. '
+             'Saved JS slots use the identifier as their name. '
+             'Use presets with an exact catalog name for REAPER user/imported or factory presets. '
+             'Optional preset is a local .rpl library path. Copy a returned preset_id to preview or load_preset. '
              'Other actions require source, source_sha256. Parameters and set need fx_id. '
              'Add requires track-N. Add/replace use exact catalog name. Replace/delete require fx_id '
              'and expect (old name) for a plain slot. All writes need a new sibling destination. '
-             'Set changes use current normalized expect and value (0..1). Never edits the live DAW.',
-             dict(**copy, action=choice('catalog','parameters','add','set','replace','delete'), expect=TEXT, trusted=dict(type='boolean'),
+             'Set changes use current normalized expect and value (0..1). save_preset exports one new RfxChain. '
+             'load_preset accepts a preset_id from presets or instrument_presets (.vstpreset), '
+             'or a preset path with preset_sha256. Never edits the live DAW.',
+             dict(**copy, action=choice('catalog','presets','parameters','add','set','replace','delete','save_preset','load_preset'),
+                  preset_id=PRESET_ID, preset=copy['source'], preset_sha256=copy['source_sha256'],
+                  expect=TEXT, trusted=dict(type='boolean'),
                   search=TEXT, offset=INTEGER, limit=INTEGER, track=TEXT, name=TEXT, fx_id=TEXT,
+                  role=choice('instrument','effect','all'), vendor=TEXT, refresh=dict(type='boolean'),
                   timeout_seconds=dict(type='integer',minimum=5,maximum=300),
-                  changes=array(obj(dict(index=INTEGER,name=TEXT,expect=NUMBER,value=NUMBER),
-                                    'index','name','expect','value'),128,1)),
+                  changes=PARAMETERS),
              ['action','trusted'], True),
         tool('reaper_tracks', 'NEW sibling RPP. Append new named tracks with optional items as in reaper_create. '
              'Layout: give final order, include every existing track exactly once by track-N, plus any new tracks. '
@@ -92,6 +130,9 @@ def execute(name, args):
     for key in ('source','destination'):
         if key in args and (not isinstance(args[key],str) or not Path(args[key]).is_absolute()):
             raise ValueError('Choose an absolute local RPP path')
+    if name=='reaper_preview':
+        from reaper_preview import preview
+        return dict(version=project_api.VERSION, **preview(args, ram=True))
     if name=='reaper_events' and Path(args['source']).parent.resolve()!=Path(args['destination']).parent.resolve():
         raise ValueError('Keep the new RPP beside its source to preserve relative media')
     if name=='reaper_gaps':
