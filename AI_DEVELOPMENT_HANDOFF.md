@@ -1,5 +1,21 @@
 # QQ Daddy · 开发交接 / Development handoff
 
+## 未发布 · REAPER 编曲 / Unreleased REAPER arrangement editing
+
+- 在 1.5.44 尝试向已有 RPP 的空轨添加新片段、按顺序插入文件夹或直接从 MCP 创建工程时，缺少对应入口。现有事件编辑要求已有片段，单改位置不能复制整段。新增工具列表和请求示例见[第 16 篇 C](Manuals/16-REAPER%20渲染与%20Cubase%20Pattern.md#reaper-arrangement)。
+- 文件编辑和 MCP 共用工程读写。所有修改都写到新文件，操作前核对指纹，操作后重新查询轨道与片段 ID。重排时按旧轨索引更新 AUXRECV，保留非目标数据。复制时给单 Take 重新分配标识，避免编辑新片段连带修改原件。时间按工程秒与源片段 tick 区分。
+- 运行 `python -B packaging/check_reaper_arrangement.py`。加 `--host <REAPER 可执行文件>` 可在独立配置中实测。合成工程在 Windows x64、REAPER 7.86 核对了分组、颜色、发送、音符、CC、弯音、重叠区域、中文名称及 ReaSynth、ReaEQ、ReaComp。另跑原有编辑、扩展渲染、Pattern 和实时桥接测试。未测 Mac、所有第三方插件或复杂路由。需要回退时保留原工程，恢复上一个源码版本和配套说明。
+
+The CLI and MCP use the same saved-file writers. Run `packaging/check_reaper_arrangement.py` without a host for file tests or with `--host` for an isolated REAPER readback and stock plug-in tests. Windows REAPER 7.86 was exercised. macOS, third-party plug-ins and complex routing need separate validation. The original RPP remains available for rollback.
+
+## 未发布 · REAPER 离线渲染 / Unreleased REAPER render fix
+
+- 在 Windows x64、REAPER 7.86 上，给同一合成工程加两条 OSARA 默认空监听。1.5.44 预检通过，独立配置缺少对应扩展，载入提示使渲染超时。提高超时无法解决。SWS 2.14 简单快照在旧版预检被拒绝，直接交给缺少 SWS 的宿主也会卡住。
+- 先按记录内容识别默认空监听、简单轨道快照和显示数据。其他结构优先保留，复制本机已安装的扩展到临时配置，核对宿主回存记录。加载失败时尝试隔离副本。比较开关默认关闭。两版不同则保留带扩展版。见[第 16 篇](Manuals/16-REAPER%20渲染与%20Cubase%20Pattern.md#reaper-extensions)。
+- 运行 `python -B packaging/check_reaper_extensions.py --output <新目录>`。可加 `--host <REAPER 可执行文件>` 实测，或加 `--cli <匹配的构建>` 改测安装包。测试包括改名、混合记录、加载失败、不同音频、源文件变化和空输出。另用真实 SWS 发送快照、OSARA 默认监听与缺失扩展做合成工程验证。未验证 Mac 或所有第三方扩展。回退到 1.5.44 时，对含扩展的工程改用原生导出。
+
+On Windows with REAPER 7.86, the original isolated renderer stalled on a load warning. The new renderer identifies inactive data by content, tries other records with installed extensions and falls back to an isolated mix if needed. Sample comparison is optional. Tests cover renamed records and simulated differences. Mac and other third-party extension behavior remain unverified. Use native export for affected projects if reverting to 1.5.44.
+
 ## 1.5.44 Stable · 2026-12-28
 
 本项目采用连续数字版本。稳定版由维护者明确指定。上一稳定基线为 1.5.42，上一次对外发行是 1.5.38。公开整理未改应用功能、DSP、工程格式或已交付的安装包。按[逐版记录](CHANGELOG.md)定位对应版本，用同一标签的代码、独立测试副本和同版本的用户材料复测。
@@ -21,14 +37,6 @@ The maintainer designated 1.5.44 as stable. The preceding stable baseline was 1.
 - Verify unresolved Logic regions, media and outputs separately from ordinary folders. REAPER accepts only supported inactive extension records. Mac build checks used Apple silicon and Rosetta. Native Intel and DAW coverage are separate.
 - 需要回退时先保留发生问题的工程副本与当前结果，再选择经过验证的版本。1.5.42 是历史稳定基线，无独立正式下载。回退软件不会撤销另存后的工程修改。
 - Keep the project copy and failing result before rollback. 1.5.42 was an internal stable milestone, with no standalone public download. Reinstalling software cannot undo project edits.
-
-## 未发布 · REAPER 编曲 / Unreleased REAPER arrangement editing
-
-- 在 1.5.44 尝试向已有 RPP 的空轨添加新片段、按顺序插入文件夹或直接从 MCP 创建工程时，缺少对应入口。现有事件编辑要求已有片段，单改位置不能复制整段。新增工具列表和请求示例见[第 16 篇 C](Manuals/16-REAPER%20渲染与%20Cubase%20Pattern.md#reaper-arrangement)。
-- 文件编辑和 MCP 共用工程读写。所有修改都写到新文件，操作前核对指纹，操作后重新查询轨道与片段 ID。重排时按旧轨索引更新 AUXRECV，保留非目标数据。复制时给单 Take 重新分配标识，避免编辑新片段连带修改原件。时间按工程秒与源片段 tick 区分。
-- 运行 `python -B packaging/check_reaper_arrangement.py`。加 `--host <REAPER 可执行文件>` 可在独立配置中实测。合成工程在 Windows x64、REAPER 7.86 核对了分组、颜色、发送、音符、CC、弯音、重叠区域、中文名称及 ReaSynth、ReaEQ、ReaComp。另跑原有编辑、扩展渲染、Pattern 和实时桥接测试。未测 Mac、所有第三方插件或复杂路由。需要回退时保留原工程，恢复上一个源码版本和配套说明。
-
-The CLI and MCP use the same saved-file writers. Run `packaging/check_reaper_arrangement.py` without a host for file tests or with `--host` for an isolated REAPER readback and stock plug-in tests. Windows REAPER 7.86 was exercised. macOS, third-party plug-ins and complex routing need separate validation. The original RPP remains available for rollback.
 
 ## 用户介绍与支持表 / User guide and DAW support
 
