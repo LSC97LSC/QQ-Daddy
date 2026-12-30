@@ -20,7 +20,7 @@ python3 -I -S -B logic_recheck.py --logic "/实际路径/原工程.logicx" --tar
 
 ## 3　判断结果，再交回一个 ZIP
 
-查看新建 Logic-Compare 目录中 `只回传这个-Logic-1.5.44.zip` 的 report.json 和 结果.md。
+查看新建 Logic-Compare 目录中 `只回传这个-Logic-1.5.54.zip` 的 report.json 和 结果.md。
 
 - 先核对 synthetic 为 false，read_ok、source_unchanged 为 true，comparison.status 为 compared。这里只证明同一份源编排做过计数对照。
 - 再看 existing_target。both_fingerprints_matched 和 target_unchanged 均为 true 时才有原目标的对照结果。events_match 表示受检事件相符。limited_match 表示受检事件相符，仍有读取、结构或精度方面的限制。differences 时看 different_rows，报告行号、事件种类和不同字段。layout_mismatch 时不强行对齐。

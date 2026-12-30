@@ -246,7 +246,7 @@ class ProjectData:
     # --- meter (time-signature) MAP -----------------------------------------
     # Signature qSvE: 80-byte header (holds the initial signature at +0x0b
     # [den-exponent] / +0x0c [numerator], flag at +0x0f) + one 48-byte record
-    # per signature CHANGE + 16-byte tail. den = 2**den_exponent.
+    # per signature change, possible 32-byte key frames, then a 16-byte tail.
     SIG_HEADER_SIZE = 80
     SIG_INIT_DENEXP_OFF = 0x0b
     SIG_INIT_NUM_OFF = 0x0c
@@ -282,27 +282,54 @@ class ProjectData:
         return bytes(r)
 
     @classmethod
-    def decode_sig_events(cls, qsve_raw: bytes):
-        """Return [(position, num, den, flag, secidx)] for each signature CHANGE
-        record in a signature qSvE — the inverse of _enc_sig_record. `position`
-        is absolute (= TEMPO_ORIGIN + tick); `den` = 2**exponent. The INITIAL
-        signature lives in the 80-byte header, NOT here (see get_meter_map).
-        Change count is fixed by the payload: (psize - 80 header - 16 tail) / 48."""
-        psize = _u32(qsve_raw, REC_SIZE_OFF)
-        body = qsve_raw[0x24:0x24 + psize]
-        out = []
+    def signature_records(cls, raw: bytes):
+        """Walk the entire signature track. Return changes and additional key frames.
+
+        QQ Daddy: after the initial meter/key header there may be both
+        three-cell meter changes and two-cell key records. Only a verified
+        terminal cell ends the sequence.
+        """
+        def check(ok, why):
+            if not ok:
+                raise ValueError("Logic 拍号序列" + why + "，无法确认全部换拍。")
+
+        check(len(raw) >= 36 + cls.SIG_HEADER_SIZE + 16 and raw[:4] == b"qSvE"
+              and _u32(raw, REC_SIZE_OFF) == len(raw) - 36, "长度不符")
+        body = memoryview(raw)[36:]
+        end = len(body) - 16
+        check(end % 16 == 0 and body[end:] == cls.SIG_TAIL, "结尾不完整")
+        check(body[:4] == b"\x30\0\0\0" and body[16:20] == b"\x30\0\0\0"
+              and body[23] == body[39] == 0x88 and body[48:52] == b"\x32\0\0\0"
+              and body[71] == 0x88, "初始记录不完整")
+        check(body[12] and body[11] <= 7, "起始拍号无效")
         off = cls.SIG_HEADER_SIZE
-        end = len(body) - len(cls.SIG_TAIL)
-        while off + 48 <= end and body[off:off + 4] == b"\x30\x00\x00\x00":
-            out.append((
-                _u32(body, off + 0x04),       # position (TEMPO_ORIGIN-relative)
-                body[off + 0x0c],             # numerator
-                1 << body[off + 0x0b],        # denominator = 2**exponent
-                body[off + 0x0f],             # flag (0x80 on the last change)
-                body[off + 0x18],             # secidx
-            ))
+        last = cls.TEMPO_ORIGIN
+        changes, extra = [], []
+        while off < end:
+            check(len(changes) < 4096 and len(extra) < 65536, "过长")
+            marker = body[off:off+4]
+            if marker == b"\x32\0\0\0":
+                check(off + 32 <= end and body[off+7] < 128 and body[off+23] == 0x88,
+                      "调号附加记录不完整")
+                extra.append((off // 16 + 1, bytes(body[off:off+32])))
+                off += 32
+                continue
+            check(marker == b"\x30\0\0\0", "含未知记录")
+            check(off + 48 <= end and body[off+16:off+20] == b"\x30\0\0\0"
+                  and body[off+23] == body[off+39] == 0x88, "换拍记录不完整")
+            pos = _u32(body, off + 4)
+            check(last < pos < 0x3fffffff and pos == _u32(body, off+28), "换拍位置不一致")
+            num, exp = body[off+12], body[off+11]
+            check(num and exp <= 7, "含无效拍号")
+            changes.append((pos, num, 1 << exp, body[off+15], body[off+24]))
+            last = pos
             off += 48
-        return out
+        return changes, extra
+
+    @classmethod
+    def decode_sig_events(cls, qsve_raw: bytes):
+        """Return every (position, num, den, flag, secidx) after the initial meter."""
+        return cls.signature_records(qsve_raw)[0]
 
     # --- markers (decoded; encoders validated byte-exact vs F11_markers) -----
     # Marker EVENT (48B) lives in the marker qSvE (events start 12 00 00 00):
@@ -1056,6 +1083,8 @@ class ProjectData:
         (init_num, init_den) = items[0][1]
         changes = items[1:]
         r = self.records[idx]
+        if self.signature_records(r.raw)[1]:
+            raise ValueError("Logic 拍号序列含交错调号，不支持重写该序列。")
         header = bytearray(r.raw[0x24:0x24 + self.SIG_HEADER_SIZE])
         header[self.SIG_INIT_DENEXP_OFF] = self._den_exp(init_den)
         header[self.SIG_INIT_NUM_OFF] = init_num
@@ -1071,18 +1100,17 @@ class ProjectData:
         return (init_num, init_den), len(changes)
 
     def get_meter_map(self, ppq: int = 960):
-        """Decode the meter map -> [(tick, num, den)] at `ppq` resolution, with
-        tick 0 == bar 1 (the initial signature, read from the header). The clean
-        inverse of set_meter_map: `pd.set_meter_map(pd.get_meter_map())` rewrites
-        the signature qSvE byte-for-byte. Feed straight to set_meter_map(...) or
-        TimeMap(meter_map=...). Returns [] if the project has no signature track."""
+        """Return meter changes at ppq resolution. Tick zero is the first bar.
+        Interleaved key changes are read separately and are never replaced here.
+        """
         idx = self._find_sig_qsve()
         if idx is None:
             return []
         raw = self.records[idx].raw
+        changes = self.decode_sig_events(raw)
         hdr = raw[0x24:0x24 + self.SIG_HEADER_SIZE]
         out = [(0, hdr[self.SIG_INIT_NUM_OFF], 1 << hdr[self.SIG_INIT_DENEXP_OFF])]
-        for pos, num, den, _flag, _secidx in self.decode_sig_events(raw):
+        for pos, num, den, _flag, _secidx in changes:
             out.append((round((pos - self.TEMPO_ORIGIN) * ppq / 960), num, den))
         return out
 

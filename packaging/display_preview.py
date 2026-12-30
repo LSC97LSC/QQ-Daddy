@@ -1,5 +1,5 @@
 """Save a short, offline VST3 audition and its editor frames in a NEW folder.
-Requires Windows or macOS, QQ Daddy 1.5.44 CLI and a trusted installed stereo VST3.
+Requires Windows or macOS, QQ Daddy 1.5.54 CLI and a trusted installed stereo VST3.
 Uses the Python standard library. Does not start or connect to a DAW.
 """
 import argparse
@@ -39,7 +39,7 @@ def run(a):
                    clientInfo=dict(name="display-preview", version="1"))
         proc.stdin.write(b'{"jsonrpc":"2.0","method":"notifications/initialized"}\n')
         if "plugin_display" not in [t["name"] for t in rpc("tools/list")["tools"]]:
-            raise RuntimeError("Check CLI version. This example requires QQ Daddy 1.5.44 or later")
+            raise RuntimeError("Check CLI version. This example requires QQ Daddy 1.5.54 or later")
         src, _ = tool("render_sources", source=source)
         opts = dict(source=source, source_sha256=src["source_sha256"], track_id=a.track_id)
         if a.slot is None:

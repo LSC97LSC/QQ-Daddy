@@ -8,6 +8,7 @@ import zlib
 from pathlib import Path
 
 from native_clock_fields import pack_meter_table, pack_tempo_table, rebuild_signature_cache, tempo_trailer
+from native_midi_payload import encode_note
 from native_document import Abstract, BASE, Node, NULL, Seed, assemble, pack, string
 from native_score import Score, geometry
 from native_xml import event, track, val
@@ -37,13 +38,6 @@ def midi_properties(seed, channel_name=None):
         return node
 
     return [decode(item) for item in fixture['parts']]
-
-
-def encode_note(at, channel_zero, pitch, velocity, duration):
-    return (pack('BdBBBH',144,at,channel_zero,pitch,velocity,0)
-            + pack('I4sHq4sHd4sHd4sHd4sHq',5,b'GLFX',1,0,b'Pler',4,0.,
-                   b'TDRH',4,velocity/127,b'VffO',4,0.,b'adcn',1,0x2000000000)
-            + pack('d',duration) + bytes(17))
 
 
 def midi_track(seed, notes, grid, duration, channel_name=None, *, controllers=(), event_channels=False):

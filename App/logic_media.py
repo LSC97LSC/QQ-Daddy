@@ -76,8 +76,9 @@ def target_copy(target,v):
     if not isinstance(name,str) or not re.fullmatch(r'Audio-[0-9]{4,8}\.wav',name):
         return None
     p=directory/name
-    if not isinstance(v.get('source_path'),str) or Path(v['source_path'])!=p:return None
-    if not isinstance(v.get('folder'),str) or Path(v['folder'])!=directory:return None
+    resolved=v.get('mixed_rate',{}).get('media_path',v.get('source_path'))
+    if not isinstance(resolved,str) or Path(resolved)!=p:return None
+    if not isinstance(v.get('folder'),str) or Path(v['folder']) not in (directory,Path('Audio')):return None
     # Check lexical identity before asking the OS to touch the target.
     if lp.link(directory) or not directory.is_dir() or lp.link(p) or not p.is_file():return None
     return p
@@ -117,9 +118,45 @@ def payload(path,cache):
     return value
 
 
-def compare_pcm(target,media,placements,actual,detail):
+def copy_pcm(src,dest):
+    """Standard-library path for verified local WAV/AIFF, preserving every sample."""
+    from logic_reader import pcm_header
+    before=stamp(src)
+    info=pcm_header(src)
+    lp.need(info and info.samplerate in (44100,48000,88200,96000,192000),'Unsupported audio format')
+    width=info.sample_bytes
+    align=info.channels*width
+    length=align*info.frames
+    size=36+length+(length&1)
+    lp.need(0<length and size<=0xffffffff,'Audio too large for a RIFF/WAVE file')
+    fmt=3 if info.subtype=='FLOAT' else 1
+    header=struct.pack('<4sI4s4sIHHIIHH4sI',b'RIFF',size,b'WAVE',b'fmt ',16,fmt,
+                       info.channels,info.samplerate,info.samplerate*align,align,width*8,b'data',length)
+    expected=hashlib.sha256()
+    with src.open('rb') as source,dest.open('xb') as out:
+        source.seek(info.data_offset)
+        out.write(header)
+        left=length
+        while left:
+            data=source.read(min(left,align*65536))
+            lp.need(data and len(data)%align==0,'Truncated PCM')
+            if info.big_endian:
+                swapped=bytearray(len(data))
+                for i in range(width):swapped[i::width]=data[width-1-i::width]
+                data=swapped
+            if fmt==3:lp.need(all(math.isfinite(v) for v, in struct.iter_unpack('<f',data)),'Invalid PCM sample')
+            expected.update(data)
+            out.write(data)
+            left-=len(data)
+        if length&1:out.write(bytes(1))
+    lp.need(stamp(src)==before and payload(dest,{})==(info.samplerate,info.channels,info.frames,info.subtype,expected.digest()),
+            'PCM verification failed')
+
+
+def compare_pcm(target,media,placements,actual,detail,project_rate=None):
     cache={}
-    summary=dict(placements=0,matched=0,different=0,unavailable=0,unchecked_rows=[])
+    rendered={}
+    summary=dict(placements=0,matched=0,identical=0,resampled=0,different=0,unavailable=0,unchecked_rows=[])
     for n,events in placements.items():
         for j,ev in enumerate(events):
             summary['placements']+=1
@@ -129,8 +166,13 @@ def compare_pcm(target,media,placements,actual,detail):
                 if not a or not b:raise ValueError('unbound media')
                 left=payload(a,cache)
                 right=payload(b,cache)
+                converted=left[0]!=right[0] and right[0]==project_rate
+                if converted:
+                    from logic_rate import render
+                    if a not in rendered:rendered[a]=render(a,project_rate)[0]
+                    left=rendered[a]
                 fields=[label for label,x,y in zip(('rate','channels','frames','format','samples'),left,right) if x!=y]
-            except (KeyError,IndexError,OSError,ValueError,struct.error,EOFError,RuntimeError):
+            except (KeyError,IndexError,OSError,ValueError,struct.error,EOFError,RuntimeError,ImportError):
                 summary['unavailable']+=1
                 if not summary['unchecked_rows'] or summary['unchecked_rows'][-1]!=n:summary['unchecked_rows'].append(n)
                 continue
@@ -139,7 +181,9 @@ def compare_pcm(target,media,placements,actual,detail):
                 info=detail(n).setdefault('pcm',dict(count=0,different_fields=[]))
                 info['different_fields']=sorted(set(info['different_fields'])|set(fields))
                 info['count']+=1
-            else:summary['matched']+=1
+            else:
+                summary['matched']+=1
+                summary['resampled' if converted else 'identical']+=1
     for p,(before,_) in cache.items():
         if stamp(p)!=before:raise ValueError('Audio media changed during comparison')
     return summary

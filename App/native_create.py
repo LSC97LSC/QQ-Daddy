@@ -393,8 +393,8 @@ def _midi(seed, spec, grid, duration, name, instrument):
 def _audio(spec):
     keys(spec, 'path name start duration offset enabled fade_in fade_out')
     path = path_value(spec.get('path'), ('.wav', '.wave'))
-    import soundfile as sf
-    info = sf.info(str(path))
+    from native_events import pcm_info
+    info = pcm_info(path)
     need(info.format in ('WAV','WAVEX') and info.subtype in ('PCM_16','PCM_24','PCM_32','FLOAT')
          and info.channels in (1,2), 'Use a mono/stereo RIFF PCM 16/24/32-bit or float32 WAV')
     _, frames, _, _, _, rate, ch = wavinfo(path)

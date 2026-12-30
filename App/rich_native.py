@@ -6,6 +6,7 @@ from collections import Counter
 from native_document import Seed, Node, Abstract, string, pack, assemble
 from native_score import Score, geometry
 from native_events import need, Arrangement
+from native_midi_payload import encode_events
 from native_review import (midi_properties, encode_note, pack_meter_table, pack_tempo_table,
                            rebuild_signature_cache, tempo_trailer)
 from native_xml import event, track, val
@@ -14,25 +15,16 @@ from native_create import _audio, text
 
 TYPES=('MMidiNote','MMidiPolyPressure','MMidiAfterTouch','MMidiProgramChange',
        'MMidiController','MMidiPitchBend','MMidiSysex')
-TAGS={'cc':176,'pitch_bend':224,'program':192}
 
 def track_midi(seed,title,parts,extent):
     musical=[pack('I',0),seed.nodes[611],seed.nodes[708]]
     nodes=[]
     channels=set()
     for item in parts:
-        raw=bytearray()
-        for tick,kind,ch,x,y,duration in item['events']:
-            need(0<=ch<=15 and 0<=x<=127 and 0<=y<=127 and 0<=tick<item['span'],'Invalid MIDI event')
-            channels.add(ch)
-            if kind=='note':
-                need(y>0 and 0<duration<=item['span']-tick+1e-6,'Invalid note extent')
-                raw+=encode_note(tick,ch,x,y,duration)
-            else:
-                raw+=pack('BdBBBHI',TAGS[kind],tick,ch,x,y,0,0)
+        raw=encode_events(item,channels,need)
         part=Node('MMidiPart',string(text(item['name'] or title)),*musical,
                   pack('IB',len(item['events']),len(TYPES)),Abstract('MMidiEvent'),
-                  *(Node(k) for k in TYPES),bytes(raw))
+                  *(Node(k) for k in TYPES),raw)
         nodes.append(Node('MMidiPartEvent',geometry(2 if item.get('muted') else 0,item['start'],item['span']),
                           Abstract('MPartNode'),part,pack('I4sHq',1,b'treV',1,0)+pack('iI',-1,0)))
     listing=Node('MListNode',string(title),*musical,pack('I',len(nodes)),*nodes)
@@ -119,7 +111,7 @@ def _group_tracks(tracks,nodes,ends,duration):
 
 def write(dest,tracks,bpm,warn,tempos=None,meters=None,*,folder_ends=None):
     """Absolute project ticks and local ticks are both in 480 PPQ."""
-    from native_clock import requested_table
+    from native_clock_fields import requested_table
     from native_archive_graph import ArchiveGraph
     from native_inventory import read_project_timing
     from native_events import read_native_events

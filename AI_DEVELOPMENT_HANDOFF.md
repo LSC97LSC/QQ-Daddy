@@ -1,5 +1,11 @@
 # QQ Daddy · 开发交接 / Development handoff
 
+## 1.5.54 Stable · 2026-12-30
+
+上一个稳定基线为 1.5.52，上个公开版为 1.5.44。1.5.53 是单独的混合采样率验证工具。请保留原 Logic 工程和媒体。写入新 CPR、NPR 时优先保证片段的时间和长度，目标音频与原文件采样率不同就单独生成文件。回归检查两侧剪辑边界、同一音频被引用多次、静音冲突、拍号与调号交错、旧报告及被改动的副本。开发验证见 [CPR / NPR 写入器](packaging/cpr_npr_regression.md) 和 [构建说明](BUILD.md)。日常编辑只核对委托范围，已知异常仍应停下。
+
+The previous stable baseline was 1.5.52 and the last public release was 1.5.44. Check both edit boundaries, repeated audio, meter changes, mute conflicts and old receipts. A matched file does not establish playback or plug-in equivalence. Do not distribute private projects, feedback or unverified model weights.
+
 ## 1.5.44 Stable · 2026-12-28
 
 本项目采用连续数字版本。稳定版由维护者明确指定。上一稳定基线为 1.5.42，上一次对外发行是 1.5.38。公开整理未改应用功能、DSP、工程格式或已交付的安装包。按[逐版记录](CHANGELOG.md)定位对应版本，用同一标签的代码、独立测试副本和同版本的用户材料复测。

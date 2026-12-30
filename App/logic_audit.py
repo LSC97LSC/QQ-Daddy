@@ -85,8 +85,8 @@ def export_parts(parts):
 
 def describe(tracks, stats):
     """No labels, paths, event data, or file identifiers in this report."""
-    pending = bool(stats.get('blocked'))
-    opaque = sum(stats.get(k, 0) for k in ('skipped_ff', 'other_0x51'))
+    pending = bool(stats.get('blocked') or stats.get('pending_fe') or stats.get('pending_prefix_count'))
+    opaque = sum(stats.get(k, 0) for k in ('skipped_ff', 'other_0x51', 'score_chord', 'note_attachment', 'framed_fe', 'pending_prefix_count', 'unplaced_descriptor', 'unplaced_sequence', 'signature_key'))
     roles = Counter(t['coverage']['content'] for t in tracks)
     no_regions = [t for t in tracks if not (t['parts'] or t['audio'])]
     by_number = Counter()
@@ -96,7 +96,8 @@ def describe(tracks, stats):
               outside=stats.get('outside_cc', 0), muted=stats.get('muted_cc', 0),
               active=stats.get('on_cc', 0), tracks=sum(t['coverage']['cc']>0 for t in tracks),
               by_controller={str(k):by_number[k] for k in sorted(by_number)})
-    if (cc['raw'] != cc['in_regions']+cc['outside'] or cc['in_regions'] != cc['muted']+cc['active']
+    if stats.get('unknown_mute_cc'):cc['mute_unknown']=stats['unknown_mute_cc']
+    if (cc['raw'] != cc['in_regions']+cc['outside'] or cc['in_regions'] != cc['muted']+cc['active']+cc.get('mute_unknown',0)
             or cc['in_regions'] != sum(by_number.values())):
         raise ValueError('Logic CC 解析统计不一致，已停止。')
     cc['finding'] = ('partial_scan' if pending else
@@ -132,7 +133,7 @@ def classify(tracks, stats):
         elif parts:
             kind=('notes' if counts.get('note') else 'controls_only' if counts.get('cc') or counts.get('pitch_bend')
                   else 'program_only' if counts.get('program') else 'no_visible_events')
-        elif stats.get('blocked'): kind='unscanned_or_no_region'
+        elif stats.get('blocked') or stats.get('pending_fe') or stats.get('pending_prefix_count'): kind='unscanned_or_no_region'
         else: kind='no_region'
         t['coverage']=dict(content=kind,midi_regions=len(parts),audio_regions=len(audio),
                            shared_channel=frequencies[t['channel']]>1,
@@ -143,7 +144,7 @@ def classify(tracks, stats):
 def reading_notes(d):
     c=d['cc']
     if c['finding']=='partial_scan':
-        msg='CC 仅统计成功读取的前段。未扫描的轨道不能判空。'
+        msg='CC 仅统计已识别的区域。还有记录未确认，不能据此判空轨。'
     elif c['finding']=='unresolved':
         msg='已识别的区域未检出 CC。另有内容未解码，不能推断原工程没有 CC。'
     elif c['finding']=='outside_only':
@@ -152,6 +153,7 @@ def reading_notes(d):
         msg='已识别的 MIDI 区域未检出 CC。轨道自动化不在这项统计内。'
     else:
         msg=f"区域内有 {c['in_regions']} 个 CC，分布在 {c['tracks']} 轨，含静音区域中的 {c['muted']} 个。"
+    if c.get('mute_unknown'):msg+=f"另有 {c['mute_unknown']} 个 CC 的静音状态待确认。"
     if c['finding']=='identified' and c['outside']:
         msg+=f"另有 {c['outside']} 个 CC 在区域边界外，未纳入迁徙。"
     notes=[msg]
@@ -182,7 +184,14 @@ REASONS = {
     'placeholder_rows':'未识别区域的行保留为 MIDI 占位，原通道用途待确认',
     'folder_substitution':'按已确认的行范围写入普通文件夹，未重建堆栈的混音和总线路由',
     'skipped_ff':'跳过未解码的位置记录',
-    'other_0x51':'未解码的 MIDI 记录',
+    'other_0x51':'0x51 记录保存在 Logic附加记录.json，未解释为音符',
+    'framed_fe':'0xfe 原始记录已单独保留，未映射到目标工程',
+    'prefix_32':'0x32/0x88 区域头按原位置另存，含义待确认',
+    'reference_only':'只供核对，仍有影响播放的未确认项，不可当作正式迁徙',
+    'review_applied':'使用与源编排指纹绑定的核对项，需要在宿主中复核',
+    'score_chord':'和弦标记保存在 Logic附加记录.json，未转成目标和弦轨',
+    'signature_key':'拍号表内的额外调号记录单独保留，未映射到目标工程',
+    'note_attachment':'音符附加数据保存在 Logic附加记录.json，未映射到目标音符',
     'subtick_fields':'非零子拍按整刻度写入',
     'metadata_conflict':'工程元数据与编排不一致',
     'unplaced_midi_hints':'无已识别区域的行存在未放置 MIDI 关联线索',
@@ -221,6 +230,8 @@ def audit_transfer(source,verified,pcm,review):
 
 
 def status_text(result,lang='zh'):
+    if result.get('reference_only'):
+        return 'Review only' if lang=='en' else '仅供核对，禁止交付或覆盖'
     if result.get('partial'):
         return 'Partial arrangement · check report' if lang=='en' else '部分迁徙 · 请查看具体差异'
     return 'Arrangement verified · check DAW' if lang=='en' else '编排回读通过 · 待宿主核对'
@@ -232,6 +243,9 @@ def receipt(result):
     lines=[f"QQ Daddy {result['version']} · {result['format'].upper()} · {status_text(result)}",
            '仅核对识别到的编排与文件内容。尚未在宿主中打开或试听。','',
            f"共 {result['tracks']} 轨，含 MIDI 区域 {result['midi_tracks']} 轨，含音频区域 {result['audio_tracks']} 轨。"]
+    if result.get('reference_only'):
+        from logic_reference import messages
+        lines[1:1]=messages(result['logic_arrangement'])
     lines.extend(reading_notes(d))
     review=a['host_review']
     if review['placeholder_rows']:
@@ -253,7 +267,8 @@ def receipt(result):
     lines.extend(['','项目    区域内识别    目标文件回读'])
     for k,row in a['counts'].items():
         lines.append(f"{LABELS[k]}    {row['in_regions']}    {row['readback']}")
-    lines.extend([f"音频源 PCM 核对通过 {result['pcm_verified']} 份。",
+    copies=a.get('audio_copy',{})
+    lines.extend([f"同采样率 PCM 相符 {copies.get('unchanged_pcm_files',result['pcm_verified'])} 份，重采样副本回读相符 {copies.get('resampled_files',0)} 份。",
                   f"目标速度点 {result['tempo_points']} 个，拍号点 {result['meter_points']} 个。"])
     if a.get('midi_parts_verified'):
         lines.append(f"已核对 {a['midi_parts_verified']} 个写出 MIDI 片段的起点、长度、偏移、静音和片段内事件。")

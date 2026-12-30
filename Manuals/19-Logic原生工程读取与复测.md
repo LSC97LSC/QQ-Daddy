@@ -1,6 +1,6 @@
 # 19　Logic Pro 工程读取与迁徙
 
-适用 QQ Daddy 1.5.44 完整版和 Lite。先分清用户想查源工程、生成新工程，还是只想把诊断报告交给开发者。合成复测不用作品。处理真实作品先确认已保存的源文件，离线读取不需要打开 Logic、配置 MIDI Remote 或操作鼠标。
+适用 QQ Daddy 1.5.54 完整版和 Lite。先分清用户想查源工程、生成新工程，还是只想把诊断报告交给开发者。合成复测不用作品。处理真实作品先确认已保存的源文件，离线读取不需要打开 Logic、配置 MIDI Remote 或操作鼠标。
 
 | 用户的目标 | 第一步 | 结束条件 |
 |---|---|---|
@@ -8,7 +8,7 @@
 | 对比上次的 CPR / NPR | 读第 1.2 节，用 logic.verify_transfer 或旧 CLI 加专用脚本 | 逐轨查片段静音、事件归属、音频内容、速度和拍号 |
 | 只复测一份工程 | 按第一节运行 logic_recheck.py | 把结果 ZIP 交还本机用户，停止 |
 | 看轨道、音符、控制器或音频 | 按第二节读 summary，再用 query | 说明读到了什么、哪里不完整 |
-| 转 Cubase 或 Nuendo | 用 1.5.44 桌面版 CLI，完成第二节再按第三节转出 | 新目录、事件核对和宿主验证情况 |
+| 转 Cubase 或 Nuendo | 用 1.5.54 桌面版 CLI，完成第二节再按第三节转出 | 新目录、事件核对和宿主验证情况 |
 | 问插件能否一起迁移 | 按第四节查 au | 给出待核对项，不自动套用状态 |
 
 ## 1　只读复测
@@ -48,7 +48,7 @@ python3 -I -S -B logic_recheck.py --logic "/绝对路径/原工程.logicx" --pre
 
 如果要确认某个音符或弯音是否迁到正确的位置，请同时核对源编排和上次输出的 CPR 或 NPR。先和用户确认两份文件是对应的原件。下列检查只读文件，不会新建工程。支持能完整定位目标的 d109 编排及对应的 QQ Daddy 原始转出结构。
 
-**已安装 1.5.44 的桌面 CLI** 可以直接运行 `--project-api`，传入以下 JSON。路径要换成实际绝对路径。只检查用户指定的这一对文件时可以省略两个指纹字段。要核对上一次转出，必须把原转换结果中的 source_sha256 和 output_sha256 分别填入请求里的 source_sha256 和 target_sha256，并检查返回的 both_hashes_supplied。
+**已安装 1.5.54 的桌面 CLI** 可以直接运行 `--project-api`，传入以下 JSON。路径要换成实际绝对路径。只检查用户指定的这一对文件时可以省略两个指纹字段。要核对上一次转出，必须把原转换结果中的 source_sha256 和 output_sha256 分别填入请求里的 source_sha256 和 target_sha256，并检查返回的 both_hashes_supplied。
 
 ~~~json
 {"op":"logic.verify_transfer","source":"/实际路径/原工程.logicx","target":"/实际路径/Project.cpr"}
@@ -72,7 +72,7 @@ python3 -I -S -B logic_recheck.py --logic "/实际路径/原工程.logicx" --pre
 
 1. 先查 track_names_match、placeholder_names_matched 和 no_region_rows。按编排行号、轨道类型和原名逐行匹配，重名轨保留各自的事件。logic_diagnostics.metadata 独立比较 MetaData.plist 的轨数和使用中的媒体文件名。conflict 表示清单有差异，absent 或 unavailable 表示无可用的独立记录。unplaced_midi_rows 只标出带有未放置 MIDI 数据线索的行。未确认实际发声前，不要把它写入或删除占位轨。
 2. 查 midi_parts.status、midi_part_mute_verified 和 midi_part_events_verified。逐个比起点、长度、源偏移、静音、事件数和事件所属片段。用 960 PPQ 核对通道、位置、音高、力度、时长、CC 编号和值、弯音和程序号。零力度音符会单独写成力度 1 的静音片段，核对按这一规则展开。片段相符不代表轨道的静音、独奏和自动化相符。
-3. 查 audio_geometry_match、pcm_verified 和 pcm。音频区域的时间、源偏移与时长差必须小于源采样率下的半个采样，静音必须相同。null 表示缺少必要信息。脚本在本机对比包内 WAV 或 AIFF 与原始转出目录 Audio/Audio-0001.wav 等文件的采样率、声道、位深、帧数和全部采样内容。按区域计数，共用文件复用一次核对结果。different 表示查到差异，unavailable 表示没有核实，见 unchecked_rows。若这一类对象本来就没有，相关布尔值为 false，按不适用处理。
+3. 先看 `audio_geometry_match` 核对每个片段的起点、剪口和静音，再看 `pcm` 核对媒体。按区域计数，`identical` 是同率原样复制，`resampled` 是重新从源文件重采样、再与输出整份浮点 WAV 比对通过。两者之和是 `matched`。`different` 表示不符，`unavailable` 表示未核实。没有音频时这一项不适用。`null` 或 `mixed_rate_review` 有记录时不要按未知时长修剪。
 4. 发现 differences 就按 different_rows 指定的源行号查字段，保留原件，停止交付。即使文件级通过，仍需在目标宿主核对音色、堆栈层级、自动化、路由和回放。subtick_audio_rows 与 subtick_midi_rows 只表示原位置字段有未解释的细分，不能混同于 960 转 480 PPQ 后可精确保留的半刻度。新转换保留原值到本机转换结果的 logic_transfer.unresolved_placement_fields，回传包不含这些值。
 
 ## 2　先核对源文件
@@ -90,6 +90,117 @@ python3 -I -S -B logic_recheck.py --logic "/实际路径/原工程.logicx" --pre
 - 对支持的 d109，可分别查询 region、note、cc、program、pitch_bend、audio_region、tempo、meter。只有 CC 的区域也有意义。subtick_raw 是未换算的原始字段，不要给它擅自指定时间单位。只读的 d109 不支持就地编辑。较早修订版的写入以 writable 和 editable_notes 为准。
 - 检查 logic_arrangement、parse_status、transfer_ready、gap_count 和 warnings。blocked 说明只能确认此前的区域。记录 ordinal、reason 与 type_hex，不绕开保护。unresolved_audio 先检查工程包下 Media/Audio Files、格式和片段范围。便携版在没有外部音频库时检查常见 WAV、扩展 WAV 和 AIFF 头。实际样本内容请在本体转出后核对。多备选工程请先在 Logic 另存单一 000 副本。
 - skipped_ff 是可确认边界、内容仍未知的记录数，other_0x51 也未解释。partial 必须向用户说明缺项。transfer_ready 仅判断支持的部分是否具备文件转换条件。不要把可读、可写和宿主能打开混为一谈。
+
+### 1.5.54　从 Logic 转到 Cubase 或 Nuendo
+
+1. 日常转换用第三节的 `transfer`。支持的扩展编排转到当前 48 kHz 模板时，原素材留在 Logic 包里。不同采样率的本地音频会在新目录的 Audio 里生成 32 位浮点 WAV，分别换算每个片段的剪入、剪出，工程起点不动。同率素材保留原 PCM。遇到旧版混合采样率偏快时，请从原 Logic 包重新转出，别改旧 WAV 文件头。
+2. 看 `logic_transfer.audio_copy` 的 `target_rate`、`unchanged_pcm_files`、`resampled_files`、`resampled_regions`。核对源与目标时使用上文的 `logic.verify_transfer`。连同 Audio、转换结果和附加记录保留新目录。文件核对不代表已试听。
+3. 普通转出被拦住时，先报告具体限制。仅在用户明确需要核对副本时，使用桌面 CLI 的独立请求。它仅接受可定位、能保留附加记录的已识别情况，不会自动忽略异常。将路径和指纹换成实际值。
+
+```json
+{"op":"logic.reference_copy","source":"D:/Test/Source.logicx","source_sha256":"源编排指纹","format":"npr","output_dir":"D:/Test/Review"}
+```
+
+如需要已确认的首速，用下文的 `logic_review`。输出为 `REVIEW-ONLY`，`transfer_complete` 为 false。核对时使用 `logic.verify_transfer`，同时提供两个文件指纹并加 `"reference_only":true`。明确告知用户哪些部分仍有疑点，不能当完整工程交付。不要改名绕开标记。
+
+### 1.5.54　核对宿主另存或改名的工程
+
+只想知道先前转出的工程在宿主另存后有哪些变化，直接用已有文件。无需重新迁徙或再开一次宿主。
+
+1. 找到同一份已保存的 Logic 工程、原始转出目录（含工程、`转换结果.json` 和原有的附加记录）及宿主另存的副本。保留各自的 Audio 目录和文件名。
+2. 用桌面 CLI 的 `logic.verify_transfer`。把 `target` 指向宿主另存的新文件，`target_sha256` 填这个新文件的实际指纹，`source_sha256` 填原编排指纹。另加 `host_receipt`，指向最初转出目录的 `转换结果.json`。原来是核对副本时再加 `reference_only: true`。原文件、原清单、附加记录与素材需保留。本次支持 1.5.49 至 1.5.52 和 1.5.54 的对应转出件。看 `host_copy_check`，优先处理 differences 和 needs_review，limited_match 只代表已核对部分相符。此入口不启动宿主。
+3. 分开看文件内容与片段时长。音频内容一致时，若文件和素材池的采样率不同，工具会同时列出两组时长。需要确认实际播了多久时，单独核对该片段的宿主输出，不能直接按较短的读数裁剪素材。
+4. `blocked` 表示还不能核对，`differences` 表示发现差异，`needs_review` 表示有待确认的项目，`limited_match` 仅代表已检查的部分相符。旧版未保存的调号单列。转出文件的音源、混音和绝对时间码需另行核实。只回传脱敏反馈 ZIP。
+
+### 1.5.51　Logic 转 Nuendo、Cubase 时如何查漏拍号
+
+**先看整首有几次换拍，再逐处核对。** Logic 会把拍号和调号写在同一段数据里。现在读取器会检查到末尾，遇到已识别的调号记录会继续找后面的拍号。已识别的额外调号另存，不代表目标工程已经还原调号。无法确认记录边界时停止，不会只核对前半段就报告成功。
+
+1. 先核对要迁徙的源存档。若已有同工程记录，沿用已确认的事实，保留原件和旧输出。调号和拍号是不同的内容，音符区域里的同类标记也不能当作拍号。
+2. 旧的 1.5.52 独立工具可以用 `--expect-meters "0=4/4,360960=3/4"` 检查单份源工程。仅在外部已知完整拍号表时使用，示例表示前 94 小节 4/4、第 95 小节起 3/4。按源工程的 960 PPQ 填写起点和所有变化，参数只负责核对。其他工程不能照抄。该选项不属于桌面 CLI。
+3. 看本机核对结果的 `source_meters_960` 和 `meter_checks`。对照源与目标的拍号、次序及位置。目标用 480 PPQ，示例中的 360960 tick 应读回为 180480 tick。回传汇总只列点数和核对结果，具体位置与指纹保留在本机。
+4. 源文件中的记录读全、目标回读一致、宿主重开后听起来正确是三项不同的检查。旧版本只报拍号匹配时，若用户说明存在调号和换拍，应复查后续拍号。已手工补全的工程保留，未经授权不要覆盖。
+
+### 1.5.50　只接着处理上次未转出的工程
+
+独立转换工具可以核对前一次保存的源工程指纹，把起始速度、未定位的 MIDI 和其他位置问题分开列出。已通过的文件保留原结果。用户授权制作核对副本时，解压独立工具，读 00-给 Agent 读.md。下列参数只供独立工具使用。
+
+~~~sh
+python3 -I -S -B run.py --target npr --with-reference --previous "/旧结果/仅本机-04/仅本机核对.json" --logic "/待核对.logicx" --out "/全新输出"
+~~~
+
+1. 每次带 --previous 只传一份源工程。它只比对 ProjectData 内容，不代表音频一致。旧记录与本次内容不符时停止，先核实原件。仅传一份时，新的本机目录和 --facts 里的编号都从 1 开始。
+2. 看 report.json 中这一份的 same_saved_source、reference_checks 和 reference_refusal。若初始速度缺证据，只有同一份已保存工程从起点到首个速度点的恒定速度已经核实时，才可用绑定源指纹的 --facts。禁止猜一个速度试到通过。
+3. 某些 d009 工程同时缺少起始速度且带 0x32/0x88 区域头。若有成对记录只有行号线索，没有时间线位置，核对副本保留两份原始记录，按原件重读比对。unplaced_midi_rows 只在本机记录里，不能据此加音符、删除疑似空轨或声称完整还原。缺失媒体、未识别的位置、核对失败仍须停止。
+4. 核对结果必须看 reference_only、local_references、音频和逐事件检查。核对副本只能用于对照。原始记录及指纹均留在本机。对外只提供用户同意分享的汇总。
+
+### 1.5.49　把实际转换和只读检查分开
+
+收到《Logic 1.5.49 转换与核对》独立 ZIP 后，按 00-给 Agent 读.md 执行。独立工具在目标处于授权范围时用 `--target npr` 转 Nuendo，`--target cpr` 转 Cubase。只读结构要明确选 `--inspect-only`，不会检查真实音频或生成工程。未选任务就停止。看反馈要先查 requested_targets，空数组表示没有请求任何目标。普通结果看 targets 和本机 local_outputs，拿到本次产物后再按授权检查宿主。以上参数属于独立包的 run.py。
+
+经用户同意生成不完整的核对副本时，在实际转换命令上另加 `--with-reference`。普通迁徙优先，只有遇到特定可定位的记录才考虑核对副本。位置静音而区域开启时临时保留静音，特定 0xfe/0xaa 记录和成对的 0x32/0x88 区域头保留原始字节和位置，未按空白丢弃。缺起始速度时需要已核实的本地数据，或工程头与每个时间锚点都能支持的推算。推算只用于核对副本。普通转换与严格验证的限制保持不变。
+
+核对副本只在 reference_targets 和本机 local_references 中列出，文件名为 REVIEW-ONLY，状态为 reference_only。逐项说明 reference_info 和 reference_limits。回读匹配只针对选定的已识别内容，不表示这些疑点已解决。禁止把核对副本作为正式交付。不能定位边界、源变动、媒体不全或音频比对不通过时，不能使用遗留文件。
+
+### 1.5.48　同一批工程尽量一次处理
+
+有独立的《Logic 1.5.48 一次迁徙》工具包时，先读包内 00-给 Agent 读.md。这个包可用 Python 3.10 以上标准库离线处理多份 .logicx 或每包只有一份工程的 ZIP。目标为 Nuendo 或 Cubase 时，经授权在首次运行就指定 --target npr 或 --target cpr，工具会生成新工程并独立回读。未授权转出时省略 --target，仅检查结构。上述参数只用于独立包里的 run.py。使用普通安装版时沿用本节及第三节的 CLI 命令。
+
+同一份里可以同时列出速度、区域静音、未确认的记录、媒体等问题。某份出错后继续其余输入。按份查本机记录，只有 checked 且列在 local_outputs 的文件可作为通过文件检查的输出。附加记录留在本机，不能算作已还原的演奏。未获宿主实测不要声称已试听或能够完全还原。已确认的冲突可用带指纹的本地核实文件重新处理，无需等待开发者回信。不要用诊断扫描找回的后续位置放行转出。
+
+### 1.5.47　能读到后续区域时，先分清哪些内容可以转
+
+先看 `summary`。能统计音符，不代表可以写工程。只用复测包时，直接按包内「00-给 Agent 读」操作。下一步取决于检查结果。
+
+1. **区域静音有冲突**　用 `query` 查 `region`。按 `placement_position` 对应 `pending_region_mutes.position`，再核实轨道行、起点、长度。位置从 1 开始，不能把它当轨道号。没有独立依据时保持未知。
+2. **遇到 `unresolved_fe` 或 `pending_prefix_count`**　只读检查。即使继续读到了后面的音符，也不能使用 `logic_review` 放行。前者的零值可能仍指向对象，后者可在区域的 `unresolved_prefix_type` 中查到类型。保留源工程，记录问题位置，不能据此判空轨。
+3. **末尾有音符附加记录**　只有时长块、两条符合形状的附加记录和区域结束标记连续匹配时，才把这对末尾记录列为 `note_attachment`。转 CPR 或 NPR 会另存原数据。不能把它当成已还原的奏法或控制器。
+4. **拿到 1.5.49 复测回包**　`updated.midi_payload` 只核对已识别的 MIDI 事件体。`events_held` 是有疑问、未参加编码的区域内事件。与 `events_checked` 相加，再和区域内计数核对。区域前后的事件另计。媒体文件头通过也不能替代目标工程回读和宿主试听。
+
+### 1.5.46　先读完能确认的内容，再处理有疑问的位置
+
+先用 `summary`。看 `logic_arrangement` 里下表所列字段和 `transfer_ready`。遇到问题先把可确认的部分查清。只做诊断时到这里即可，不要求制作人逐条操作。用专用复测包时按包内说明操作，只交还脱敏 ZIP。
+
+| 读取结果 | 对迁徙的影响 |
+|---|---|
+| `unknown_initial_tempo` | 首个速度点之前的速度未知。能看拍点，绝对秒数为空。不能把后面的第一个速度搬到开头。 |
+| `pending_region_mutes` | 同一处的两份静音标记不一致，区域静音值为空。按位置编号和轨道行号核对原工程。不能直接当成开启或静音。 |
+| `pending_fe` | 边界明确的 0xfe 记录允许继续向后检查，写入前仍要核实用途。若出现 `unresolved_fe`、`fe_reference_conflicts`、`blocked` 或其他未知结构，停止转出。 |
+| `raw_note`、`before_region_note`、`visible_note`、`after_region_note` | 分别统计原始音符、区域前、区域内、区域后。CC、弯音和程序切换也按此分组。要核对裁切范围，不能用数量直接下丢音结论。 |
+| `other_0x51` | 转为 CPR 或 NPR 时将未解码的 0x51 原始块写入本地的 `Logic附加记录.json`，不转换为音符。不要把文件加入反馈包。 |
+
+**只有能核对到源工程事实时，才用桌面 CLI 的 `logic_review`。** 对 `transfer` 和 `logic.verify_transfer` 传同一份核对项。仅支持 .logicx 到 CPR 或 NPR。使用这次源工程 `summary` 返回的 `source_sha256`。每一项都必须有依据，未涉及的键省略。适用的核对项要一次填全。工程变动后重新读取，不能照搬旧核对项。
+
+下例演示输入结构，数字来自合成测试，禁止套用。
+
+```json
+{
+  "logic_review": {
+    "source_sha256": "换成本次实际源指纹",
+    "initial_bpm": 113.25,
+    "region_mutes": [{"position": 1, "muted": true}],
+    "non_media_positions": [4]
+  }
+}
+```
+
+`initial_bpm` 只用于已确认从起点到第一处速度变化之前保持同一速度的情况。若有其他变速或无法确认，停止。`region_mutes` 中的 position 指编排位置编号（从 1 开始），只针对双方标记冲突的区域。`non_media_positions` 只允许已逐项查明不对应任何音频或 MIDI 片段的特定 0xfe 记录。单凭下一条边界、记录编号、没有波形或听不到声音，均不能确认。没有独立证据时保留原件，不转出。
+
+核对后转出仍为部分迁徙。检查 `logic_transfer.partial_reasons` 和 `logic_transfer.unmapped_records`，保留本地附加记录。文件回读、宿主重开和试听分别记录。
+
+### 遇到速度、0x70 或漏轨提示时
+
+先看 summary 和 logic_arrangement。只读结果能列出前半段时，仍要检查 blocked 和 transfer_ready，再决定能否转出。
+
+| 看到的情况 | Agent 接下来怎么做 |
+|---|---|
+| 速度与时间锚点不一致 | 读取器会核对整张速度图。anchor_units_per_second 显示计时单位，2000 和 2400 都可能有效。单个速度点没有足够间隔，结果为 null。不要为消除报错修改 BPM。 |
+| 某个区域报 0x70 | 只接受符合已知和弦标记及后续记录结构的组合。遇到其他类型保留原件并停止。不要改成普通音符。 |
+| 有 score_chord 或 note_attachment | 仅可按第三节转 CPR 或 NPR。核对转换结果中的 logic_transfer.unmapped_records 和输出目录内的 `Logic附加记录.json`。它保存源记录供本地复核，未写成目标和弦轨或演奏参数。交付时说明缺项，禁止把这个文件装进反馈包。 |
+| blocked 或仍提示防漏轨 | 记录停在哪个位置。不要只迁徙读到的前半段，也不要把未知记录当空轨跳过。 |
+| 收到“同工程核对”专用包 | 按专用包内的 `00-给 Agent 读.md` 使用原来的故障工程。只回传脱敏结果 ZIP。不要附上工程、媒体、附加记录或本机路径。 |
+
+本版对 94 字节轨道行的 d009 编排使用和 d109 相同的只读核对。轨序、通道和主输出都必须能对应。93 字节的旧布局仍沿用原有能力。下文提到 d109 读取和转出时，也适用于通过这些核对的 94 字节 d009 编排。
 
 ### 遇到“空轨很多”或“CC 为 0”
 
@@ -142,7 +253,7 @@ python3 -I -S -B logic_recheck.py --logic "/实际路径/原工程.logicx" --pre
 
 ## 3.1　Cubase 或 Nuendo 转 Logic，再转回去
 
-用 1.5.44 桌面 CLI 的 `--project-api -`，逐条发送 JSON。把示例路径换成本机绝对路径。只处理已保存的副本，不需要接通实时 MIDI。仅做合成自检时见第一节。
+用 1.5.54 桌面 CLI 的 `--project-api -`，逐条发送 JSON。把示例路径换成本机绝对路径。只处理已保存的副本，不需要接通实时 MIDI。仅做合成自检时见第一节。
 
 1. 先查询原件。分别把 kind 换为 note、cc、pitch_bend，按 next_offset 翻完。按轨道 ID 或来源索引记录总数、通道和位置。同名轨要分开记，整条轨没有音符也可能有表情、踏板或弯音。
 2. 核对文件未变，保存第一步的 source_sha256，完成后与 result.source_sha256 比较。transfer 不接受 source_sha256 入参。目标目录放到工程包外。读返回值 result.project，路径不能凭文件名推测。

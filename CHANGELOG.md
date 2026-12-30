@@ -3,14 +3,24 @@
 <a id="history"></a>
 ## 4. 逐版本更新记录 / Version history
 
-1.5.24 至 1.5.26 随 1.5.27 合并交付，1.5.28 至 1.5.31 随 1.5.32 合并交付，两段均无独立安装包。
-Development between 1.5.24 and 1.5.26 shipped with 1.5.27. Work from 1.5.28 through 1.5.31 shipped with 1.5.32. Neither group had separate installers.
+1.5.45 至 1.5.53 的改进合并到 1.5.54 对外发行，其中 1.5.53 是独立验证工具。1.5.24 至 1.5.26 随 1.5.27 合并交付，1.5.28 至 1.5.31 随 1.5.32 合并交付，两段均无独立安装包。
+Versions 1.5.45 through 1.5.53 are documented together in 1.5.54. Version 1.5.53 was a diagnostic tool. Development between 1.5.24 and 1.5.26 shipped with 1.5.27. Work from 1.5.28 through 1.5.31 shipped with 1.5.32. Neither group had separate installers.
 
 有日期的行对应原发布页的正式记录（北京时间）。其余行是开发沿革，Stable 表示当时确认的稳定基线。
 Dated rows mark original releases in UTC+8. Other rows describe development milestones. Stable marks a confirmed baseline at the time.
 
 | 版本 / Version | 中文 | English |
 |---|---|---|
+| **1.5.54** Stable | 修正从 Logic 转到 Cubase 或 Nuendo 后部分录音从错误位置开始播放的问题。采样率不同的录音会在新目录中生成副本，保留剪入、剪出位置。 | Fixes incorrect playback offsets after Logic transfer to Cubase or Nuendo. New copies match the project sample rate and preserve both edit boundaries. |
+| **1.5.53** | 独立测试工具。用四轨测试工程核对不同采样率下的声音位置，比较首次打开和另存重开后的结果。 | Standalone test for mixed rates. Compared transients across four tracks before and after a DAW save and reopen. |
+| **1.5.52** Stable | 可拿另存的工程与转换记录比对。指出音频文件与素材池采样率不一致的位置。简化了日常编辑的 Agent 指南。 | Compare a resaved project with its transfer report. Flag file and pool sample rate differences. Simplified everyday Agent checks. |
+| **1.5.51** | 修复拍号列表夹有调号信息时，后面的拍号变化可能漏读的问题。 | Preserves later meter changes when the sequence also contains key signatures. |
+| **1.5.50** | 单独记录能读到内容却无法确定位置的 MIDI 片段，避免把它放错小节。 | Records unplaced MIDI separately without guessing where it belongs. |
+| **1.5.49** | 部分静音标记冲突的工程可按明确要求另做核对副本，并列出待确认的位置。 | Offers a separate review copy for supported mute conflicts and identifies positions to confirm. |
+| **1.5.48** | 一次报告多处迁徙问题，补充单声道 24 位 AIFF 的读取。 | Groups transfer issues into one report and handles padding in mono 24-bit AIFF files. |
+| **1.5.47** | 排查时可越过已知边界的异常区段继续检查，未识别内容仍会阻止常规写入。 | Continues inspection past bounded records. Unresolved data still blocks normal export. |
+| **1.5.46** | 细查 MIDI 区域边界与静音标记，缩小出错范围。 | Narrows down problems with MIDI region boundaries and mute flags. |
+| **1.5.45** | 交叉核对部分 Logic 工程的速度、时间位置与 MIDI 块类型。 | Cross-checks tempo, timeline positions and MIDI records in affected Logic projects. |
 | **1.5.44** Stable<br>2026-12-28 | Logic 转入 Cubase 或 Nuendo 时可按确认的轨道范围建立嵌套文件夹，并检查层级、静音、通道和未识别区域。不指定范围时保留平铺。总线路由和实际声音仍需核对。 | Map confirmed Logic track ranges to nested folders in Cubase or Nuendo. Check hierarchy, mutes, channels and unrecognized regions. Without a map, tracks stay flat. Verify bus routing and sound in the DAW. |
 | **1.5.43** | REAPER 后台渲染允许空扩展区块及已识别的 OSARA 默认未绑定峰值监听记录。活动监听或未知扩展会停止任务并说明原因。 | REAPER rendering accepts empty extension blocks and recognized default unbound OSARA Peak Watcher records. Active watchers and unknown extensions still stop rendering. |
 | **1.5.42** Stable | 手动启用配套 ReaScript 后，Agent 可读取 REAPER 7 未保存的现场，调整音量、声像、静音、独奏和轨道效果，支持撤销、同名轨区分及跨工程保护。 | An opt-in ReaScript bridge reads unsaved REAPER 7 sessions and controls volume, pan, mute, solo and track FX. It supports undo, duplicate track names and project identity checks. |

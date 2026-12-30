@@ -121,12 +121,13 @@ def _publish_exchange(pending,dest,source,original,log):
             time.sleep(delays[attempt])
 
 
-def transfer(p,parent,target,log,*,bake_fades=False,logic_stacks=None):
+def transfer(p,parent,target,log,*,bake_fades=False,logic_stacks=None,logic_review=None):
     import logic_import
     p=Path(p).resolve(strict=True)
     parent=Path(parent).resolve()
     need(not any(x.suffix.lower()=='.logicx' for x in (parent,*parent.parents)),'请选择 Logic 工程包外的目录。')
     need(target in outputs(p.suffix.lower()),'请选择不同且受支持的目标格式。')
+    need(logic_review is None or (fmt(p)=='logicx' and target in ('cpr','npr')),'Logic 核对项仅适用于转入 CPR / NPR。')
     original=digest(p)
     log('正在读取轨道、音符和音频片段…')
     scratch=parent if fmt(p) in ('ptx','aaf') or target=='dawproject' else None
@@ -144,8 +145,9 @@ def transfer(p,parent,target,log,*,bake_fades=False,logic_stacks=None):
         s=Session(p,Path(a))
         if fmt(p)=='logicx' and target in ('cpr','npr'):
             import logic_arrangement
-            arr=logic_arrangement.probe(p,original)
+            arr=logic_arrangement.probe(p,original,logic_review)
             if arr:return logic_arrangement.convert(p,parent,target,log,original,arr,logic_stacks)
+            need(logic_review is None,'Logic 核对项需要可识别的扩展编排。')
             need(logic_stacks is None,'Confirmed folders require a recognized Logic d109 arrangement')
         s.target=target
         s.read()

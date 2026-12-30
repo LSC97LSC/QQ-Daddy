@@ -6,17 +6,17 @@
 
 ### 先选最短路径
 
-**最高优先级 · 只改用户明确授权的内容。** 候选工程在宿主重开后，清单外的一切都必须与基线一致，包括目标轨上没委托修改的部分。核验由 Agent 负责，不能让制作人靠试听找出误改。
+**改已有 CPR 或 NPR 时，保留原件，只改用户委托的内容。** 读最新保存版，写到新文件，回读本次修改。比如只改轨名，确认改的是指定轨、新名字正确，就可以把副本路径告诉用户。日常离线编辑无需打开宿主。
 
-写入前记录原件 SHA-256，列出允许变更的轨道、事件、时段、字段和新增素材，只写独立副本。改已有 CPR / NPR，先读[第 04 篇「只改授权内容」](04-已有工程离线操作.md#只改授权内容)。原生工具拒写、结构不支持、发现未知差异或无法完成必要的宿主重开验证时，**停止交付**。保留原件和各分支，只报证据与缺口。禁止绕过解析器、全局改路径或让用户覆盖原件试错。
+写入范围和常用检查见[第 04 篇「只改授权内容」](04-已有工程离线操作.md#只改授权内容)。工具拒写、不支持这项操作或发现意外变化时，停下受影响的操作，保留原件并报告原因。不要绕过解析器、全局改路径或用原件试错。
 
 从 Windows 安装根目录读本指南时，编号专题在 `Manuals` 子目录。若已收到同版本更新的 Agent ZIP，先解压，按新包内的入口和专题一起核对。
 
-用 `arrange_tracks` 新增轨道时，按[第 04 篇](04-已有工程离线操作.md#新增轨道时核对登记表)检查 `registry_check`。新增音频轨还要核对 `mixer_check` 和宿主重开后的推子、输入及输出连接。已登记的事件、自动化等也占编号。被拒写时禁止删登记或绕过检查。
+用 `arrange_tracks` 加轨，按[第 04 篇](04-已有工程离线操作.md#新增轨道时核对登记表)检查 `registry_check`。加音频轨再看 `mixer_check`，核对新增轨的推子和输入输出。登记表也包含事件和自动化，不能为通过检查删除条目。
 
-带离线处理的音频片段曾在旧版拒写，先读[第 04 篇的处理历史核对](04-已有工程离线操作.md#有离线处理历史的片段)。检查 `media_check`，分开记录文件引用、实际媒体和宿主重开结果。
+涉及带离线处理的音频，按[第 04 篇](04-已有工程离线操作.md#有离线处理历史的片段)读 `media_check`。文件引用、真实媒体与实际回放分别说明，未试听就不声称听过。
 
-**编曲转录音工程、删轨、重排或跨工程移轨，先读[第 04 篇「录音工程整理」](04-已有工程离线操作.md)，再写 CPR。** `arrange_tracks` 要保留已有轨道，省略 ID 不能删轨。先查首个 MIDI Part 携带的共享声明和引用。无法确认时停在只读盘点，保留原件。禁用、隐藏的备份 MIDI 和和弦轨也要逐轨比对原件、写出副本、Cubase 打开后另存的文件。未做宿主验证要明说，发现丢失就停止交付。
+**整理录音工程、删轨、重排或跨工程移轨，先看[第 04 篇「录音工程整理」](04-已有工程离线操作.md#录音工程整理)。** `arrange_tracks` 需要保留已有轨，省略 ID 不能删轨。涉及首个 MIDI Part 时留意共享声明和引用。遇到不支持的删除、移植或无法确认的依赖，先做只读盘点。
 
 **遇到 `Configure the MIDI Remote adapter first`，先问自己是否真的需要操作正在运行的宿主。** 如果用户交来已保存的 CPR 或 NPR，直接用下表的文件命令，不要先要屏幕权限。只想试听保存的设置，可以使用本地离线渲染工具。完整 Stereo Out 要单独验证宿主导出。
 
@@ -32,7 +32,7 @@
 | 已保存的 REAPER 工程要导出立体声 WAV | [第 16 篇 A](16-REAPER%20渲染与%20Cubase%20Pattern.md)。CLI `reaper.render` 或 MCP `reaper_render`。先 check，核对新路径、来源、时间范围和工程哈希，再 render。允许空 EXTENSIONS 和 OSARA 默认的两条未绑定监听记录。遇到未知块按第 16 篇 A 排查，切勿删块。需要已安装的 REAPER。 | 核对 verification、实际帧数和首尾听感。独立进程只看保存版。 |
 | Cubase 鼓轨、MIDI 轨或乐器轨有 Pattern | [第 16 篇 B](16-REAPER%20渲染与%20Cubase%20Pattern.md)。先看 summary.counts.pattern 和 query 的 kind=pattern，再查 midi_parts。 | 只能读片段位置，不能把 Pattern 算成已展开音符。迁徙检查 patterns_skipped。如需完整演奏，用工程副本转 MIDI 后重查。 |
 | Cubase / Nuendo 编排段落和点标记 | [第 04 篇](04-已有工程离线操作.md)。先查 track_tree、arranger_section、arranger_chain 与 marker。增删或改名点标记用离线 CLI 的 edit_markers。 | 用新文件回读段落、标记与非目标轨。空播放链也能有段落。宿主验证另记。 |
-| Logic 工程读取、Logic 转 Cubase / Nuendo 或 AU 清单 | 先读 [第 19 篇 · Logic 读取与复测](19-Logic原生工程读取与复测.md)。已有 CPR 或 NPR，用 logic.verify_transfer 核对 MIDI 片段静音、事件归属和 PCM 音频内容。已确认的堆栈范围可用 logic_stacks 转普通文件夹，见第 3.0 节。打开无声查 host_review。旧 CLI 读第 1.2 节，用 logic_recheck.py --target。d109 只读，插件不自动移植。 | 先查差异行，再核对 midi_part_mute_verified、pcm_verified 和可用范围。 |
+| Logic 工程读取、Logic 转 Cubase / Nuendo 或 AU 清单 | 先读 [第 19 篇 · Logic 读取与复测](19-Logic原生工程读取与复测.md)。原始转出文件用 logic.verify_transfer 核对。核对宿主另存件请看第 19 篇的独立工具 `--host-copy`。已确认的堆栈范围可用 logic_stacks 转普通文件夹，见第 3.0 节。打开无声查 host_review。旧 CLI 读第 1.2 节，用 logic_recheck.py --target。d109 只读，插件不自动移植。 | 先查差异行，再核对 midi_part_mute_verified、pcm_verified 和可用范围。 混合采样率看 `logic_transfer.audio_copy`。另存核对用 `host_receipt`，仅明确要核对副本才用 `logic.reference_copy`。 |
 | 跨软件迁徙 RPP、Logic、SONG，或实时控制 Studio One / Fender Studio Pro | 先读 [第 17 篇 · 工程迁徙与实时控制](17-工程迁徙与实时控制.md)。迁徙用离线 transfer，查看 partial 和缺项。可用 daw_recheck.py 独立复测。实时先读 host_status，确认控制器、工程及通道组 | 核对音符、CC、弯音和 WAV。Mackie Control 只做过模拟回执测试，超时禁止自动重发。 |
 | Studio One / Fender Studio Pro 改原生 .song，或将 MIDI、CPR、NPR 等文件转成 .song | 读 [第 15 篇 · 原生 SONG](15-Studio%20One%20原生工程.md)。已有工程按目标查 track、tempo、audio、clip 或 note 的 writable。静音用 muted，音频起点与时长用拍，淡化用秒。新建需独立 .song 模板。仅迁徙音符时可用随包 QQ Daddy SONG.pyz。 | 只写副本并逐音回读。文件通过后在宿主另存重开，单独记录结果。 |
 | 在已有乐器轨或 MIDI 轨写音符、复制或移动片段 | 读 [第 14 篇 · 已有轨道写 MIDI 与工程自检](14-Cubase%20MIDI%20片段与诊断.md)。`python cpr_parts.py --source "工程.cpr"` 只读盘点。初次使用可用 `python cpr_parts.py --demo "片段练习"` | 练习得到 2 段、4 个音符、4 个 CC。处理作品时只另存，再回读目标及无关轨道 |
@@ -223,7 +223,7 @@ ACEP → DAWproject 的淡化有两种交付方式。先询问或依据任务判
 
 ## 编辑 Logic Pro 工程
 
-读取现有 Logic 工程、查 AU 或与 Cubase / Nuendo 双向转换，先读[第 19 篇](19-Logic原生工程读取与复测.md)。1.5.44 的便携工具与桌面版本共用 d109 读取器。只核对源计数时用第 19 篇的 --previous。已有转出的目标工程时，请按该篇第 1.2 节核对两份文件及逐轨内容。遇到 CC 为 0 或占位轨，先读 logic_diagnostics。转入 CPR / NPR 后核对 logic_transfer.counts 与 partial_reasons。识别出 d109 后请勿尝试写回源文件。独立 CC 轨没有音符也要保留。写入 Logic 及返回 CPR / NPR 后，按第 19 篇第 3.1 节分轨核对通道、时刻、数值及 logic_midi。
+读取现有 Logic 工程、查 AU 或与 Cubase / Nuendo 双向转换，先读[第 19 篇](19-Logic原生工程读取与复测.md)。1.5.54 的便携工具与桌面版本共用 d109 和 94 字节 d009 编排读取器。遇到时间锚点、0x70 或漏轨提示，先按第 19 篇第二节检查。不要强改速度或跳过未知片段。起始速度、静音或 0xfe 记录有疑问时，先按第 19 篇核对原工程。没有确切依据时禁止给 logic_review 填猜测值。只核对源计数时用第 19 篇的 --previous。已有转出的目标工程时，请按该篇第 1.2 节核对两份文件及逐轨内容。遇到 CC 为 0 或占位轨，先读 logic_diagnostics。转入 CPR / NPR 后核对 logic_transfer.counts 与 partial_reasons。识别出 d109 后请勿尝试写回源文件。独立 CC 轨没有音符也要保留。写入 Logic 及返回 CPR / NPR 后，按第 19 篇第 3.1 节分轨核对通道、时刻、数值及 logic_midi。
 
 用户给了已保存的 `.logicx` 时，直接读取整个工程包。在 Mac 上 Finder 把它显示为一个文件，在 Windows 上通常显示为文件夹。要传入以 .logicx 结尾的绝对路径，包内应有 `Alternatives/000/ProjectData`。不要只复制 ProjectData。只改工程副本，原件保持不动。操作前让正在写盘的工程保存完成，核对正确版本与可用空间。目标父目录应存在，目标 .logicx 此前不能存在。外置音频仍需能访问原路径。
 
@@ -569,7 +569,7 @@ def change_automation_point(project, track, lane_id, point_id, normalized_value,
 - **效果链和出声。** 已保存乐器可离线试听，支持的串联效果可隔离渲染。核实当前宿主的真实混音、总线和未保存状态，才需要宿主产生信号并在对应监听点取音。后文列有 QQ Daddy、QQ Host 与 QQ ChainScope 的接口和取点位置。
 - **对未覆盖的功能如实报告。** 工程里能看到某个对象，不等于发布版能任意重写它。涉及插件自动化或乐器多输出时，先核对当前版本已列出的写入范围。原生伸缩和修音见 [07-Cubase AudioWarp 对轨与 VariAudio 修音.md](07-Cubase%20AudioWarp%20对轨与%20VariAudio%20修音.md)。只给出了状态摘要、缺少目标映射、校验报错时，交付只读结果和具体限制，不把工具外的手工操作写成产品能力。
 
-**回执示例。** “仅获准在指定位置增加一处音效。文件回读已完成，发现未改轨的处理历史仍引用另一目录。暂停交付，已保留原件和独立分支。” 通过时逐项写明授权变化、非目标核对范围、宿主重开与另存后复查结果。只读请求仅列来源、轨道和读数。
+**回执示例。** “已在副本中把第 3 轨从「试唱」改为「主唱」，回读名称正确，原件保留。副本在……。” 用户还要求核实宿主显示或声音时，单列实测结果。遇到写入失败或意外变化，说明受影响的对象和已保留的文件。
 
 ## 从陌生音源开始
 

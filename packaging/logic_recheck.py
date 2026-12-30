@@ -230,7 +230,17 @@ def compare_target(src,source_hash,path,cli,prior):
     review=old.get('logic_transfer',{}).get('host_review',{})
     ranges=review.get('folder_ranges',[])
     binding=dict(source_sha256=source_hash,ranges=ranges) if ranges else None
-    data=lt.compare(src,source_hash,path,info,pages,fetch_parts,binding)
+    if tuple(map(int,version.split('.')))>=(1,5,54):
+        req=dict(op='logic.verify_transfer',source=str(src),target=str(path),
+                 source_sha256=source_hash,target_sha256=actual)
+        if binding:req['logic_stacks']=binding
+        proc=subprocess.run([str(cli),'--project-api','-'],input=json.dumps(req).encode(),
+                            stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=300,check=True)
+        answer=json.loads(proc.stdout)
+        if answer['version']!=version:raise ValueError('CLI changed during comparison')
+        data=answer['result']
+    else:
+        data=lt.compare(src,source_hash,path,info,pages,fetch_parts,binding)
     return dict(data,reader_cli_version=version,both_fingerprints_matched=True)
 
 
@@ -273,7 +283,7 @@ def target_notes(report):
     lines.append('- 另查 MIDI 轨的乐器分配、输出总线和监听。文件读回不能确认设备已接通。')
     pcm=report['pcm']
     if pcm['placements']:
-        lines.append(f"- 按音频区域核对引用的整份 PCM，匹配 {pcm['matched']}，内容或规格不同 {pcm['different']}，无法核对 {pcm['unavailable']}。")
+        lines.append(f"- 逐区域核对整份音频，相符 {pcm['matched']}，其中重采样副本 {pcm.get('resampled',0)}，内容或规格不同 {pcm['different']}，无法核对 {pcm['unavailable']}。")
         if pcm['unchecked_rows']:
             lines.append('- 无法核对的音频行号为 '+'、'.join(map(str,pcm['unchecked_rows'][:40]))+'。请核实原目录内的 Audio 文件夹和源工程包，勿移动或重新链接。')
     if report.get('no_region_rows'):
@@ -516,7 +526,7 @@ def main():
     if not KIT.is_file():parser.error('Place this script beside QQ Daddy Logic.pyz')
     sys.path.insert(0,str(KIT))
     with zipfile.ZipFile(KIT) as z:version=json.loads(z.read('tools.json'))['version']
-    if version!='1.5.44':parser.error('Use logic_recheck.py and QQ Daddy Logic.pyz from the same 1.5.44 ZIP')
+    if version!='1.5.54':parser.error('Use logic_recheck.py and QQ Daddy Logic.pyz from the same 1.5.54 ZIP')
     if opts.demo:
         if opts.previous:parser.error('--previous needs --logic')
         try:

@@ -116,7 +116,7 @@ def note_values(v):
 
 
 class Session:
-    def __init__(self, raw, root=None):
+    def __init__(self, raw, root=None, review=None):
         self.arrangement = None
         self.pd = PD.parse(raw)
         self.sha = digest(raw)
@@ -129,14 +129,18 @@ class Session:
         recs = self.pd.records
         need(recs and recs[0].tag==b'gnoS' and self.pd.serialize()==raw, 'Unrecognized Logic container')
         self.known = raw[4:6] in (b'\xcf\x09', b'\xd0\x09')
+        import logic_reader as arrangement
+        expanded = arrangement.extended(raw,self.pd)
+        need(review is None or expanded,'Logic 核对项仅适用于扩展编排。')
+        if expanded:
+            self.known = False
         if not self.known:
-            self.warnings.append('Unverified ProjectData revision. Recognized fields are read-only.')
+            self.warnings.append('Extended arrangement is read-only.' if expanded else
+                                 'Unverified ProjectData revision. Recognized fields are read-only.')
         self._tempo()
-        if not self.known:
-            import logic_reader as arrangement
-            if arrangement.extended(raw,self.pd):
-                arrangement.populate(self,arrangement.decode(root,raw,self.pd))
-                return
+        if expanded:
+            arrangement.populate(self,arrangement.decode(root,raw,self.pd,review))
+            return
         channels = _arrange_channel_order(self.pd)
         mapped = defaultdict(list)
         for rec in recs:

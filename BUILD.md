@@ -1,6 +1,18 @@
-# QQ Daddy 1.5.44 · 构建与复核 / Build and verification
+# QQ Daddy 1.5.54 · 构建与复核 / Build and verification
 
-Windows x64 使用本机已验收的输出。macOS 用独立的 arm64 和 x86_64 组件组成通用安装程序。本次整理沿用已发布的二进制文件。源码中的平台构建入口供开发者使用。公开仓库排除了私有传输脚本、个人环境、私有缓存和未确认分发许可的分轨权重。取得相应 SDK、授权与素材后再组装。未验证从全新环境复刻完整安装包。
+### 1.5.54 · 迁徙回归与 Mac 构建 / Transfer tests and Mac builds
+
+- 从同版下载页取完整版与 Lite 的 Agent ZIP。按原文件内容分别存成 `packaging/agent-kits/full/请把这个喂给agent.zip` 和 `packaging/agent-kits/lite/请把这个喂给agent.zip`。在已配置依赖的环境使用下方命令。参数指向打包后的 CLI。
+- Use the matching Full and Lite Agent ZIPs at the paths above. For each edition, run the following with its packaged CLI. The test generates its own synthetic audio and checks CPR and NPR offsets, source preservation and detection of a changed copy.
+
+```text
+python -B packaging/check_logic_rate.py --cli "path/to/QQ Daddy CLI"
+```
+
+- [macOS program release](.github/workflows/macos-program-release.yml) 只用于本仓库发布分支和临时构建机。维护者先将两版指南放入同版本草稿，核实两个旧版运行库和指南的 SHA-256 后构建，分别验证原生 Apple 芯片和 Rosetta 下的 x86_64 组件。无需下载分轨模型。真实 DAW 首扫及重开需要另外实测。
+- The macOS release job builds new native targets on a disposable Mac and reuses verified runtimes. It requires a matching release draft with both guides. Intel execution under Rosetta does not establish native Intel hardware compatibility.
+
+Windows x64 使用本机已验收的输出。macOS 用独立的 arm64 和 x86_64 组件组成通用安装程序。Windows 使用本机构建。Mac 用已发布的 1.5.44 主程序包提供基础运行库，重新编译本版插件和编辑器。源码中的平台构建入口供开发者使用。公开仓库排除了私有传输脚本、个人环境、私有缓存和未确认分发许可的分轨权重。取得相应 SDK、授权与素材后再组装。未验证从全新环境复刻完整安装包。
 
 Windows x64 releases use locally verified outputs. macOS installers contain arm64 and x86_64 components. This publication reuses existing binaries. Supply SDKs and licensed inputs locally. Private transfer jobs, machine settings and unconfirmed separation weights are excluded. A from-scratch reproduction of the full distribution has not been verified.
 

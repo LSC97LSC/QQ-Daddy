@@ -17,8 +17,8 @@ def cli(exe, op, **args):
     if r.returncode:
         raise ValueError((r.stderr or r.stdout).decode('utf8','replace')[:600])
     result=json.loads(r.stdout)
-    if result.get('version')!='1.5.44':
-        raise ValueError('Use the matching QQ Daddy 1.5.44 CLI')
+    if result.get('version')!='1.5.54':
+        raise ValueError('Use the matching QQ Daddy 1.5.54 CLI')
     return result
 
 

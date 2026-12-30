@@ -92,7 +92,7 @@ def logic_app(index):
         if tool['name']=='project_summary':
             tool['description']='Read a saved native .logicx summary or fingerprint a .dawproject for import.'
         elif tool['name']=='project_query':
-            tool['description']='Read saved .logicx tracks, regions, notes, tempo, audio_region, cc and pitch_bend in 960 PPQ, d109 program and meter or read-only au metadata. Mixed events are read-only.'
+            tool['description']='Read saved .logicx tracks, regions, notes, tempo, audio_region, cc and pitch_bend in 960 PPQ, program and meter on supported d109 and 94-byte d009 layouts or read-only au metadata. Mixed events are read-only.'
     index['logic_portable'] = dict(program=LOGIC_APP,requires="Python 3.10+",args=['--daw-mcp'],
                                    tools=sorted(names),scope="Logic offline only, DAWproject hash and import")
     with zipfile.ZipFile(data,'w') as archive:
@@ -102,7 +102,7 @@ def logic_app(index):
             archive.writestr(item,b)
         add('__main__.py',(HERE/'logic_portable.py').read_bytes())
         add('tools.json',json.dumps(dict(version=index['version'],tools=tools)).encode())
-        for file in ['logic_project.py','logic_import.py','logic_reader.py','logic_au.py','logic_controls.py','logic_audit.py','logic_target.py','logic_media.py',LOGIC_LICENSE]:
+        for file in ['logic_project.py','logic_import.py','logic_reader.py','logic_au.py','logic_controls.py','logic_audit.py','logic_target.py','logic_media.py','logic_rate.py',LOGIC_LICENSE]:
             add(file,(app/file).read_bytes())
         for pkg,folder in [('logicx','data'),('daw2logic','fixtures')]:
             paths = list((app/pkg).glob('*.py'))+list((app/pkg/folder).rglob('*'))
@@ -473,7 +473,16 @@ def build(cli, lite):
         scope='saved arrangement only',host_verified=False,template='als_template',preview_limit_seconds=30)
     logic_guide='19-Logic原生工程读取与复测.md'
     index['logic_readback']=dict(guide=logic_guide,script='logic_recheck.py',
-        reader=LOGIC_APP,read_only_revision='d109',timebase=960,queries=['note','cc','program','pitch_bend','meter','region','audio_region','au'],
+        reader=LOGIC_APP,read_only_revision='d109',timebase=960,
+        extended_d009=dict(since='1.5.45',track_record_bytes=94,read_only=True),
+        source_review=dict(since='1.5.46',option='logic_review',requires='verified source facts and source_sha256',
+                           ops=['transfer','logic.verify_transfer'],desktop_only=True,formats=['cpr','npr'],
+                           fields=['initial_bpm','region_mutes','non_media_positions'],default='stop if unresolved'),
+        inspection_only=dict(since='1.5.47',blocks_transfer=['unresolved_fe','pending_prefix_count'],
+                             review_cannot_override=True,region_fields=['placement_position','unresolved_prefix_type']),
+        logic_clock=dict(units_per_second=[2000,2400],require_full_map=True),
+        supplementary=dict(targets=['cpr','npr'],partial=True,local_only='Logic附加记录.json',
+                           counters=['score_chord','note_attachment','framed_fe','other_0x51'],written_to_target=False),queries=['note','cc','program','pitch_bend','meter','region','audio_region','au'],
         summary_checks=['parse_status','transfer_ready','gap_count','logic_arrangement','logic_diagnostics','warnings'],
         transfer_cli_only=['cpr','npr'],native_roundtrip=['note','cc','pitch_bend'],controls_only_tracks=True,
         mixed_events_editable=False,track_lookup='query kind=track by arrange_row or track_id, not name alone',
@@ -481,8 +490,13 @@ def build(cli, lite):
             formats=['cpr','npr'],desktop_cli_only=True,fields=['source_sha256','ranges'],
             ranges='Confirmed 1-based header_row and inclusive last_row. Never infer membership.',
             review='logic_transfer.host_review',routing=False,default='flat placeholders'),
-        verify_existing=dict(op='logic.verify_transfer',fields=['source','target','source_sha256','target_sha256','logic_stacks'],
-                             read_only=True,requires='d109 and an existing CPR/NPR',desktop='1.5.37+',
+        audio_copy=dict(since='1.5.54',formats=['cpr','npr'],scope='supported Logic arrangements',
+                        evidence='logic_transfer.audio_copy',method='soxr_vhq_float32',preserve='original, event start, both trim boundaries'),
+        reference_copy=dict(op='logic.reference_copy',since='1.5.54',desktop_cli_only=True,
+                            requires=['source','source_sha256','format','output_dir'],optional=['logic_review'],
+                            explicit_review_only=True,transfer_complete=False,guide=logic_guide),
+        verify_existing=dict(op='logic.verify_transfer',fields=['source','target','source_sha256','target_sha256','logic_stacks','logic_review','reference_only','host_receipt'],
+                             read_only=True,requires='supported d109 or 94-byte d009 and an existing CPR/NPR',desktop='1.5.37+',
                              kit='--logic PATH --previous JSON --target CPR_OR_NPR --cli CLI --out OUT',
                              legacy_target_cli='1.5.32+',guide=logic_guide,
                              extended_since='1.5.41',legacy_reads=['summary','query','midi_parts'],
@@ -490,7 +504,7 @@ def build(cli, lite):
                                      'pcm_verified','pcm','audio_geometry_match','tempo_match','meter_match','different_rows','folder_layout_verified','host_review'],
                              exclusions=['plugin_restore','stack_hierarchy','subtick_residual','track_automation','host_playback']),
         compare_prior='logic_recheck.py --logic PATH --previous JSON --out OUT',
-        transfer_scope='logic_transfer.counts and partial_reasons for d109 to CPR/NPR',host_open_verified=False,automatic_au_transfer=False)
+        transfer_scope='logic_transfer.counts and partial_reasons for d109 and supported 94-byte d009 to CPR/NPR',host_open_verified=False,automatic_au_transfer=False)
     exchange_guide='17-工程迁徙与实时控制.md'
     index['cross_daw']=dict(guide=exchange_guide,script='daw_recheck.py',report='Feedback.json',default='offline transfer to new folder',
         reaper=dict(controls=['cc7','pitch_bend'],peers=['cpr','npr','mid','dawproject'],simple_automation_peer='dawproject'),
@@ -568,6 +582,12 @@ def build(cli, lite):
                INDEX: json.dumps(index, ensure_ascii=False, indent=2).encode("utf8"),
                **keep, SAMPLE: fixture(), LOGIC_APP: portable, LOGIC_CREATE: logic_example(),
                LOGIC_LICENSE: (HERE.parent/'App'/LOGIC_LICENSE).read_bytes()}
+    # Keep daily editing instructions in both shipped entry points. Full regression
+    # of a writer is documented separately in packaging/cpr_npr_regression.md.
+    for page in ('00-先读我.md', AGENT_GUIDE_FILENAME, existing):
+        daily = entries[page].decode('utf8')
+        if not all(key in daily for key in ('保留原件', '回读', '副本', '拒写', '意外', '无需')):
+            raise ValueError('Missing everyday CPR / NPR workflow in ' + page)
     for page in ('00-先读我.md', AGENT_GUIDE_FILENAME, existing, cpr_topic):
         if not all(key in entries[page] for key in (b'registry_check', b'mixer_check')):
             raise ValueError('Missing track registry guidance in ' + page)
