@@ -6,7 +6,7 @@ permissions:
 jobs:
   native:
     if: github.repository == 'Qing-Audio/QQ-Daddy' && github.ref == 'refs/heads/main'
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 110
     steps:
       - name: Fetch the exact public revision
